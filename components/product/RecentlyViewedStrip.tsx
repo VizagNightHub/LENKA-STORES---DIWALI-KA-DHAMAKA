@@ -45,7 +45,7 @@ export const RecentlyViewedStrip = () => {
   return (
     <section className="mx-auto max-w-7xl px-4 pb-16 pt-4 sm:px-8">
       <div className="mb-4 flex items-center justify-between">
-        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#0B5D3B]">
+        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#C4B8CC]">
           Recently Viewed
         </p>
       </div>
@@ -54,16 +54,16 @@ export const RecentlyViewedStrip = () => {
           <Link
             key={item.id}
             href={`/${item.category}#product-${item.id}`}
-            className="flex items-center gap-3 rounded-2xl border border-[#DCE5DF] bg-white p-3 shadow-sm transition hover:border-[#0B5D3B]"
+            className="flex items-center gap-3 rounded-2xl border-2 border-[#472847] bg-[#2E1A2E] p-3 shadow-sm transition hover:border-[#C4B8CC]"
           >
             <img
               src={item.image || "/images/new-launch.png"}
               alt={item.name}
-              className="h-12 w-12 shrink-0 rounded-xl border border-[#DCE5DF] object-cover"
+              className="h-12 w-12 shrink-0 rounded-xl border border-[#472847] bg-[#101316] object-cover"
             />
             <div className="min-w-0">
-              <p className="truncate text-xs font-bold text-[#0B2219]">{item.name}</p>
-              <p className="text-xs font-semibold text-[#0B5D3B]">
+              <p className="truncate text-xs font-bold text-[#F8F6FA]">{item.name}</p>
+              <p className="text-xs font-semibold text-[#C4B8CC]">
                 ₹{Number(item.price || 0).toLocaleString("en-IN")}
               </p>
             </div>
