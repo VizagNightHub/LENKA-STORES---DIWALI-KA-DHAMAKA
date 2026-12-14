@@ -8,6 +8,34 @@ import { db } from "@/lib/firebase";
 
 export type IconName = "ig" | "youtube" | "copy" | "check" | "arrow" | "chat" | "pin";
 
+const BRAND_LOGOS = [
+  {
+    name: "Lenka Ventures",
+    src: "/images/lenka-ventures.png",
+    darkBg: false,
+  },
+  {
+    name: "Lenka Design Studios",
+    src: "/images/lenka-design-studios.png",
+    darkBg: false,
+  },
+  {
+    name: "Lenka Stores",
+    src: "/images/lenka-stores.png",
+    darkBg: true,
+  },
+  {
+    name: "Lenka Capital",
+    src: "/images/lenka-capital.png",
+    darkBg: false,
+  },
+  {
+    name: "Lenka Ascend",
+    src: "/images/lenka-ascend.png",
+    darkBg: false,
+  },
+];
+
 export function BrandSocialIcon({
   name,
   className = "h-4 w-4",
@@ -140,12 +168,12 @@ export interface PushpinTearFooterProps {
 export function PushpinTearFooter({
   brand = "lenka.",
   name = "Lenka Stores · Diwali Ka Dhamaka",
-  credit = "Powered by Lenka Ventures",
+  credit = "Designed & Developed by LENKA DESIGN STUDIO · Powered by LENKA VENTURES",
   copyright = "© 2026 Lenka Stores. All rights reserved.",
-  sheet = "#FFB566",
-  sheetInk = "#2B1400",
-  paper = "#F6EFE4",
-  paperInk = "#2B1400",
+  sheet = "#101316",
+  sheetInk = "#F8F6FA",
+  paper = "#2E1A2E",
+  paperInk = "#F8F6FA",
   email = "vardhansai8116@gmail.com",
   seed = 23,
   mark = "DIWALI 2026",
@@ -223,6 +251,7 @@ export function PushpinTearFooter({
   ];
 
   const showFeedbackBox = subEmail.trim().length > 0;
+  const marqueeItems = [...BRAND_LOGOS, ...BRAND_LOGOS, ...BRAND_LOGOS, ...BRAND_LOGOS];
 
   return (
     <footer
@@ -230,7 +259,8 @@ export function PushpinTearFooter({
       className="relative w-full overflow-x-clip"
       style={{ backgroundColor: sheet, color: sheetInk }}
     >
-      <div className="relative flex min-h-[620px] w-full flex-col justify-between md:h-[100svh]">
+      <div className="relative flex min-h-[620px] w-full flex-col justify-between">
+        {/* Top Social & Pushpin Row */}
         <div className="relative flex w-full items-center justify-between px-5 pt-6 sm:px-10 md:px-14">
           <div className="flex items-center gap-2.5">
             <FooterLink
@@ -290,6 +320,7 @@ export function PushpinTearFooter({
           </div>
         </div>
 
+        {/* Middle Contact, Feedback & Links Grid */}
         <div className="mx-auto grid w-full max-w-7xl flex-1 grid-cols-1 gap-8 px-5 py-8 sm:px-10 md:grid-cols-12 md:items-center md:px-14">
           <div className="space-y-6 md:col-span-5">
             <div>
@@ -316,7 +347,7 @@ export function PushpinTearFooter({
               <label className="block text-xs font-semibold tracking-wide opacity-80">
                 share your email &amp; website feedback
               </label>
-              <div className="flex items-center gap-2 rounded-full border border-current/30 bg-black/20 p-1">
+              <div className="flex items-center gap-2 rounded-full border border-[#472847] bg-[#2E1A2E]/60 p-1">
                 <input
                   type="email"
                   required
@@ -332,8 +363,7 @@ export function PushpinTearFooter({
                   <button
                     type="submit"
                     disabled={subState === "saving"}
-                    className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full transition-transform hover:scale-105"
-                    style={{ backgroundColor: paper, color: paperInk }}
+                    className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[#472847] bg-[#2B0B3D] text-[#F8F6FA] transition-transform hover:scale-105"
                     aria-label="Send"
                   >
                     <BrandSocialIcon
@@ -351,13 +381,12 @@ export function PushpinTearFooter({
                     value={feedback}
                     onChange={(e) => setFeedback(e.target.value)}
                     placeholder="Write your feedback or website experience (optional)..."
-                    className="w-full rounded-2xl border border-current/25 bg-black/20 px-4 py-2.5 text-xs font-medium placeholder:text-current/55 focus:outline-none"
+                    className="w-full rounded-2xl border border-[#472847] bg-[#2E1A2E]/60 px-4 py-2.5 text-xs font-medium placeholder:text-current/55 focus:outline-none"
                   />
                   <button
                     type="submit"
                     disabled={subState === "saving"}
-                    className="inline-flex cursor-pointer items-center gap-2 rounded-full px-5 py-2 text-xs font-bold transition hover:opacity-90 disabled:opacity-50"
-                    style={{ backgroundColor: paper, color: paperInk }}
+                    className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-[#472847] bg-[#2B0B3D] px-5 py-2 text-xs font-bold text-[#F8F6FA] transition hover:bg-[#3B1254] disabled:opacity-50"
                   >
                     <span>{subState === "saving" ? "Sending..." : "Send Feedback"}</span>
                     <BrandSocialIcon name="arrow" className="h-3.5 w-3.5" />
@@ -447,6 +476,7 @@ export function PushpinTearFooter({
           </div>
         </div>
 
+        {/* Torn Paper Card + 3D Brand Ecosystem Marquee + Credits */}
         <motion.div
           initial={{ y: 24, opacity: 0 }}
           animate={inView ? { y: 0, opacity: 1 } : {}}
@@ -472,10 +502,10 @@ export function PushpinTearFooter({
           </svg>
 
           <div
-            className="px-5 pb-6 pt-3 sm:px-10 md:px-14"
+            className="pb-20 pt-3 md:pb-8"
             style={{ backgroundColor: paper, color: paperInk }}
           >
-            <div className="mx-auto max-w-7xl">
+            <div className="mx-auto max-w-7xl px-5 sm:px-10 md:px-14">
               <div className="flex flex-col justify-between gap-4 border-b border-current/15 pb-5 md:flex-row md:items-end">
                 <div>
                   <p className="text-xs font-bold tracking-wide sm:text-sm">
@@ -494,32 +524,97 @@ export function PushpinTearFooter({
                   )}
                   <FooterLink
                     href="https://www.instagram.com/the_lenka_8116"
-                    className="rounded-full border border-current/20 px-3 py-1 hover:bg-black/5"
+                    className="rounded-full border border-current/20 px-3 py-1 hover:bg-black/15"
                   >
                     @the_lenka_8116
                   </FooterLink>
                   <FooterLink
                     href="https://wa.me/918977627028"
-                    className="inline-flex items-center gap-1.5 rounded-full px-3.5 py-1 font-bold"
-                    style={{ backgroundColor: paperInk, color: paper }}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-[#472847] bg-[#2B0B3D] px-3.5 py-1 font-bold text-[#F8F6FA] hover:bg-[#3B1254]"
                   >
                     <BrandSocialIcon name="chat" className="h-3.5 w-3.5" />
                     whatsapp
                   </FooterLink>
                 </div>
               </div>
+            </div>
 
-              <div className="mt-4 flex flex-col items-start justify-between gap-2 text-[11px] font-medium opacity-80 sm:flex-row sm:items-center">
-                <span>{copyright}</span>
-                <span className="font-bold">{credit}</span>
-                <div className="flex items-center gap-4">
-                  <Link href="/privacy" className="hover:underline">
-                    privacy
-                  </Link>
-                  <Link href="/terms" className="hover:underline">
-                    terms
-                  </Link>
-                </div>
+            {/* 3D Auto-Moving Brand Ecosystem Strip */}
+            <div className="relative mt-6 w-full overflow-hidden py-3">
+              <p className="mb-3 text-center text-[10px] font-bold uppercase tracking-[0.28em] opacity-65">
+                LENKA VENTURES ECOSYSTEM
+              </p>
+
+              {/* Smooth Screen-Edge Fade Masks */}
+              <div
+                className="pointer-events-none absolute inset-y-0 left-0 z-10 w-14 sm:w-28"
+                style={{
+                  background: `linear-gradient(to right, ${paper} 15%, transparent)`,
+                }}
+              />
+              <div
+                className="pointer-events-none absolute inset-y-0 right-0 z-10 w-14 sm:w-28"
+                style={{
+                  background: `linear-gradient(to left, ${paper} 15%, transparent)`,
+                }}
+              />
+
+              <div style={{ perspective: "1000px" }}>
+                <motion.div
+                  className="flex w-max items-center gap-5 py-2 sm:gap-7"
+                  animate={{ x: ["0%", "-50%"] }}
+                  transition={{
+                    repeat: Infinity,
+                    ease: "linear",
+                    duration: 24,
+                  }}
+                >
+                  {marqueeItems.map((logo, idx) => (
+                    <motion.div
+                      key={`${logo.name}-${idx}`}
+                      whileHover={{
+                        rotateY: 0,
+                        rotateX: 0,
+                        scale: 1.07,
+                        y: -4,
+                      }}
+                      style={{
+                        transform: "rotateY(-10deg) rotateX(4deg)",
+                        transformStyle: "preserve-3d",
+                      }}
+                      className={`group flex h-16 w-40 shrink-0 items-center justify-center rounded-2xl border-2 border-[#472847] p-2.5 shadow-[0_12px_28px_rgba(16,19,22,0.55)] transition-shadow hover:border-[#C4B8CC] hover:shadow-[0_14px_34px_rgba(43,11,61,0.65)] sm:h-20 sm:w-48 ${
+                        logo.darkBg ? "bg-[#101316]" : "bg-[#F8F6FA]"
+                      }`}
+                    >
+                      <img
+                        src={logo.src}
+                        alt={logo.name}
+                        className="h-full w-full object-contain transition-transform duration-300 group-hover:scale-105"
+                      />
+                    </motion.div>
+                  ))}
+                </motion.div>
+              </div>
+            </div>
+
+            {/* Bottom Credits & Legal */}
+            <div className="mx-auto mt-4 flex max-w-7xl flex-col items-start justify-between gap-2 px-5 text-[11px] font-medium opacity-85 sm:flex-row sm:items-center sm:px-10 md:px-14">
+              <span>{copyright}</span>
+              <div className="flex flex-col sm:items-center">
+                <span className="font-bold tracking-wide">
+                  Designed &amp; Developed by LENKA DESIGN STUDIO
+                </span>
+                <span className="text-[10px] font-semibold uppercase tracking-[0.18em] opacity-75">
+                  Powered by LENKA VENTURES
+                </span>
+              </div>
+              <div className="flex items-center gap-4">
+                <Link href="/privacy" className="hover:underline">
+                  privacy
+                </Link>
+                <Link href="/terms" className="hover:underline">
+                  terms
+                </Link>
               </div>
             </div>
           </div>
