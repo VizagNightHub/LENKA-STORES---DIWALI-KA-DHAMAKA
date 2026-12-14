@@ -13,9 +13,9 @@ const spaceGrotesk = Space_Grotesk({
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://lenka-stores-diwali-ka-dhamaka.vercel.app"),
-  title: "LENKA STORE — Diwali Ka Dhamaka",
+  title: "LENKA STORES — Diwali Ka Dhamaka",
   description:
-    "LENKA STORE offers Diwali firecracker combo packs, festive streetwear, ANC audio electronics, and limited-edition drops across Andhra Pradesh and Telangana.",
+    "LENKA STORES offers Diwali firecracker combo packs, festive streetwear, ANC audio electronics, and limited-edition drops across Andhra Pradesh and Telangana.",
   verification: {
     google: "00e3XDew4RnhIASrndRNGXt_R-sCiNf8GwL47ry1Dig",
   },
@@ -24,7 +24,7 @@ export const metadata: Metadata = {
     apple: "/images/logo.png",
   },
   openGraph: {
-    title: "LENKA STORE — Diwali Ka Dhamaka",
+    title: "LENKA STORES — Diwali Ka Dhamaka",
     description:
       "Lenka Stores-direct Diwali cracker combos, festive fashion wear, ANC electronics, and limited drops across Andhra Pradesh & Telangana.",
     type: "website",
@@ -33,7 +33,7 @@ export const metadata: Metadata = {
         url: "/images/logo.png",
         width: 1024,
         height: 1024,
-        alt: "LENKA STORE Logo",
+        alt: "LENKA STORES Logo",
       },
     ],
   },
@@ -46,7 +46,7 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en">
-      <body className={`${spaceGrotesk.className} bg-[#F8FAF9] text-[#0B2219] antialiased`}>
+      <body className={`${spaceGrotesk.className} bg-[#101316] text-[#F8F6FA] antialiased`}>
         <VisitorTracker />
         <CartProvider>
           {children}
