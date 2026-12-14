@@ -2,8 +2,40 @@
 @tailwind components;
 @tailwind utilities;
 
-html {
-  scroll-behavior: smooth;
-  background-color: #09090b;
-  color: #e1e0cc;
+:root {
+  /* ~35-40% Slate Charcoal (reduced from 65%) */
+  --lenka-bg: #101316;
+  /* ~30-35% Velvet Plum (surfaces, cards, section bands, borders) */
+  --lenka-surface: #2E1A2E;
+  --lenka-surface-soft: #221623;
+  --lenka-border: #472847;
+  /* ~25-30% Deep Royal Plum (hero, CTAs, active tabs) */
+  --lenka-plum: #2B0B3D;
+  --lenka-plum-hover: #3B1254;
+  /* Crisp off-white typography */
+  --lenka-text: #F8F6FA;
+  --lenka-muted: #C4B8CC;
+}
+
+html,
+body {
+  background-color: var(--lenka-bg);
+  color: var(--lenka-text);
+  overflow-x: hidden;
+}
+
+/* Custom subtle velvet-plum scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #101316;
+}
+::-webkit-scrollbar-thumb {
+  background: #2E1A2E;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #2B0B3D;
 }
