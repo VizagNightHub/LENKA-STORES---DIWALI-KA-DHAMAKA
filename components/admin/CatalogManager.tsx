@@ -15,6 +15,7 @@ import {
 import {
   AlertTriangle,
   BarChart3,
+  BookOpen,
   MessageSquare,
   Pencil,
   Plus,
@@ -45,6 +46,7 @@ interface LiveProduct {
   items?: string[];
   images: string[];
   variants?: VariantOption[];
+  showOnShelf?: boolean;
 }
 
 const DEFAULT_CATEGORIES = [
@@ -101,6 +103,7 @@ export const CatalogManager = () => {
   const [itemsText, setItemsText] = useState("");
   const [images, setImages] = useState<string[]>([]);
   const [variants, setVariants] = useState<VariantOption[]>([]);
+  const [showOnShelf, setShowOnShelf] = useState(false);
   const [customVariantLabel, setCustomVariantLabel] = useState("");
   const [customVariantStock, setCustomVariantStock] = useState("10");
   const [saving, setSaving] = useState(false);
@@ -150,6 +153,7 @@ export const CatalogManager = () => {
     setItemsText("");
     setImages([]);
     setVariants([]);
+    setShowOnShelf(false);
     setCustomVariantLabel("");
     setCustomVariantStock("10");
   };
@@ -174,6 +178,7 @@ export const CatalogManager = () => {
     setItemsText(Array.isArray(p.items) ? p.items.join("\n") : "");
     setImages(Array.isArray(p.images) ? p.images : []);
     setVariants(Array.isArray(p.variants) ? p.variants : []);
+    setShowOnShelf(Boolean(p.showOnShelf));
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
@@ -217,6 +222,12 @@ export const CatalogManager = () => {
     });
     setCustomVariantLabel("");
     setCustomVariantStock("10");
+  };
+
+  const toggleShowOnShelf = async (p: LiveProduct) => {
+    await updateDoc(doc(db, "products", p.id), {
+      showOnShelf: !p.showOnShelf,
+    });
   };
 
   const handleDeleteProduct = async (id: string) => {
@@ -266,6 +277,7 @@ export const CatalogManager = () => {
       items: parsedItems.length > 0 ? parsedItems : null,
       variants: variants.length > 0 ? variants : [],
       images: images.length > 0 ? images : ["/images/new-launch.png"],
+      showOnShelf,
     };
 
     try {
@@ -707,7 +719,7 @@ export const CatalogManager = () => {
 
           <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-white/20 bg-black/30 px-4 py-3 text-xs text-zinc-300 hover:border-[#FFD54A]">
             <Upload className="h-4 w-4 text-[#FFD54A]" />
-            <span>Upload 1–4 Photos for 3D Viewer ({images.length}/4)</span>
+            <span>Upload 1–4 Photos for 3D Book &amp; Viewer ({images.length}/4)</span>
             <input
               type="file"
               accept="image/*"
@@ -739,6 +751,20 @@ export const CatalogManager = () => {
               ))}
             </div>
           )}
+
+          {/* 3D Bookshelf Toggle */}
+          <label className="flex cursor-pointer items-center justify-between rounded-xl border border-[#FFD54A]/30 bg-black/40 px-4 py-3 text-xs font-semibold text-white">
+            <span className="flex items-center gap-2">
+              <BookOpen className="h-4 w-4 text-[#FFD54A]" />
+              Show as Book on Homepage 3D Shelf
+            </span>
+            <input
+              type="checkbox"
+              checked={showOnShelf}
+              onChange={(e) => setShowOnShelf(e.target.checked)}
+              className="h-4 w-4 accent-[#FFD54A]"
+            />
+          </label>
 
           <button
             type="submit"
@@ -807,6 +833,11 @@ export const CatalogManager = () => {
                         {p.category}
                         {p.subcategory ? ` • ${p.subcategory}` : ""}
                       </p>
+                      {p.showOnShelf && (
+                        <span className="rounded-full bg-emerald-500/20 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
+                          3D Shelf
+                        </span>
+                      )}
                       {hasLowStock && (
                         <span className="rounded-full bg-red-500/20 px-2 py-0.5 text-[10px] font-bold text-red-300">
                           Low Stock
@@ -829,6 +860,22 @@ export const CatalogManager = () => {
                 </div>
 
                 <div className="flex shrink-0 items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => toggleShowOnShelf(p)}
+                    title={
+                      p.showOnShelf
+                        ? "Remove from Homepage 3D Shelf"
+                        : "Show as Book on Homepage 3D Shelf"
+                    }
+                    className={`cursor-pointer rounded-lg border p-2 transition ${
+                      p.showOnShelf
+                        ? "border-emerald-500/40 bg-emerald-500/20 text-emerald-300"
+                        : "border-white/10 bg-white/5 text-zinc-400 hover:text-white"
+                    }`}
+                  >
+                    <BookOpen className="h-4 w-4" />
+                  </button>
                   <button
                     type="button"
                     onClick={() => setReviewProduct({ id: p.id, name: p.name })}
