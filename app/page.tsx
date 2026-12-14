@@ -6,7 +6,7 @@ import { RecentlyViewedStrip } from "@/components/product/RecentlyViewedStrip";
 
 export default function HomePage() {
   return (
-    <main className="min-h-screen bg-[#F8FAF9] text-[#0B2219]">
+    <main className="min-h-screen bg-[#101316] text-[#F8F6FA]">
       <PrismaHero />
       <PromoBanner />
       <ProductShelf3D />
