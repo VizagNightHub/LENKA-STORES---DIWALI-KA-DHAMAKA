@@ -120,18 +120,18 @@ export const CategoryGrid = () => {
   return (
     <section
       id="categories"
-      className="w-full bg-[#F8FAF9] px-3 py-8 text-[#0B2219] sm:px-8 sm:py-12"
+      className="w-full bg-[#101316] px-3 py-8 text-[#F8F6FA] sm:px-8 sm:py-12"
     >
       <div className="mx-auto max-w-7xl space-y-8">
-        {/* Horizontal Department Tabs (Amazon / Myntra Style) */}
-        <div className="flex items-center gap-5 overflow-x-auto border-b border-[#DCE5DF] pb-0.5">
+        {/* Horizontal Department Pill Tabs */}
+        <div className="flex items-center gap-2.5 overflow-x-auto border-b border-[#2E1A2E] pb-4">
           <button
             type="button"
             onClick={() => setActiveTab("all")}
-            className={`shrink-0 cursor-pointer border-b-2 pb-3 text-xs font-bold transition sm:text-sm ${
+            className={`shrink-0 cursor-pointer rounded-full border px-4 py-1.5 text-xs font-bold transition sm:text-sm ${
               activeTab === "all"
-                ? "border-[#0B5D3B] text-[#0B5D3B]"
-                : "border-transparent text-[#4A5D54] hover:text-[#0B2219]"
+                ? "border-[#472847] bg-[#2B0B3D] text-[#F8F6FA] shadow-md"
+                : "border-[#472847] bg-[#2E1A2E]/60 text-[#C4B8CC] hover:border-[#C4B8CC] hover:text-[#F8F6FA]"
             }`}
           >
             All Departments
@@ -142,10 +142,10 @@ export const CategoryGrid = () => {
               key={dept.slug}
               type="button"
               onClick={() => setActiveTab(dept.slug)}
-              className={`shrink-0 cursor-pointer border-b-2 pb-3 text-xs font-bold transition sm:text-sm ${
+              className={`shrink-0 cursor-pointer rounded-full border px-4 py-1.5 text-xs font-bold transition sm:text-sm ${
                 activeTab === dept.slug
-                  ? "border-[#0B5D3B] text-[#0B5D3B]"
-                  : "border-transparent text-[#4A5D54] hover:text-[#0B2219]"
+                  ? "border-[#472847] bg-[#2B0B3D] text-[#F8F6FA] shadow-md"
+                  : "border-[#472847] bg-[#2E1A2E]/60 text-[#C4B8CC] hover:border-[#C4B8CC] hover:text-[#F8F6FA]"
               }`}
             >
               {dept.title}
@@ -159,7 +159,7 @@ export const CategoryGrid = () => {
             {[1, 2, 3, 4].map((n) => (
               <div
                 key={n}
-                className="h-60 animate-pulse rounded-xl border border-[#DCE5DF] bg-white sm:h-72 sm:rounded-2xl"
+                className="h-60 animate-pulse rounded-xl border border-[#472847] bg-[#2E1A2E] sm:h-72 sm:rounded-2xl"
               />
             ))}
           </div>
@@ -175,23 +175,23 @@ export const CategoryGrid = () => {
               return (
                 <div key={dept.slug} className="space-y-3.5">
                   <div className="flex items-center justify-between gap-2">
-                    <h2 className="text-lg font-bold tracking-tight text-[#0B2219] sm:text-2xl">
+                    <h2 className="text-lg font-bold tracking-tight text-[#F8F6FA] sm:text-2xl">
                       {dept.title}
                     </h2>
                     <Link
                       href={dept.href}
-                      className="inline-flex items-center gap-1 text-xs font-bold text-[#0B5D3B] hover:underline sm:text-sm"
+                      className="inline-flex items-center gap-1 text-xs font-bold text-[#C4B8CC] hover:text-[#F8F6FA] hover:underline sm:text-sm"
                     >
                       View All <ArrowRight className="h-3.5 w-3.5" />
                     </Link>
                   </div>
 
                   {deptProducts.length === 0 ? (
-                    <div className="rounded-2xl border border-[#DCE5DF] bg-white p-6 text-center text-xs text-[#4A5D54]">
+                    <div className="rounded-2xl border border-[#472847] bg-[#2E1A2E] p-6 text-center text-xs text-[#C4B8CC]">
                       New drops coming soon in {dept.title}.{" "}
                       <Link
                         href={dept.href}
-                        className="font-bold text-[#0B5D3B] hover:underline"
+                        className="font-bold text-[#F8F6FA] underline"
                       >
                         Open Department →
                       </Link>
@@ -207,12 +207,12 @@ export const CategoryGrid = () => {
                         return (
                           <div
                             key={p.id}
-                            className="flex flex-col justify-between rounded-xl border border-[#DCE5DF] bg-white p-2.5 shadow-sm transition hover:border-[#0B5D3B]/50 hover:shadow-md sm:rounded-2xl sm:p-3.5"
+                            className="flex flex-col justify-between rounded-xl border-2 border-[#472847] bg-[#2E1A2E] p-2.5 shadow-sm transition hover:border-[#C4B8CC]/60 hover:shadow-[0_8px_24px_rgba(43,11,61,0.35)] sm:rounded-2xl sm:p-3.5"
                           >
                             <div>
                               <Link
                                 href={`/${p.category}#product-${p.id}`}
-                                className="relative block aspect-square w-full overflow-hidden rounded-lg bg-[#F3F6F4] sm:rounded-xl"
+                                className="relative block aspect-square w-full overflow-hidden rounded-lg border border-[#472847]/60 bg-[#101316] sm:rounded-xl"
                               >
                                 <img
                                   src={p.images?.[0] || "/images/new-launch.png"}
@@ -220,7 +220,7 @@ export const CategoryGrid = () => {
                                   className="h-full w-full object-cover transition-transform duration-300 hover:scale-105"
                                 />
                                 {discountPct > 0 && (
-                                  <span className="absolute left-1.5 top-1.5 rounded-full bg-[#0B5D3B] px-2 py-0.5 text-[9px] font-bold text-white sm:left-2 sm:top-2 sm:text-[10px]">
+                                  <span className="absolute left-1.5 top-1.5 rounded-full border border-[#472847] bg-[#2B0B3D] px-2 py-0.5 text-[9px] font-bold text-[#F8F6FA] sm:left-2 sm:top-2 sm:text-[10px]">
                                     {discountPct}% OFF
                                   </span>
                                 )}
@@ -228,17 +228,17 @@ export const CategoryGrid = () => {
 
                               <Link
                                 href={`/${p.category}#product-${p.id}`}
-                                className="mt-2.5 block line-clamp-2 text-xs font-bold leading-snug text-[#0B2219] hover:text-[#0B5D3B] sm:mt-3 sm:text-sm"
+                                className="mt-2.5 block line-clamp-2 text-xs font-bold leading-snug text-[#F8F6FA] hover:text-[#C4B8CC] sm:mt-3 sm:text-sm"
                               >
                                 {p.name}
                               </Link>
 
                               <div className="mt-1.5 flex flex-wrap items-baseline gap-1.5">
-                                <span className="text-sm font-bold text-[#0B5D3B] sm:text-base">
+                                <span className="text-sm font-bold text-[#F8F6FA] sm:text-base">
                                   ₹{price.toLocaleString("en-IN")}
                                 </span>
                                 {mrp > price && (
-                                  <span className="text-[10px] text-[#4A5D54]/55 line-through sm:text-xs">
+                                  <span className="text-[10px] text-[#C4B8CC]/60 line-through sm:text-xs">
                                     ₹{mrp.toLocaleString("en-IN")}
                                   </span>
                                 )}
@@ -248,7 +248,7 @@ export const CategoryGrid = () => {
                             <button
                               type="button"
                               onClick={() => handleQuickAdd(p)}
-                              className="mt-2.5 inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-full bg-[#0B5D3B] py-1.5 text-[11px] font-bold text-white transition hover:bg-[#08472D] sm:mt-3 sm:py-2 sm:text-xs"
+                              className="mt-2.5 inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-full border border-[#472847] bg-[#2B0B3D] py-1.5 text-[11px] font-bold text-[#F8F6FA] transition hover:bg-[#3B1254] sm:mt-3 sm:py-2 sm:text-xs"
                             >
                               <ShoppingBag className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
                               Add to Cart
