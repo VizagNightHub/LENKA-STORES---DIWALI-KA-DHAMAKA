@@ -89,7 +89,7 @@ export const GlobalSearchBar = () => {
         type="button"
         onClick={() => setOpen(true)}
         aria-label="Search products"
-        className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-full border-2 border-white bg-white/95 text-[#0B5D3B] shadow-md transition hover:scale-105"
+        className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-full border-2 border-[#2E1A2E] bg-[#101316]/90 text-[#F8F6FA] shadow-md transition hover:scale-105 hover:border-[#2B0B3D] sm:h-11 sm:w-11"
       >
         <Search className="h-4 w-4" />
       </button>
@@ -97,21 +97,21 @@ export const GlobalSearchBar = () => {
       {open && (
         <div
           onClick={() => setOpen(false)}
-          className="fixed inset-0 z-50 flex items-start justify-center bg-[#0B2219]/55 px-4 pt-16 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-start justify-center bg-[#101316]/80 px-4 pt-16 backdrop-blur-sm"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-xl rounded-2xl border border-[#DCE5DF] bg-white p-3 shadow-2xl"
+            className="w-full max-w-xl rounded-2xl border-2 border-[#472847] bg-[#2E1A2E] p-3 text-[#F8F6FA] shadow-2xl"
           >
             <div className="relative flex items-center">
-              <Search className="pointer-events-none absolute left-3.5 h-4 w-4 text-[#0B5D3B]" />
+              <Search className="pointer-events-none absolute left-3.5 h-4 w-4 text-[#C4B8CC]" />
               <input
                 ref={inputRef}
                 type="text"
                 placeholder="Search Fashion, Electronics, Diwali Combos & New Launch..."
                 value={queryText}
                 onChange={(e) => setQueryText(e.target.value)}
-                className="w-full rounded-xl border border-[#DCE5DF] bg-[#F8FAF9] py-2.5 pl-10 pr-10 text-sm text-[#0B2219] placeholder:text-[#4A5D54]/70 outline-none focus:border-[#0B5D3B] focus:bg-white"
+                className="w-full rounded-xl border border-[#472847] bg-[#101316] py-2.5 pl-10 pr-10 text-sm text-[#F8F6FA] placeholder:text-[#C4B8CC]/60 outline-none focus:border-[#C4B8CC]"
               />
               <button
                 type="button"
@@ -119,18 +119,18 @@ export const GlobalSearchBar = () => {
                   setQueryText("");
                   setOpen(false);
                 }}
-                className="absolute right-3 cursor-pointer text-[#4A5D54] hover:text-[#0B5D3B]"
+                className="absolute right-3 cursor-pointer text-[#C4B8CC] hover:text-[#F8F6FA]"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
             {clean && (
-              <div className="mt-2 max-h-80 overflow-y-auto border-t border-[#E6ECE8] pt-2">
+              <div className="mt-2 max-h-80 overflow-y-auto border-t border-[#472847] pt-2">
                 {loading ? (
-                  <p className="p-3 text-xs text-[#4A5D54]">Searching store...</p>
+                  <p className="p-3 text-xs text-[#C4B8CC]">Searching store...</p>
                 ) : matches.length === 0 ? (
-                  <p className="p-3 text-xs text-[#4A5D54]">
+                  <p className="p-3 text-xs text-[#C4B8CC]">
                     No matching products found.
                   </p>
                 ) : (
@@ -142,24 +142,24 @@ export const GlobalSearchBar = () => {
                         setQueryText("");
                         setOpen(false);
                       }}
-                      className="flex items-center justify-between gap-3 rounded-xl p-2.5 transition hover:bg-[#EDF5F0]"
+                      className="flex items-center justify-between gap-3 rounded-xl p-2.5 transition hover:bg-[#2B0B3D]"
                     >
                       <div className="flex min-w-0 items-center gap-3">
                         <img
                           src={p.images?.[0] || "/images/new-launch.png"}
                           alt={p.name}
-                          className="h-10 w-10 shrink-0 rounded-lg border border-[#DCE5DF] object-cover"
+                          className="h-10 w-10 shrink-0 rounded-lg border border-[#472847] bg-[#101316] object-cover"
                         />
                         <div className="min-w-0">
-                          <p className="truncate text-sm font-semibold text-[#0B2219]">
+                          <p className="truncate text-sm font-semibold text-[#F8F6FA]">
                             {p.name}
                           </p>
-                          <p className="text-[11px] font-medium uppercase tracking-wider text-[#0B5D3B]">
+                          <p className="text-[11px] font-medium uppercase tracking-wider text-[#C4B8CC]">
                             {p.category.replace(/-/g, " ")}
                           </p>
                         </div>
                       </div>
-                      <span className="shrink-0 text-sm font-bold text-[#0B5D3B]">
+                      <span className="shrink-0 text-sm font-bold text-[#F8F6FA]">
                         ₹{Number(p.price || 0).toLocaleString("en-IN")}
                       </span>
                     </Link>
