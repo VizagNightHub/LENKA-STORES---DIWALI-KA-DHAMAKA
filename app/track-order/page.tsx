@@ -26,6 +26,7 @@ import {
   CancellableOrder,
   CancelOrderModal,
 } from "@/components/orders/CancelOrderModal";
+import { LenkaLogo } from "@/components/ui/LenkaLogo";
 import { auth, db } from "@/lib/firebase";
 
 interface TrackedOrder {
@@ -73,16 +74,18 @@ export default function TrackOrderPage() {
   const [error, setError] = useState("");
   const [searched, setSearched] = useState(false);
   const [loggedInPhone, setLoggedInPhone] = useState<string | null>(null);
+  const [showManualSearch, setShowManualSearch] = useState(false);
   const [cancelTarget, setCancelTarget] = useState<CancellableOrder | null>(null);
 
   useEffect(() => {
-    let unsubOrders: (() => void) | null = null;
+    let unsubByPhone: (() => void) | null = null;
+    let unsubByUid: (() => void) | null = null;
 
     const unsubAuth = onAuthStateChanged(auth, async (u) => {
-      if (unsubOrders) {
-        unsubOrders();
-        unsubOrders = null;
-      }
+      if (unsubByPhone) unsubByPhone();
+      if (unsubByUid) unsubByUid();
+      unsubByPhone = null;
+      unsubByUid = null;
 
       if (u && u.email?.endsWith("@users.lenkastore.in")) {
         let phone = u.email.replace("@users.lenkastore.in", "");
@@ -95,28 +98,54 @@ export default function TrackOrderPage() {
           // Use email phone fallback
         }
         setLoggedInPhone(phone);
+        setLoading(true);
+
+        const merged = new Map<string, TrackedOrder>();
+        const flush = () => {
+          setResults(Array.from(merged.values()));
+          setSearched(true);
+          setLoading(false);
+        };
 
         if (phone) {
-          setLoading(true);
           const oq = query(
             collection(db, "orders"),
             where("phone", "==", phone),
             limit(15)
           );
-          unsubOrders = onSnapshot(
+          unsubByPhone = onSnapshot(
             oq,
             (snap) => {
-              const list = snap.docs.map((d) => ({
-                id: d.id,
-                ...(d.data() as Omit<TrackedOrder, "id">),
-              }));
-              setResults(list);
-              setSearched(true);
-              setLoading(false);
+              snap.docs.forEach((d) =>
+                merged.set(d.id, {
+                  id: d.id,
+                  ...(d.data() as Omit<TrackedOrder, "id">),
+                })
+              );
+              flush();
             },
             () => setLoading(false)
           );
         }
+
+        const uq = query(
+          collection(db, "orders"),
+          where("customerUid", "==", u.uid),
+          limit(15)
+        );
+        unsubByUid = onSnapshot(
+          uq,
+          (snap) => {
+            snap.docs.forEach((d) =>
+              merged.set(d.id, {
+                id: d.id,
+                ...(d.data() as Omit<TrackedOrder, "id">),
+              })
+            );
+            flush();
+          },
+          () => setLoading(false)
+        );
       } else {
         setLoggedInPhone(null);
       }
@@ -124,7 +153,8 @@ export default function TrackOrderPage() {
 
     return () => {
       unsubAuth();
-      if (unsubOrders) unsubOrders();
+      if (unsubByPhone) unsubByPhone();
+      if (unsubByUid) unsubByUid();
     };
   }, []);
 
@@ -177,62 +207,90 @@ export default function TrackOrderPage() {
   };
 
   return (
-    <main className="min-h-screen bg-[#F8FAF9] px-4 py-8 pb-24 text-[#0B2219] sm:px-8 md:pb-12">
+    <main className="min-h-screen bg-[#101316] px-4 py-8 pb-24 text-[#F8F6FA] sm:px-8 md:pb-12">
       <div className="mx-auto max-w-2xl">
-        <Link
-          href="/"
-          className="inline-flex items-center gap-2 text-sm font-medium text-[#4A5D54] hover:text-[#0B5D3B]"
-        >
-          <ArrowLeft className="h-4 w-4" />
-          Back to Lenka Store
-        </Link>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <LenkaLogo compact />
+          <Link
+            href="/"
+            className="inline-flex items-center gap-2 text-sm font-medium text-[#C4B8CC] hover:text-[#F8F6FA]"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            Back to Lenka Stores
+          </Link>
+        </div>
 
-        <h1 className="mt-4 text-3xl font-bold text-[#0B2219] sm:text-4xl">
+        <h1 className="mt-6 text-3xl font-bold text-[#F8F6FA] sm:text-4xl">
           Track Your Order
         </h1>
-        <p className="mt-2 text-sm text-[#4A5D54]">
-          {loggedInPhone
-            ? `Showing live orders for your logged-in number (+91 ${loggedInPhone}). You can also search another order below.`
-            : "Enter your Order ID or your 10-digit Mobile Number (any one is enough)."}
-        </p>
 
-        <form
-          onSubmit={handleTrack}
-          className="mt-6 space-y-4 rounded-3xl border border-[#DCE5DF] bg-white p-6 shadow-sm"
-        >
-          <div className="grid gap-3 sm:grid-cols-2">
-            <input
-              type="text"
-              placeholder="Order ID (e.g. D27-373826)"
-              value={orderIdInput}
-              onChange={(e) => setOrderIdInput(e.target.value.toUpperCase())}
-              className="w-full rounded-xl border border-[#DCE5DF] bg-[#F8FAF9] px-4 py-3 font-mono text-sm uppercase text-[#0B2219] outline-none focus:border-[#0B5D3B]"
-            />
-            <input
-              type="tel"
-              maxLength={10}
-              placeholder="Or 10-Digit Mobile Number"
-              value={phoneInput}
-              onChange={(e) => setPhoneInput(e.target.value.replace(/\D/g, ""))}
-              className="w-full rounded-xl border border-[#DCE5DF] bg-[#F8FAF9] px-4 py-3 font-mono text-sm text-[#0B2219] outline-none focus:border-[#0B5D3B]"
-            />
+        {loggedInPhone ? (
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#472847] bg-[#2E1A2E] px-4 py-3 text-xs">
+            <span className="text-[#C4B8CC]">
+              Live orders for your account:{" "}
+              <strong className="font-mono text-[#F8F6FA]">+91 {loggedInPhone}</strong>
+            </span>
+            <button
+              type="button"
+              onClick={() => setShowManualSearch((v) => !v)}
+              className="cursor-pointer rounded-full border border-[#472847] bg-[#101316] px-3 py-1 font-bold text-[#F8F6FA] hover:border-[#C4B8CC]"
+            >
+              {showManualSearch ? "Hide Search" : "Track Another Order"}
+            </button>
           </div>
+        ) : (
+          <p className="mt-2 text-sm text-[#C4B8CC]">
+            Enter your Order ID or your 10-digit Mobile Number (any one is enough).
+          </p>
+        )}
 
-          {error && <p className="text-xs font-medium text-red-600">{error}</p>}
-
-          <button
-            type="submit"
-            disabled={loading}
-            className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-[#0B5D3B] py-3 text-sm font-bold text-white transition hover:bg-[#08472D] disabled:opacity-50"
+        {(!loggedInPhone || showManualSearch) && (
+          <form
+            onSubmit={handleTrack}
+            className="mt-5 space-y-4 rounded-3xl border-2 border-[#472847] bg-[#2E1A2E] p-6 shadow-md"
           >
-            <Search className="h-4 w-4" />
-            {loading ? "Checking Order..." : "Track Order"}
-          </button>
-        </form>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <input
+                type="text"
+                placeholder="Order ID (e.g. D27-373826)"
+                value={orderIdInput}
+                onChange={(e) => setOrderIdInput(e.target.value.toUpperCase())}
+                className="w-full rounded-xl border border-[#472847] bg-[#101316] px-4 py-3 font-mono text-sm uppercase text-[#F8F6FA] placeholder:text-[#C4B8CC]/60 outline-none focus:border-[#C4B8CC]"
+              />
+              <input
+                type="tel"
+                maxLength={10}
+                placeholder="Or 10-Digit Mobile Number"
+                value={phoneInput}
+                onChange={(e) => setPhoneInput(e.target.value.replace(/\D/g, ""))}
+                className="w-full rounded-xl border border-[#472847] bg-[#101316] px-4 py-3 font-mono text-sm text-[#F8F6FA] placeholder:text-[#C4B8CC]/60 outline-none focus:border-[#C4B8CC]"
+              />
+            </div>
 
-        {searched && results.length === 0 && (
-          <div className="mt-6 rounded-2xl border border-[#DCE5DF] bg-white p-6 text-center text-sm text-[#4A5D54] shadow-sm">
-            No matching order found. Double-check your Order ID or Mobile Number.
+            {error && <p className="text-xs font-medium text-rose-400">{error}</p>}
+
+            <button
+              type="submit"
+              disabled={loading}
+              className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-full border border-[#472847] bg-[#2B0B3D] py-3 text-sm font-bold text-[#F8F6FA] transition hover:bg-[#3B1254] disabled:opacity-50"
+            >
+              <Search className="h-4 w-4" />
+              {loading ? "Checking Order..." : "Track Order"}
+            </button>
+          </form>
+        )}
+
+        {loading && results.length === 0 && (
+          <div className="mt-6 rounded-2xl border border-[#472847] bg-[#2E1A2E] p-6 text-center text-sm text-[#C4B8CC]">
+            Loading your live orders...
+          </div>
+        )}
+
+        {!loading && searched && results.length === 0 && (
+          <div className="mt-6 rounded-2xl border border-[#472847] bg-[#2E1A2E] p-6 text-center text-sm text-[#C4B8CC] shadow-sm">
+            {loggedInPhone
+              ? "No orders found on your account yet."
+              : "No matching order found. Double-check your Order ID or Mobile Number."}
           </div>
         )}
 
@@ -248,24 +306,24 @@ export default function TrackOrderPage() {
             return (
               <div
                 key={order.id}
-                className="rounded-3xl border border-[#DCE5DF] bg-white p-6 shadow-sm"
+                className="rounded-3xl border-2 border-[#472847] bg-[#2E1A2E] p-6 shadow-md"
               >
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E6ECE8] pb-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#472847] pb-4">
                   <div>
-                    <p className="font-mono text-base font-bold text-[#0B2219]">
+                    <p className="font-mono text-base font-bold text-[#F8F6FA]">
                       {order.orderId || order.id}
                     </p>
-                    <p className="text-xs text-[#4A5D54]">
+                    <p className="text-xs text-[#C4B8CC]">
                       {order.customerName} • {order.city}, {order.state}
                     </p>
                   </div>
-                  <span className="rounded-full bg-[#EDF5F0] px-3 py-1 text-xs font-bold text-[#0B5D3B]">
+                  <span className="rounded-full border border-[#472847] bg-[#2B0B3D] px-3 py-1 text-xs font-bold text-[#F8F6FA]">
                     ₹{Number(order.totalAmount || 0).toLocaleString("en-IN")}
                   </span>
                 </div>
 
                 {isCancelled ? (
-                  <div className="mt-4 space-y-1 rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-700">
+                  <div className="mt-4 space-y-1 rounded-xl border border-rose-500/30 bg-rose-950/30 p-3 text-xs text-rose-300">
                     <p className="flex items-center gap-2 font-bold">
                       <XCircle className="h-4 w-4 shrink-0" />
                       Order Cancelled
@@ -278,7 +336,7 @@ export default function TrackOrderPage() {
                     )}
                   </div>
                 ) : stepIdx === -1 ? (
-                  <div className="mt-4 flex items-center gap-2 rounded-xl border border-[#0B5D3B]/20 bg-[#EDF5F0] p-3 text-xs font-semibold text-[#0B5D3B]">
+                  <div className="mt-4 flex items-center gap-2 rounded-xl border border-[#472847] bg-[#2B0B3D] p-3 text-xs font-semibold text-[#F8F6FA]">
                     <Package className="h-4 w-4 shrink-0" />
                     Payment received — waiting for team verification.
                   </div>
@@ -290,12 +348,12 @@ export default function TrackOrderPage() {
                         <div key={st.id} className="flex items-center gap-3">
                           <CheckCircle2
                             className={`h-5 w-5 shrink-0 ${
-                              done ? "text-[#0B5D3B]" : "text-[#DCE5DF]"
+                              done ? "text-emerald-400" : "text-[#472847]"
                             }`}
                           />
                           <span
                             className={`text-sm font-medium ${
-                              done ? "text-[#0B2219]" : "text-[#4A5D54]/50"
+                              done ? "text-[#F8F6FA]" : "text-[#C4B8CC]/45"
                             }`}
                           >
                             {st.label}
@@ -307,10 +365,10 @@ export default function TrackOrderPage() {
                 )}
 
                 {(order.expectedDeliveryDate || order.trackingId) && (
-                  <div className="mt-5 space-y-2 rounded-2xl border border-[#DCE5DF] bg-[#F8FAF9] p-4 text-xs">
+                  <div className="mt-5 space-y-2 rounded-2xl border border-[#472847] bg-[#101316] p-4 text-xs">
                     {order.expectedDeliveryDate && (
-                      <p className="flex items-center gap-2 text-[#0B2219]">
-                        <Calendar className="h-4 w-4 text-[#0B5D3B]" />
+                      <p className="flex items-center gap-2 text-[#F8F6FA]">
+                        <Calendar className="h-4 w-4 text-[#C4B8CC]" />
                         <span>
                           Expected Delivery:{" "}
                           <strong>{order.expectedDeliveryDate}</strong>
@@ -318,8 +376,8 @@ export default function TrackOrderPage() {
                       </p>
                     )}
                     {order.trackingId && (
-                      <p className="flex items-center gap-2 text-[#0B2219]">
-                        <Truck className="h-4 w-4 text-[#0B5D3B]" />
+                      <p className="flex items-center gap-2 text-[#F8F6FA]">
+                        <Truck className="h-4 w-4 text-[#C4B8CC]" />
                         <span>
                           Courier Tracking ID:{" "}
                           <strong className="font-mono">{order.trackingId}</strong>
@@ -330,7 +388,7 @@ export default function TrackOrderPage() {
                 )}
 
                 {Array.isArray(order.items) && order.items.length > 0 && (
-                  <div className="mt-4 space-y-1 border-t border-[#E6ECE8] pt-3 text-xs text-[#4A5D54]">
+                  <div className="mt-4 space-y-1 border-t border-[#472847] pt-3 text-xs text-[#C4B8CC]">
                     {order.items.map((it, i) => (
                       <p key={i}>
                         • {it.name}
@@ -342,7 +400,7 @@ export default function TrackOrderPage() {
                 )}
 
                 {canCancel && (
-                  <div className="mt-4 flex justify-end border-t border-[#E6ECE8] pt-3">
+                  <div className="mt-4 flex justify-end border-t border-[#472847] pt-3">
                     <button
                       type="button"
                       onClick={() =>
@@ -353,7 +411,7 @@ export default function TrackOrderPage() {
                           items: order.items,
                         })
                       }
-                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-red-200 bg-white px-4 py-1.5 text-xs font-bold text-red-600 transition hover:bg-red-600 hover:text-white"
+                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-rose-500/40 bg-[#101316] px-4 py-1.5 text-xs font-bold text-rose-300 transition hover:bg-rose-600 hover:text-white"
                     >
                       <XCircle className="h-3.5 w-3.5" /> Cancel Order
                     </button>
