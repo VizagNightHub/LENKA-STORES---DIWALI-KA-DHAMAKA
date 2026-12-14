@@ -1,7 +1,6 @@
 "use client";
 
 import { onAuthStateChanged } from "firebase/auth";
-import { recordRecentlyViewed } from "@/components/product/RecentlyViewedStrip";
 import {
   arrayRemove,
   arrayUnion,
@@ -27,7 +26,9 @@ import { useEffect, useState } from "react";
 import { useCart } from "@/components/cart/CartProvider";
 import { ProductReviewsModal } from "@/components/product/ProductReviewsModal";
 import { ProductViewer3D } from "@/components/product/ProductViewer3D";
+import { recordRecentlyViewed } from "@/components/product/RecentlyViewedStrip";
 import { ShareProductButton } from "@/components/product/ShareProductButton";
+import { LenkaLogo } from "@/components/ui/LenkaLogo";
 import { SUBCATEGORIES } from "@/data/subcategories";
 import { auth, db } from "@/lib/firebase";
 
@@ -224,44 +225,47 @@ export const CategoryStorefront = ({
   };
 
   return (
-    <div className="min-h-screen w-full bg-[#F8FAF9] pb-20 text-[#0B2219] md:pb-10">
+    <div className="min-h-screen w-full bg-[#101316] pb-20 text-[#F8F6FA] md:pb-10">
       <section className="mx-auto max-w-7xl overflow-x-hidden px-3 py-5 sm:px-6 sm:py-8">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <Link
-            href="/"
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-[#4A5D54] transition hover:text-[#0B5D3B] sm:text-sm"
-          >
-            <ArrowLeft className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
-            Back to Lenka Store
-          </Link>
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-3">
+            <LenkaLogo compact />
+            <Link
+              href="/"
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-[#C4B8CC] transition hover:text-[#F8F6FA] sm:text-sm"
+            >
+              <ArrowLeft className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+              Back to Store
+            </Link>
+          </div>
 
           <Link
             href="/account"
-            className="inline-flex items-center gap-1.5 rounded-full border border-[#DCE5DF] bg-white px-3 py-1 text-[11px] font-semibold text-[#0B2219] shadow-sm transition hover:border-[#0B5D3B] sm:px-3.5 sm:py-1.5 sm:text-xs"
+            className="inline-flex items-center gap-1.5 rounded-full border border-[#472847] bg-[#2E1A2E] px-3 py-1 text-[11px] font-semibold text-[#F8F6FA] shadow-sm transition hover:border-[#C4B8CC] sm:px-3.5 sm:py-1.5 sm:text-xs"
           >
-            <UserIcon className="h-3 w-3 text-[#0B5D3B] sm:h-3.5 sm:w-3.5" />
+            <UserIcon className="h-3 w-3 text-[#C4B8CC] sm:h-3.5 sm:w-3.5" />
             {customerUid ? "My Profile" : "Login / Sign Up"}
           </Link>
         </div>
 
-        <div className="flex flex-col gap-3 border-b border-[#DCE5DF] pb-4 sm:flex-row sm:items-end sm:justify-between sm:pb-5">
+        <div className="flex flex-col gap-3 border-b border-[#2E1A2E] pb-4 sm:flex-row sm:items-end sm:justify-between sm:pb-5">
           <div>
-            <h1 className="text-xl font-bold tracking-tight text-[#0B2219] sm:text-3xl">
+            <h1 className="text-xl font-bold tracking-tight text-[#F8F6FA] sm:text-3xl">
               {title}
             </h1>
             {subtitle && (
-              <p className="mt-1 text-xs text-[#4A5D54] sm:text-sm">{subtitle}</p>
+              <p className="mt-1 text-xs text-[#C4B8CC] sm:text-sm">{subtitle}</p>
             )}
           </div>
 
           <div className="relative w-full sm:w-72">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#0B5D3B] sm:h-4 sm:w-4" />
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#C4B8CC] sm:h-4 sm:w-4" />
             <input
               type="text"
               placeholder="Search products..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full rounded-full border border-[#DCE5DF] bg-white py-2 pl-9 pr-4 text-xs text-[#0B2219] placeholder:text-[#4A5D54]/60 shadow-sm outline-none focus:border-[#0B5D3B] sm:py-2.5 sm:pl-10 sm:text-sm"
+              className="w-full rounded-full border border-[#472847] bg-[#2E1A2E] py-2 pl-9 pr-4 text-xs text-[#F8F6FA] placeholder:text-[#C4B8CC]/60 shadow-sm outline-none focus:border-[#C4B8CC] sm:py-2.5 sm:pl-10 sm:text-sm"
             />
           </div>
         </div>
@@ -269,14 +273,14 @@ export const CategoryStorefront = ({
         <div className="mt-5 grid min-w-0 gap-4 lg:mt-6 lg:grid-cols-12 lg:gap-6">
           {subList.length > 0 && (
             <aside className="min-w-0 lg:col-span-3">
-              <div className="flex w-full max-w-full gap-1.5 overflow-x-auto pb-1 lg:sticky lg:top-6 lg:flex-col lg:overflow-visible lg:rounded-2xl lg:border lg:border-[#DCE5DF] lg:bg-white lg:p-3 lg:shadow-sm">
+              <div className="flex w-full max-w-full gap-1.5 overflow-x-auto pb-1 lg:sticky lg:top-6 lg:flex-col lg:overflow-visible lg:rounded-2xl lg:border-2 lg:border-[#472847] lg:bg-[#2E1A2E] lg:p-3 lg:shadow-sm">
                 <button
                   type="button"
                   onClick={() => setSelectedSub("all")}
                   className={`flex shrink-0 cursor-pointer items-center justify-between gap-1.5 rounded-full px-3 py-1.5 text-left text-[11px] font-semibold transition lg:rounded-xl lg:px-3.5 lg:py-2.5 lg:text-xs ${
                     selectedSub === "all"
-                      ? "bg-[#0B5D3B] text-white"
-                      : "border border-[#DCE5DF] bg-white text-[#4A5D54] hover:border-[#0B5D3B] hover:text-[#0B5D3B] lg:border-transparent lg:bg-transparent"
+                      ? "border border-[#472847] bg-[#2B0B3D] text-[#F8F6FA]"
+                      : "border border-[#472847] bg-[#2E1A2E] text-[#C4B8CC] hover:border-[#C4B8CC] hover:text-[#F8F6FA] lg:border-transparent lg:bg-transparent"
                   }`}
                 >
                   <span className="inline-flex items-center gap-1.5">
@@ -286,8 +290,8 @@ export const CategoryStorefront = ({
                   <span
                     className={`rounded-full px-1.5 py-0.5 text-[9px] font-bold sm:text-[10px] ${
                       selectedSub === "all"
-                        ? "bg-white text-[#0B5D3B]"
-                        : "bg-[#EDF5F0] text-[#0B5D3B]"
+                        ? "bg-[#101316] text-[#F8F6FA]"
+                        : "bg-[#101316]/80 text-[#C4B8CC]"
                     }`}
                   >
                     {products.length}
@@ -304,16 +308,16 @@ export const CategoryStorefront = ({
                       onClick={() => setSelectedSub(sub.slug)}
                       className={`flex shrink-0 cursor-pointer items-center justify-between gap-1.5 rounded-full px-3 py-1.5 text-left text-[11px] font-semibold transition lg:rounded-xl lg:px-3.5 lg:py-2.5 lg:text-xs ${
                         isSelected
-                          ? "bg-[#0B5D3B] text-white"
-                          : "border border-[#DCE5DF] bg-white text-[#4A5D54] hover:border-[#0B5D3B] hover:text-[#0B5D3B] lg:border-transparent lg:bg-transparent"
+                          ? "border border-[#472847] bg-[#2B0B3D] text-[#F8F6FA]"
+                          : "border border-[#472847] bg-[#2E1A2E] text-[#C4B8CC] hover:border-[#C4B8CC] hover:text-[#F8F6FA] lg:border-transparent lg:bg-transparent"
                       }`}
                     >
                       <span>{sub.label}</span>
                       <span
                         className={`rounded-full px-1.5 py-0.5 text-[9px] font-bold sm:text-[10px] ${
                           isSelected
-                            ? "bg-white text-[#0B5D3B]"
-                            : "bg-[#EDF5F0] text-[#0B5D3B]"
+                            ? "bg-[#101316] text-[#F8F6FA]"
+                            : "bg-[#101316]/80 text-[#C4B8CC]"
                         }`}
                       >
                         {count}
@@ -331,12 +335,12 @@ export const CategoryStorefront = ({
                 {[1, 2, 3, 4].map((n) => (
                   <div
                     key={n}
-                    className="h-60 animate-pulse rounded-xl border border-[#DCE5DF] bg-white sm:h-72 sm:rounded-2xl"
+                    className="h-60 animate-pulse rounded-xl border border-[#472847] bg-[#2E1A2E] sm:h-72 sm:rounded-2xl"
                   />
                 ))}
               </div>
             ) : filtered.length === 0 ? (
-              <div className="rounded-2xl border border-[#DCE5DF] bg-white p-8 text-center text-xs text-[#4A5D54] sm:p-10 sm:text-sm">
+              <div className="rounded-2xl border border-[#472847] bg-[#2E1A2E] p-8 text-center text-xs text-[#C4B8CC] sm:p-10 sm:text-sm">
                 No products in this section yet. Check another category or check back soon!
               </div>
             ) : (
@@ -358,10 +362,10 @@ export const CategoryStorefront = ({
                     <div
                       key={p.id}
                       id={`product-${p.id}`}
-                      className="flex flex-col justify-between rounded-xl border border-[#DCE5DF] bg-white p-2.5 shadow-sm transition hover:border-[#0B5D3B]/50 hover:shadow-md sm:rounded-2xl sm:p-3.5"
+                      className="flex flex-col justify-between rounded-xl border-2 border-[#472847] bg-[#2E1A2E] p-2.5 shadow-sm transition hover:border-[#C4B8CC]/60 hover:shadow-[0_8px_24px_rgba(43,11,61,0.35)] sm:rounded-2xl sm:p-3.5"
                     >
                       <div>
-                        <div className="relative overflow-hidden rounded-lg sm:rounded-xl">
+                        <div className="relative overflow-hidden rounded-lg border border-[#472847]/60 bg-[#101316] sm:rounded-xl">
                           <ProductViewer3D
                             images={
                               p.images?.length ? p.images : ["/images/new-launch.png"]
@@ -369,7 +373,7 @@ export const CategoryStorefront = ({
                             alt={p.name}
                           />
                           {p.badge && (
-                            <span className="absolute left-1.5 top-1.5 rounded-full bg-[#0B5D3B] px-2 py-0.5 text-[8px] font-bold uppercase tracking-wider text-white sm:left-2.5 sm:top-2.5 sm:text-[10px]">
+                            <span className="absolute left-1.5 top-1.5 rounded-full border border-[#472847] bg-[#2B0B3D] px-2 py-0.5 text-[8px] font-bold uppercase tracking-wider text-[#F8F6FA] sm:left-2.5 sm:top-2.5 sm:text-[10px]">
                               {p.badge}
                             </span>
                           )}
@@ -378,11 +382,11 @@ export const CategoryStorefront = ({
                               type="button"
                               onClick={() => toggleWishlist(p.id)}
                               title="Save to Wishlist"
-                              className="cursor-pointer rounded-full border border-white/25 bg-black/50 p-1 text-white transition hover:border-white sm:p-1.5"
+                              className="cursor-pointer rounded-full border border-[#472847] bg-[#101316]/80 p-1 text-[#F8F6FA] transition hover:border-[#C4B8CC] sm:p-1.5"
                             >
                               <Heart
                                 className={`h-3 w-3 sm:h-3.5 sm:w-3.5 ${
-                                  liked ? "fill-red-500 text-red-500" : "text-white"
+                                  liked ? "fill-rose-500 text-rose-500" : "text-[#F8F6FA]"
                                 }`}
                               />
                             </button>
@@ -395,27 +399,27 @@ export const CategoryStorefront = ({
                           </div>
                         </div>
 
-                        <h2 className="mt-2.5 line-clamp-2 text-xs font-bold leading-snug text-[#0B2219] sm:mt-3 sm:text-sm">
+                        <h2 className="mt-2.5 line-clamp-2 text-xs font-bold leading-snug text-[#F8F6FA] sm:mt-3 sm:text-sm">
                           {p.name}
                         </h2>
                         {p.tagline && (
-                          <p className="mt-0.5 line-clamp-1 text-[10px] text-[#4A5D54] sm:text-xs">
+                          <p className="mt-0.5 line-clamp-1 text-[10px] text-[#C4B8CC] sm:text-xs">
                             {p.tagline}
                           </p>
                         )}
 
                         <div className="mt-2 flex flex-wrap items-center justify-between gap-1">
                           <div className="flex flex-wrap items-baseline gap-1.5">
-                            <span className="text-sm font-bold text-[#0B5D3B] sm:text-base">
+                            <span className="text-sm font-bold text-[#F8F6FA] sm:text-base">
                               ₹{Number(p.price).toLocaleString("en-IN")}
                             </span>
                             {p.mrp > p.price && (
-                              <span className="text-[10px] text-[#4A5D54]/50 line-through sm:text-xs">
+                              <span className="text-[10px] text-[#C4B8CC]/55 line-through sm:text-xs">
                                 ₹{Number(p.mrp).toLocaleString("en-IN")}
                               </span>
                             )}
                             {discountPct > 0 && (
-                              <span className="text-[10px] font-bold text-[#0B5D3B]">
+                              <span className="text-[10px] font-bold text-emerald-400">
                                 {discountPct}% off
                               </span>
                             )}
@@ -424,7 +428,7 @@ export const CategoryStorefront = ({
                           <button
                             type="button"
                             onClick={() => setReviewProduct({ id: p.id, name: p.name })}
-                            className="inline-flex cursor-pointer items-center gap-0.5 rounded-full border border-[#DCE5DF] bg-[#F8FAF9] px-1.5 py-0.5 text-[10px] font-semibold text-[#0B2219] hover:border-[#0B5D3B] sm:px-2 sm:py-1 sm:text-[11px]"
+                            className="inline-flex cursor-pointer items-center gap-0.5 rounded-full border border-[#472847] bg-[#101316] px-1.5 py-0.5 text-[10px] font-semibold text-[#F8F6FA] hover:border-[#C4B8CC] sm:px-2 sm:py-1 sm:text-[11px]"
                           >
                             <Star className="h-2.5 w-2.5 fill-amber-400 text-amber-400 sm:h-3 sm:w-3" />
                             <span>Reviews</span>
@@ -449,10 +453,10 @@ export const CategoryStorefront = ({
                                   }
                                   className={`rounded-md border px-1.5 py-0.5 text-[10px] font-semibold transition sm:rounded-lg sm:px-2 sm:py-1 sm:text-[11px] ${
                                     out
-                                      ? "cursor-not-allowed border-[#DCE5DF] bg-[#F8FAF9] text-[#4A5D54]/40 line-through"
+                                      ? "cursor-not-allowed border-[#472847]/40 bg-[#101316]/50 text-[#C4B8CC]/40 line-through"
                                       : selected
-                                      ? "cursor-pointer border-[#0B5D3B] bg-[#0B5D3B] text-white"
-                                      : "cursor-pointer border-[#DCE5DF] bg-[#F8FAF9] text-[#0B2219] hover:border-[#0B5D3B]"
+                                      ? "cursor-pointer border-[#C4B8CC] bg-[#2B0B3D] text-[#F8F6FA]"
+                                      : "cursor-pointer border-[#472847] bg-[#101316] text-[#C4B8CC] hover:border-[#C4B8CC] hover:text-[#F8F6FA]"
                                   }`}
                                 >
                                   {v.label} ({v.stock})
@@ -467,7 +471,7 @@ export const CategoryStorefront = ({
                         type="button"
                         disabled={isOutOfStock}
                         onClick={() => handleAdd(p)}
-                        className="mt-2.5 inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-full bg-[#0B5D3B] py-1.5 text-[11px] font-bold text-white transition hover:bg-[#08472D] disabled:cursor-not-allowed disabled:bg-[#DCE5DF] disabled:text-[#4A5D54]/60 sm:mt-3 sm:py-2 sm:text-xs"
+                        className="mt-2.5 inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-full border border-[#472847] bg-[#2B0B3D] py-1.5 text-[11px] font-bold text-[#F8F6FA] transition hover:bg-[#3B1254] disabled:cursor-not-allowed disabled:border-[#472847]/40 disabled:bg-[#101316] disabled:text-[#C4B8CC]/40 sm:mt-3 sm:py-2 sm:text-xs"
                       >
                         <ShoppingBag className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
                         {isOutOfStock ? "Out of Stock" : "Add to Cart"}
