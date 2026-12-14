@@ -7,6 +7,7 @@ import { ChevronLeft, ChevronRight, User as UserIcon } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { GlobalSearchBar } from "@/components/search/GlobalSearchBar";
+import { LenkaLogo } from "@/components/ui/LenkaLogo";
 import { ShareMenuButton } from "@/components/ui/ShareMenuButton";
 import { auth, db } from "@/lib/firebase";
 import { WordsPullUp } from "./WordsPullUp";
@@ -81,9 +82,9 @@ export const PrismaHero = () => {
   const currentBanner = banners[slideIdx % Math.max(1, banners.length)];
 
   return (
-    <section className="w-full bg-[#F8FAF9] p-2 sm:p-3">
+    <section className="w-full bg-[#101316] p-2 sm:p-3">
       {/* P1: Video Hero */}
-      <div className="relative h-[34vh] min-h-[240px] w-full overflow-hidden rounded-2xl border border-[#DCE5DF] shadow-md md:h-[62vh] md:rounded-[2rem]">
+      <div className="relative h-[36vh] min-h-[260px] w-full overflow-hidden rounded-2xl border-2 border-[#2E1A2E] shadow-[0_10px_32px_rgba(43,11,61,0.35)] md:h-[62vh] md:rounded-[2rem]">
         <video
           autoPlay
           loop
@@ -95,28 +96,31 @@ export const PrismaHero = () => {
           <source src="/hero.mp4.mp4" type="video/mp4" />
         </video>
 
-        <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#0B2219]/40 via-transparent to-[#0B2219]/80" />
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#101316]/75 via-[#2B0B3D]/20 to-[#101316]/90" />
 
-        {/* Top-Left Circular Profile Button */}
-        <Link
-          href="/account"
-          title={profileName ? `${profileName} (My Account)` : "Login / My Account"}
-          className="absolute left-3 top-3 z-30 flex h-10 w-10 items-center justify-center overflow-hidden rounded-full border-2 border-white bg-white/95 text-[#0B5D3B] shadow-md transition hover:scale-105 sm:left-5 sm:top-4 sm:h-11 sm:w-11"
-        >
-          {profilePhoto ? (
-            <img
-              src={profilePhoto}
-              alt={profileName || "Profile"}
-              className="h-full w-full object-cover"
-            />
-          ) : (
-            <UserIcon className="h-5 w-5" />
-          )}
-        </Link>
+        {/* Top-Left LENKA STORE Logo */}
+        <div className="absolute left-3 top-3 z-30 rounded-xl border border-[#2E1A2E] bg-[#101316]/75 px-2.5 py-1.5 backdrop-blur-md shadow-md sm:left-5 sm:top-4">
+          <LenkaLogo compact />
+        </div>
 
-        {/* Top-Right Search + Share / Menu */}
+        {/* Top-Right Search + Profile + Share / Menu */}
         <div className="absolute right-3 top-3 z-30 flex items-center gap-2 sm:right-5 sm:top-4">
           <GlobalSearchBar />
+          <Link
+            href="/account"
+            title={profileName ? `${profileName} (My Account)` : "Login / My Account"}
+            className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-full border-2 border-[#2E1A2E] bg-[#101316]/90 text-[#F8F6FA] shadow-md transition hover:scale-105 hover:border-[#2B0B3D] sm:h-11 sm:w-11"
+          >
+            {profilePhoto ? (
+              <img
+                src={profilePhoto}
+                alt={profileName || "Profile"}
+                className="h-full w-full object-cover"
+              />
+            ) : (
+              <UserIcon className="h-5 w-5" />
+            )}
+          </Link>
           <ShareMenuButton />
         </div>
 
@@ -125,7 +129,7 @@ export const PrismaHero = () => {
             <div className="col-span-12 lg:col-span-8">
               <h1
                 className="font-medium leading-[0.88] tracking-[-0.06em] text-[11vw] sm:text-[10vw] md:text-[8vw] lg:text-[7vw]"
-                style={{ color: "#FFFFFF" }}
+                style={{ color: "#F8F6FA" }}
               >
                 <WordsPullUp text="LENKA STORE" showAsterisk />
               </h1>
@@ -136,7 +140,7 @@ export const PrismaHero = () => {
                 initial={{ y: 12, opacity: 0 }}
                 animate={{ y: 0, opacity: 1 }}
                 transition={{ duration: 0.7, delay: 0.4 }}
-                className="text-xs font-medium tracking-wide text-white/90 sm:text-sm md:text-base"
+                className="text-xs font-medium tracking-wide text-[#C4B8CC] sm:text-sm md:text-base"
               >
                 Lenka Stores Diwali Ka Dhamaka
               </motion.p>
@@ -146,10 +150,10 @@ export const PrismaHero = () => {
                 onClick={scrollToCategories}
                 whileHover={{ scale: 1.03 }}
                 whileTap={{ scale: 0.97 }}
-                className="group inline-flex shrink-0 cursor-pointer items-center gap-2 rounded-full bg-[#0B5D3B] py-1 pl-4 pr-1 text-xs font-bold tracking-wide text-white shadow-lg transition-all hover:bg-[#08472D] sm:py-1.5 sm:pl-5 sm:pr-1.5 sm:text-sm"
+                className="group inline-flex shrink-0 cursor-pointer items-center gap-2 rounded-full border border-[#472847] bg-[#2B0B3D] py-1 pl-4 pr-1 text-xs font-bold tracking-wide text-[#F8F6FA] shadow-lg transition-all hover:bg-[#3B1254] sm:py-1.5 sm:pl-5 sm:pr-1.5 sm:text-sm"
               >
                 GO AND GRAB IT
-                <span className="flex h-7 w-7 items-center justify-center rounded-full bg-white text-[#0B5D3B] sm:h-9 sm:w-9">
+                <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#F8F6FA] text-[#2B0B3D] sm:h-9 sm:w-9">
                   <svg
                     viewBox="0 0 16 16"
                     fill="none"
@@ -172,7 +176,7 @@ export const PrismaHero = () => {
 
       {/* P2: Front-End Main Banners */}
       {currentBanner && (
-        <div className="relative mt-2.5 overflow-hidden rounded-2xl border border-[#DCE5DF] bg-white shadow-[0_6px_24px_rgba(11,59,43,0.06)] md:mt-3 md:rounded-3xl">
+        <div className="relative mt-2.5 overflow-hidden rounded-2xl border-2 border-[#472847] bg-[#2E1A2E] shadow-[0_8px_28px_rgba(43,11,61,0.3)] md:mt-3 md:rounded-3xl">
           <div className="grid items-center md:grid-cols-12">
             {currentBanner.image && (
               <div className="relative h-44 w-full sm:h-56 md:col-span-5 md:h-64">
@@ -191,12 +195,12 @@ export const PrismaHero = () => {
             >
               <div>
                 {currentBanner.title && (
-                  <h2 className="text-lg font-bold text-[#0B2219] sm:text-2xl">
+                  <h2 className="text-lg font-bold text-[#F8F6FA] sm:text-2xl">
                     {currentBanner.title}
                   </h2>
                 )}
                 {currentBanner.subtitle && (
-                  <p className="mt-1 text-xs leading-relaxed text-[#4A5D54] sm:text-sm">
+                  <p className="mt-1 text-xs leading-relaxed text-[#C4B8CC] sm:text-sm">
                     {currentBanner.subtitle}
                   </p>
                 )}
@@ -206,12 +210,12 @@ export const PrismaHero = () => {
                 {currentBanner.href ? (
                   <Link
                     href={currentBanner.href}
-                    className="inline-flex rounded-full bg-[#0B5D3B] px-5 py-2 text-xs font-bold text-white transition hover:bg-[#08472D]"
+                    className="inline-flex rounded-full border border-[#472847] bg-[#2B0B3D] px-5 py-2 text-xs font-bold text-[#F8F6FA] transition hover:bg-[#3B1254]"
                   >
                     Explore Offer →
                   </Link>
                 ) : (
-                  <span className="text-[11px] font-semibold uppercase tracking-widest text-[#0B5D3B]">
+                  <span className="text-[11px] font-semibold uppercase tracking-widest text-[#C4B8CC]">
                     LENKA STORE FEATURED
                   </span>
                 )}
@@ -226,8 +230,8 @@ export const PrismaHero = () => {
                           onClick={() => setSlideIdx(i)}
                           className={`h-1.5 cursor-pointer rounded-full transition-all ${
                             i === slideIdx % banners.length
-                              ? "w-5 bg-[#0B5D3B]"
-                              : "w-1.5 bg-[#DCE5DF]"
+                              ? "w-5 bg-[#F8F6FA]"
+                              : "w-1.5 bg-[#101316]/70"
                           }`}
                         />
                       ))}
@@ -237,7 +241,7 @@ export const PrismaHero = () => {
                       onClick={() =>
                         setSlideIdx((i) => (i - 1 + banners.length) % banners.length)
                       }
-                      className="cursor-pointer rounded-full border border-[#DCE5DF] p-1 text-[#4A5D54] hover:border-[#0B5D3B] hover:text-[#0B5D3B]"
+                      className="cursor-pointer rounded-full border border-[#472847] bg-[#101316]/70 p-1 text-[#C4B8CC] hover:border-[#2B0B3D] hover:text-[#F8F6FA]"
                     >
                       <ChevronLeft className="h-3.5 w-3.5" />
                     </button>
@@ -246,7 +250,7 @@ export const PrismaHero = () => {
                       onClick={() =>
                         setSlideIdx((i) => (i + 1) % banners.length)
                       }
-                      className="cursor-pointer rounded-full border border-[#DCE5DF] p-1 text-[#4A5D54] hover:border-[#0B5D3B] hover:text-[#0B5D3B]"
+                      className="cursor-pointer rounded-full border border-[#472847] bg-[#101316]/70 p-1 text-[#C4B8CC] hover:border-[#2B0B3D] hover:text-[#F8F6FA]"
                     >
                       <ChevronRight className="h-3.5 w-3.5" />
                     </button>
