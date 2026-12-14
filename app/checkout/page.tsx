@@ -1,7 +1,6 @@
 "use client";
 
 import { onAuthStateChanged } from "firebase/auth";
-import { printOrderInvoice } from "@/lib/printInvoice";
 import {
   doc,
   getDoc,
@@ -22,6 +21,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { LenkaLogo } from "@/components/ui/LenkaLogo";
 import { STORE_CONFIG } from "@/data/storeConfig";
 import {
   calculateDeliveryFromKPHB,
@@ -29,6 +29,7 @@ import {
   DeliveryRates,
 } from "@/lib/deliveryCalculator";
 import { auth, db } from "@/lib/firebase";
+import { printOrderInvoice } from "@/lib/printInvoice";
 
 interface CartItem {
   id: string;
@@ -50,30 +51,40 @@ interface AppliedCoupon {
 
 function compressImage(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const img = new Image();
-      img.onload = () => {
+    const objectUrl = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      try {
         const maxW = 720;
         const scale = Math.min(1, maxW / img.width);
         const canvas = document.createElement("canvas");
-        canvas.width = img.width * scale;
-        canvas.height = img.height * scale;
+        canvas.width = Math.max(1, Math.round(img.width * scale));
+        canvas.height = Math.max(1, Math.round(img.height * scale));
         const ctx = canvas.getContext("2d");
-        if (!ctx) return reject(new Error("Canvas error"));
+        if (!ctx) {
+          URL.revokeObjectURL(objectUrl);
+          return reject(new Error("Canvas error"));
+        }
         ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        resolve(canvas.toDataURL("image/jpeg", 0.65));
-      };
-      img.onerror = reject;
-      img.src = reader.result as string;
+        const dataUrl = canvas.toDataURL("image/jpeg", 0.65);
+        URL.revokeObjectURL(objectUrl);
+        resolve(dataUrl);
+      } catch (err) {
+        URL.revokeObjectURL(objectUrl);
+        reject(err);
+      }
     };
-    reader.onerror = reject;
-    reader.readAsDataURL(file);
+    img.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      reject(new Error("Image load failed"));
+    };
+    img.src = objectUrl;
   });
 }
 
 export default function CheckoutPage() {
   const [cart, setCart] = useState<CartItem[]>([]);
+  const [cartReady, setCartReady] = useState(false);
   const [rates, setRates] = useState<DeliveryRates>(DEFAULT_RATES);
   const [customerUid, setCustomerUid] = useState<string | null>(null);
 
@@ -100,39 +111,57 @@ export default function CheckoutPage() {
   const [orderId, setOrderId] = useState<string | null>(null);
 
   useEffect(() => {
-    try {
-      const raw = localStorage.getItem("lenka_d27_cart");
-      if (raw) setCart(JSON.parse(raw));
-    } catch {
-      setCart([]);
-    }
-
-    const unsubCharges = onSnapshot(doc(db, "settings", "charges"), (snap) => {
-      if (snap.exists()) {
-        setRates({ ...DEFAULT_RATES, ...(snap.data() as Partial<DeliveryRates>) });
+    const syncCart = () => {
+      try {
+        const raw = localStorage.getItem("lenka_d27_cart");
+        setCart(raw ? JSON.parse(raw) : []);
+      } catch {
+        setCart([]);
+      } finally {
+        setCartReady(true);
       }
-    });
+    };
+
+    syncCart();
+    window.addEventListener("storage", syncCart);
+
+    const unsubCharges = onSnapshot(
+      doc(db, "settings", "charges"),
+      (snap) => {
+        if (snap.exists()) {
+          setRates({ ...DEFAULT_RATES, ...(snap.data() as Partial<DeliveryRates>) });
+        }
+      },
+      () => {
+        // Keep default rates on network error
+      }
+    );
 
     const unsubAuth = onAuthStateChanged(auth, async (u) => {
       if (u && u.email?.endsWith("@users.lenkastore.in")) {
         setCustomerUid(u.uid);
-        const snap = await getDoc(doc(db, "customers", u.uid));
-        if (snap.exists()) {
-          const d = snap.data();
-          if (d.name) setName((prev) => prev || d.name);
-          if (d.phone) setPhone((prev) => prev || d.phone);
-          if (d.pincode) setPincode((prev) => prev || d.pincode);
-          if (d.state) setState(d.state);
-          if (d.district) setDistrict((prev) => prev || d.district);
-          if (d.city) setCity((prev) => prev || d.city);
-          if (d.streetRoad) setStreetRoad((prev) => prev || d.streetRoad);
-          if (d.landmark) setLandmark((prev) => prev || d.landmark);
-          if (d.address) setAddress((prev) => prev || d.address);
+        try {
+          const snap = await getDoc(doc(db, "customers", u.uid));
+          if (snap.exists()) {
+            const d = snap.data();
+            if (d.name) setName((prev) => prev || d.name);
+            if (d.phone) setPhone((prev) => prev || d.phone);
+            if (d.pincode) setPincode((prev) => prev || d.pincode);
+            if (d.state) setState(d.state);
+            if (d.district) setDistrict((prev) => prev || d.district);
+            if (d.city) setCity((prev) => prev || d.city);
+            if (d.streetRoad) setStreetRoad((prev) => prev || d.streetRoad);
+            if (d.landmark) setLandmark((prev) => prev || d.landmark);
+            if (d.address) setAddress((prev) => prev || d.address);
+          }
+        } catch {
+          // Ignore profile autofill errors
         }
       }
     });
 
     return () => {
+      window.removeEventListener("storage", syncCart);
       unsubCharges();
       unsubAuth();
     };
@@ -247,13 +276,12 @@ export default function CheckoutPage() {
       const utrRef = doc(db, "used_utrs", cleanUtr);
       const orderRef = doc(db, "orders", newOrderId);
 
-      await runTransaction(db, async (tx) => {
+      const txPromise = runTransaction(db, async (tx) => {
         const utrSnap = await tx.get(utrRef);
         if (utrSnap.exists()) {
           throw new Error("UTR_USED");
         }
 
-        // Read & verify variant stock before any writes
         const productUpdates: {
           ref: ReturnType<typeof doc>;
           variants: { label: string; stock: number }[];
@@ -326,7 +354,14 @@ export default function CheckoutPage() {
         });
       });
 
+      const timeoutPromise = new Promise<never>((_, reject) =>
+        setTimeout(() => reject(new Error("TIMEOUT")), 15000)
+      );
+
+      await Promise.race([txPromise, timeoutPromise]);
+
       localStorage.removeItem("lenka_d27_cart");
+      window.dispatchEvent(new Event("storage"));
       setOrderId(newOrderId);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "";
@@ -334,6 +369,8 @@ export default function CheckoutPage() {
         setError("This UTR number has already been used. Duplicate UTRs are blocked.");
       } else if (msg.startsWith("OUT_OF_STOCK:")) {
         setError(`${msg.replace("OUT_OF_STOCK:", "")} just went out of stock.`);
+      } else if (msg === "TIMEOUT") {
+        setError("Connection timed out. Please check your internet and click Submit Order again.");
       } else {
         setError("Could not save order. Please check connection and try again.");
       }
@@ -344,14 +381,14 @@ export default function CheckoutPage() {
 
   if (orderId) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-[#FAF8F3] px-4 text-[#071410]">
-        <div className="max-w-md rounded-3xl border border-[#C9A45C]/40 bg-white p-8 text-center shadow-sm">
-          <CheckCircle2 className="mx-auto h-14 w-14 text-emerald-700" />
-          <h1 className="mt-4 text-2xl font-bold text-[#071410]">Pre-Booking Received!</h1>
-          <p className="mt-2 text-sm text-[#0D211B]/75">
-            Order ID: <span className="font-mono font-bold text-[#071410]">{orderId}</span>
+      <main className="flex min-h-screen items-center justify-center bg-[#101316] px-4 text-[#F8F6FA]">
+        <div className="max-w-md rounded-3xl border-2 border-[#472847] bg-[#2E1A2E] p-8 text-center shadow-[0_12px_36px_rgba(43,11,61,0.45)]">
+          <CheckCircle2 className="mx-auto h-14 w-14 text-emerald-400" />
+          <h1 className="mt-4 text-2xl font-bold text-[#F8F6FA]">Pre-Booking Received!</h1>
+          <p className="mt-2 text-sm text-[#C4B8CC]">
+            Order ID: <span className="font-mono font-bold text-[#F8F6FA]">{orderId}</span>
           </p>
-          <p className="mt-3 text-xs text-[#0D211B]/65">
+          <p className="mt-3 text-xs text-[#C4B8CC]/85">
             Your UTR ({utr}) and payment screenshot are saved. Our team will verify your payment and confirm your order shortly.
           </p>
           <button
@@ -375,14 +412,14 @@ export default function CheckoutPage() {
                 status: "PENDING_VERIFICATION",
               })
             }
-            className="mt-5 inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-full border border-[#0D211B]/20 bg-[#FAF8F3] px-6 py-2.5 text-sm font-bold text-[#071410] transition hover:border-[#C9A45C]"
+            className="mt-5 inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-full border border-[#472847] bg-[#101316] px-6 py-2.5 text-sm font-bold text-[#F8F6FA] transition hover:border-[#2B0B3D]"
           >
-            <Printer className="h-4 w-4 text-[#C9A45C]" />
+            <Printer className="h-4 w-4 text-[#C4B8CC]" />
             Download / Print Invoice
           </button>
           <Link
             href="/"
-            className="mt-3 inline-flex w-full items-center justify-center rounded-full bg-[#C9A45C] px-6 py-2.5 text-sm font-bold text-[#071410] hover:bg-[#d8b673]"
+            className="mt-3 inline-flex w-full items-center justify-center rounded-full bg-[#2B0B3D] px-6 py-2.5 text-sm font-bold text-[#F8F6FA] border border-[#472847] hover:bg-[#3B1254]"
           >
             Back to Lenka Store
           </Link>
@@ -392,49 +429,59 @@ export default function CheckoutPage() {
   }
 
   return (
-    <main className="min-h-screen bg-[#FAF8F3] px-4 py-10 text-[#071410] sm:px-8">
+    <main className="min-h-screen bg-[#101316] px-4 py-8 text-[#F8F6FA] sm:px-8">
       <div className="mx-auto max-w-5xl">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <Link
-            href="/diwali-ka-dhamaka"
-            className="inline-flex items-center gap-2 text-sm font-medium text-[#0D211B]/70 hover:text-[#071410]"
-          >
-            <ArrowLeft className="h-4 w-4" />
-            Back to Store
-          </Link>
+        {/* Header Bar */}
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#472847] bg-[#2E1A2E] px-4 py-3">
+          <div className="flex items-center gap-4">
+            <LenkaLogo compact />
+            <Link
+              href="/"
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-[#C4B8CC] hover:text-[#F8F6FA]"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              Back to Store
+            </Link>
+          </div>
           <Link
             href="/account"
-            className="inline-flex items-center gap-1.5 rounded-full border border-[#0D211B]/15 bg-white px-3.5 py-1.5 text-xs font-semibold text-[#071410] hover:border-[#C9A45C]"
+            className="inline-flex items-center gap-1.5 rounded-full border border-[#472847] bg-[#101316] px-3.5 py-1.5 text-xs font-semibold text-[#F8F6FA] hover:border-[#2B0B3D]"
           >
-            <UserCheck className="h-3.5 w-3.5 text-[#C9A45C]" />
+            <UserCheck className="h-3.5 w-3.5 text-[#C4B8CC]" />
             {customerUid ? "Profile Auto-Filled ✓" : "Login to Auto-Fill (Optional)"}
           </Link>
         </div>
 
-        <h1 className="mt-4 text-3xl font-bold sm:text-4xl">Prepaid UPI Checkout</h1>
+        <h1 className="mt-6 text-2xl font-bold text-[#F8F6FA] sm:text-3xl">
+          Prepaid UPI Checkout
+        </h1>
 
-        {cart.length === 0 ? (
-          <div className="mt-8 rounded-2xl border border-[#0D211B]/10 bg-white p-8 text-center shadow-sm">
-            <p className="text-sm text-[#0D211B]/70">Your cart is empty.</p>
+        {!cartReady ? (
+          <div className="mt-8 rounded-2xl border border-[#472847] bg-[#2E1A2E] p-8 text-center text-sm text-[#C4B8CC]">
+            Loading your cart...
+          </div>
+        ) : cart.length === 0 ? (
+          <div className="mt-8 rounded-2xl border border-[#472847] bg-[#2E1A2E] p-8 text-center shadow-sm">
+            <p className="text-sm text-[#C4B8CC]">Your cart is empty.</p>
             <Link
-              href="/diwali-ka-dhamaka"
-              className="mt-4 inline-block rounded-full bg-[#C9A45C] px-6 py-2.5 text-sm font-bold text-[#071410]"
+              href="/"
+              className="mt-4 inline-block rounded-full border border-[#472847] bg-[#2B0B3D] px-6 py-2.5 text-sm font-bold text-[#F8F6FA] hover:bg-[#3B1254]"
             >
               Browse Store
             </Link>
           </div>
         ) : (
-          <form onSubmit={handleSubmit} className="mt-8 grid gap-8 lg:grid-cols-12">
+          <form onSubmit={handleSubmit} className="mt-6 grid gap-6 lg:grid-cols-12">
             {/* Left: Delivery Details */}
-            <div className="space-y-4 rounded-3xl border border-[#0D211B]/10 bg-white p-6 shadow-sm lg:col-span-7">
-              <h2 className="text-lg font-bold text-[#071410]">1. Delivery Details</h2>
+            <div className="space-y-4 rounded-3xl border-2 border-[#472847] bg-[#2E1A2E] p-6 shadow-md lg:col-span-7">
+              <h2 className="text-lg font-bold text-[#F8F6FA]">1. Delivery Details</h2>
 
               <input
                 type="text"
                 placeholder="Full Name *"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                className="w-full rounded-xl border border-[#0D211B]/20 bg-[#FAF8F3] px-4 py-3 text-sm outline-none focus:border-[#C9A45C]"
+                className="w-full rounded-xl border border-[#472847] bg-[#101316] px-4 py-3 text-sm text-[#F8F6FA] placeholder-[#C4B8CC]/60 outline-none focus:border-[#C4B8CC]"
               />
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -444,7 +491,7 @@ export default function CheckoutPage() {
                   placeholder="10-Digit WhatsApp / Mobile *"
                   value={phone}
                   onChange={(e) => setPhone(e.target.value.replace(/\D/g, ""))}
-                  className="w-full rounded-xl border border-[#0D211B]/20 bg-[#FAF8F3] px-4 py-3 text-sm outline-none focus:border-[#C9A45C]"
+                  className="w-full rounded-xl border border-[#472847] bg-[#101316] px-4 py-3 text-sm text-[#F8F6FA] placeholder-[#C4B8CC]/60 outline-none focus:border-[#C4B8CC]"
                 />
                 <input
                   type="tel"
@@ -452,7 +499,7 @@ export default function CheckoutPage() {
                   placeholder="Alternative Mobile Number"
                   value={altPhone}
                   onChange={(e) => setAltPhone(e.target.value.replace(/\D/g, ""))}
-                  className="w-full rounded-xl border border-[#0D211B]/20 bg-[#FAF8F3] px-4 py-3 text-sm outline-none focus:border-[#C9A45C]"
+                  className="w-full rounded-xl border border-[#472847] bg-[#101316] px-4 py-3 text-sm text-[#F8F6FA] placeholder-[#C4B8CC]/60 outline-none focus:border-[#C4B8CC]"
                 />
               </div>
 
@@ -464,10 +511,10 @@ export default function CheckoutPage() {
                     placeholder="6-Digit Pincode * (e.g. 500072)"
                     value={pincode}
                     onChange={(e) => setPincode(e.target.value.replace(/\D/g, ""))}
-                    className="w-full rounded-xl border border-[#0D211B]/20 bg-[#FAF8F3] px-4 py-3 font-mono text-sm outline-none focus:border-[#C9A45C]"
+                    className="w-full rounded-xl border border-[#472847] bg-[#101316] px-4 py-3 font-mono text-sm text-[#F8F6FA] placeholder-[#C4B8CC]/60 outline-none focus:border-[#C4B8CC]"
                   />
                   {pincode.length === 6 && (
-                    <p className="mt-1 text-[11px] font-semibold text-[#0D211B]">
+                    <p className="mt-1 text-[11px] font-semibold text-[#C4B8CC]">
                       Zone: {deliveryInfo.zoneLabel} (₹{deliveryInfo.charge})
                     </p>
                   )}
@@ -475,10 +522,10 @@ export default function CheckoutPage() {
                 <select
                   value={state}
                   onChange={(e) => setState(e.target.value)}
-                  className="w-full rounded-xl border border-[#0D211B]/20 bg-[#FAF8F3] px-4 py-3 text-sm outline-none focus:border-[#C9A45C]"
+                  className="w-full rounded-xl border border-[#472847] bg-[#101316] px-4 py-3 text-sm text-[#F8F6FA] outline-none focus:border-[#C4B8CC]"
                 >
                   {STORE_CONFIG.supportedStates.map((st) => (
-                    <option key={st} value={st}>
+                    <option key={st} value={st} className="bg-[#101316] text-[#F8F6FA]">
                       {st}
                     </option>
                   ))}
@@ -491,14 +538,14 @@ export default function CheckoutPage() {
                   placeholder="District *"
                   value={district}
                   onChange={(e) => setDistrict(e.target.value)}
-                  className="w-full rounded-xl border border-[#0D211B]/20 bg-[#FAF8F3] px-4 py-3 text-sm outline-none focus:border-[#C9A45C]"
+                  className="w-full rounded-xl border border-[#472847] bg-[#101316] px-4 py-3 text-sm text-[#F8F6FA] placeholder-[#C4B8CC]/60 outline-none focus:border-[#C4B8CC]"
                 />
                 <input
                   type="text"
                   placeholder="City / Town *"
                   value={city}
                   onChange={(e) => setCity(e.target.value)}
-                  className="w-full rounded-xl border border-[#0D211B]/20 bg-[#FAF8F3] px-4 py-3 text-sm outline-none focus:border-[#C9A45C]"
+                  className="w-full rounded-xl border border-[#472847] bg-[#101316] px-4 py-3 text-sm text-[#F8F6FA] placeholder-[#C4B8CC]/60 outline-none focus:border-[#C4B8CC]"
                 />
               </div>
 
@@ -508,14 +555,14 @@ export default function CheckoutPage() {
                   placeholder="Street Name & Road Number *"
                   value={streetRoad}
                   onChange={(e) => setStreetRoad(e.target.value)}
-                  className="w-full rounded-xl border border-[#0D211B]/20 bg-[#FAF8F3] px-4 py-3 text-sm outline-none focus:border-[#C9A45C]"
+                  className="w-full rounded-xl border border-[#472847] bg-[#101316] px-4 py-3 text-sm text-[#F8F6FA] placeholder-[#C4B8CC]/60 outline-none focus:border-[#C4B8CC]"
                 />
                 <input
                   type="text"
                   placeholder="Nearby Landmark (e.g. Near Temple)"
                   value={landmark}
                   onChange={(e) => setLandmark(e.target.value)}
-                  className="w-full rounded-xl border border-[#0D211B]/20 bg-[#FAF8F3] px-4 py-3 text-sm outline-none focus:border-[#C9A45C]"
+                  className="w-full rounded-xl border border-[#472847] bg-[#101316] px-4 py-3 text-sm text-[#F8F6FA] placeholder-[#C4B8CC]/60 outline-none focus:border-[#C4B8CC]"
                 />
               </div>
 
@@ -524,17 +571,17 @@ export default function CheckoutPage() {
                 placeholder="House / Flat / Door No. & Colony *"
                 value={address}
                 onChange={(e) => setAddress(e.target.value)}
-                className="w-full rounded-xl border border-[#0D211B]/20 bg-[#FAF8F3] px-4 py-3 text-sm outline-none focus:border-[#C9A45C]"
+                className="w-full rounded-xl border border-[#472847] bg-[#101316] px-4 py-3 text-sm text-[#F8F6FA] placeholder-[#C4B8CC]/60 outline-none focus:border-[#C4B8CC]"
               />
             </div>
 
             {/* Right: Totals + Coupon + Pay */}
-            <div className="space-y-5 rounded-3xl border border-[#C9A45C]/50 bg-white p-6 shadow-sm lg:col-span-5">
-              <h2 className="text-lg font-bold text-[#071410]">2. Summary, Coupon &amp; Pay</h2>
+            <div className="space-y-5 rounded-3xl border-2 border-[#472847] bg-[#2E1A2E] p-6 shadow-md lg:col-span-5">
+              <h2 className="text-lg font-bold text-[#F8F6FA]">2. Summary, Coupon &amp; Pay</h2>
 
-              <div className="space-y-2 border-b border-[#0D211B]/10 pb-4 text-xs">
+              <div className="space-y-2 border-b border-[#472847] pb-4 text-xs">
                 {cart.map((c, idx) => (
-                  <div key={`${c.id}-${c.variant || idx}`} className="flex justify-between font-medium">
+                  <div key={`${c.id}-${c.variant || idx}`} className="flex justify-between font-medium text-[#F8F6FA]">
                     <span>
                       {c.name}
                       {c.variant ? ` (${c.variant})` : ""} × {getItemQty(c)}
@@ -542,22 +589,22 @@ export default function CheckoutPage() {
                     <span>₹{(c.price * getItemQty(c)).toLocaleString("en-IN")}</span>
                   </div>
                 ))}
-                <div className="flex justify-between pt-2 text-[#0D211B]/70">
+                <div className="flex justify-between pt-2 text-[#C4B8CC]">
                   <span>Products Subtotal</span>
                   <span>₹{subtotal.toLocaleString("en-IN")}</span>
                 </div>
-                <div className="flex justify-between text-[#0D211B]/70">
+                <div className="flex justify-between text-[#C4B8CC]">
                   <span>Packing Charges</span>
                   <span>₹{packingCharge.toLocaleString("en-IN")}</span>
                 </div>
-                <div className="flex justify-between text-[#0D211B]/70">
+                <div className="flex justify-between text-[#C4B8CC]">
                   <span>Delivery Charges</span>
                   <span>
                     {deliveryInfo.valid ? `₹${deliveryCharge.toLocaleString("en-IN")}` : "Enter pincode"}
                   </span>
                 </div>
                 {appliedCoupon && (
-                  <div className="flex justify-between font-semibold text-emerald-700">
+                  <div className="flex justify-between font-semibold text-emerald-400">
                     <span>
                       Coupon ({appliedCoupon.code})
                       {appliedCoupon.offerNote ? ` • ${appliedCoupon.offerNote}` : ""}
@@ -565,7 +612,7 @@ export default function CheckoutPage() {
                     <span>-₹{discountAmount.toLocaleString("en-IN")}</span>
                   </div>
                 )}
-                <div className="flex justify-between border-t border-[#0D211B]/10 pt-2.5 text-base font-bold text-[#071410]">
+                <div className="flex justify-between border-t border-[#472847] pt-2.5 text-base font-bold text-[#F8F6FA]">
                   <span>Grand Total</span>
                   <span>₹{grandTotal.toLocaleString("en-IN")}</span>
                 </div>
@@ -574,40 +621,40 @@ export default function CheckoutPage() {
               <div className="space-y-1.5">
                 <div className="flex gap-2">
                   <div className="relative flex-1">
-                    <Tag className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#C9A45C]" />
+                    <Tag className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#C4B8CC]" />
                     <input
                       type="text"
                       placeholder="Coupon Code"
                       value={couponInput}
                       onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
-                      className="w-full rounded-xl border border-[#0D211B]/20 bg-[#FAF8F3] py-2.5 pl-9 pr-3 font-mono text-xs uppercase outline-none focus:border-[#C9A45C]"
+                      className="w-full rounded-xl border border-[#472847] bg-[#101316] py-2.5 pl-9 pr-3 font-mono text-xs uppercase text-[#F8F6FA] placeholder-[#C4B8CC]/60 outline-none focus:border-[#C4B8CC]"
                     />
                   </div>
                   <button
                     type="button"
                     onClick={handleApplyCoupon}
-                    className="cursor-pointer rounded-xl bg-[#071410] px-4 text-xs font-bold text-[#FFFDF2] hover:bg-[#0D211B]"
+                    className="cursor-pointer rounded-xl border border-[#472847] bg-[#2B0B3D] px-4 text-xs font-bold text-[#F8F6FA] hover:bg-[#3B1254]"
                   >
                     Apply
                   </button>
                 </div>
                 {couponMsg && (
-                  <p className={`text-[11px] font-medium ${appliedCoupon ? "text-emerald-700" : "text-red-600"}`}>
+                  <p className={`text-[11px] font-medium ${appliedCoupon ? "text-emerald-400" : "text-rose-400"}`}>
                     {couponMsg}
                   </p>
                 )}
               </div>
 
-              <div className="rounded-2xl border border-[#0D211B]/10 bg-[#FAF8F3] p-4 text-xs">
-                <p className="text-[#0D211B]/70">Step 1: Pay via UPI to:</p>
+              <div className="rounded-2xl border border-[#472847] bg-[#101316] p-4 text-xs">
+                <p className="text-[#C4B8CC]">Step 1: Pay via UPI to:</p>
                 <div className="mt-1.5 flex items-center justify-between gap-2">
-                  <span className="font-mono text-sm font-bold text-[#071410]">
+                  <span className="font-mono text-sm font-bold text-[#F8F6FA]">
                     {STORE_CONFIG.upiId}
                   </span>
                   <button
                     type="button"
                     onClick={copyUpi}
-                    className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[#0D211B]/15 bg-white px-2.5 py-1 font-medium hover:border-[#C9A45C]"
+                    className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[#472847] bg-[#2E1A2E] px-2.5 py-1 font-medium text-[#F8F6FA] hover:border-[#C4B8CC]"
                   >
                     <Copy className="h-3.5 w-3.5" />
                     {copied ? "Copied" : "Copy"}
@@ -615,18 +662,18 @@ export default function CheckoutPage() {
                 </div>
                 <a
                   href={upiLink}
-                  className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-[#071410] py-2.5 font-semibold text-[#C9A45C] hover:bg-[#0D211B]"
+                  className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-[#472847] bg-[#2B0B3D] py-2.5 font-semibold text-[#F8F6FA] hover:bg-[#3B1254]"
                 >
                   <Smartphone className="h-4 w-4" />
                   Open UPI App to Pay ₹{grandTotal.toLocaleString("en-IN")}
                 </a>
-                <p className="mt-2.5 text-[11px] font-medium text-[#0D211B]/75">
+                <p className="mt-2.5 text-[11px] font-medium text-[#C4B8CC]/85">
                   Important: After paying, take a screenshot of the payment receipt and upload it below.
                 </p>
               </div>
 
               <div>
-                <label className="mb-1.5 block text-xs font-medium text-[#0D211B]/75">
+                <label className="mb-1.5 block text-xs font-medium text-[#C4B8CC]">
                   Step 2: 12-Digit UTR / UPI Reference Number
                 </label>
                 <input
@@ -635,16 +682,16 @@ export default function CheckoutPage() {
                   placeholder="e.g. 432198765432"
                   value={utr}
                   onChange={(e) => setUtr(e.target.value.replace(/\D/g, ""))}
-                  className="w-full rounded-xl border border-[#0D211B]/20 bg-[#FAF8F3] px-4 py-3 font-mono text-sm tracking-widest outline-none focus:border-[#C9A45C]"
+                  className="w-full rounded-xl border border-[#472847] bg-[#101316] px-4 py-3 font-mono text-sm tracking-widest text-[#F8F6FA] placeholder-[#C4B8CC]/60 outline-none focus:border-[#C4B8CC]"
                 />
               </div>
 
               <div>
-                <label className="mb-1.5 block text-xs font-medium text-[#0D211B]/75">
+                <label className="mb-1.5 block text-xs font-medium text-[#C4B8CC]">
                   Step 3: Upload Payment Screenshot
                 </label>
-                <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-[#0D211B]/25 bg-[#FAF8F3] px-4 py-3 text-xs font-medium hover:border-[#C9A45C]">
-                  <Upload className="h-4 w-4 text-[#C9A45C]" />
+                <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-[#472847] bg-[#101316] px-4 py-3 text-xs font-medium text-[#F8F6FA] hover:border-[#C4B8CC]">
+                  <Upload className="h-4 w-4 text-[#C4B8CC]" />
                   <span>{screenshot ? "Screenshot Uploaded ✓ (Change)" : "Choose Payment Screenshot"}</span>
                   <input
                     type="file"
@@ -655,12 +702,12 @@ export default function CheckoutPage() {
                 </label>
               </div>
 
-              {error && <p className="text-xs font-medium text-red-600">{error}</p>}
+              {error && <p className="text-xs font-medium text-rose-400">{error}</p>}
 
               <button
                 type="submit"
                 disabled={loading}
-                className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-[#C9A45C] py-3.5 text-sm font-bold text-[#071410] hover:bg-[#d8b673] disabled:opacity-50"
+                className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-full border border-[#472847] bg-[#2B0B3D] py-3.5 text-sm font-bold text-[#F8F6FA] shadow-lg transition hover:bg-[#3B1254] disabled:opacity-50"
               >
                 <ShieldCheck className="h-4 w-4" />
                 {loading ? "Saving Order..." : `Submit Order (₹${grandTotal.toLocaleString("en-IN")})`}
