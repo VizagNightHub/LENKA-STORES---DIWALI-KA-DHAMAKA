@@ -2,7 +2,8 @@
 
 import { motion } from "framer-motion";
 import { GripHorizontal, Minus, Plus, ShoppingBag, Trash2, X } from "lucide-react";
-import { usePathname, useRouter } from "next/navigation";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 
 export interface GlobalCartItem {
@@ -31,7 +32,6 @@ export const useCart = () => {
 };
 
 export const CartProvider = ({ children }: { children: React.ReactNode }) => {
-  const router = useRouter();
   const pathname = usePathname();
   const [items, setItems] = useState<GlobalCartItem[]>([]);
   const [open, setOpen] = useState(false);
@@ -39,17 +39,24 @@ export const CartProvider = ({ children }: { children: React.ReactNode }) => {
   const draggedRef = useRef(false);
 
   useEffect(() => {
-    try {
-      const raw = localStorage.getItem("lenka_d27_cart");
-      if (raw) setItems(JSON.parse(raw));
-    } catch {
-      setItems([]);
-    }
+    const syncFromStorage = () => {
+      try {
+        const raw = localStorage.getItem("lenka_d27_cart");
+        setItems(raw ? JSON.parse(raw) : []);
+      } catch {
+        setItems([]);
+      }
+    };
+
+    syncFromStorage();
+    window.addEventListener("storage", syncFromStorage);
+    return () => window.removeEventListener("storage", syncFromStorage);
   }, []);
 
   const persist = (next: GlobalCartItem[]) => {
     setItems(next);
     localStorage.setItem("lenka_d27_cart", JSON.stringify(next));
+    window.dispatchEvent(new Event("storage"));
   };
 
   const addItem = (item: Omit<GlobalCartItem, "qty">) => {
@@ -103,9 +110,9 @@ export const CartProvider = ({ children }: { children: React.ReactNode }) => {
               draggedRef.current = false;
             }, 80);
           }}
-          className="fixed bottom-20 right-4 z-40 flex touch-none items-center gap-1.5 rounded-full border border-[#0B5D3B]/30 bg-white/95 p-1.5 pl-3 text-xs font-bold text-[#0B2219] shadow-[0_10px_30px_rgba(11,59,43,0.18)] backdrop-blur-md md:bottom-6 md:right-6"
+          className="fixed bottom-20 right-4 z-40 flex touch-none items-center gap-1.5 rounded-full border-2 border-[#472847] bg-[#2E1A2E]/95 p-1.5 pl-3 text-xs font-bold text-[#F8F6FA] shadow-[0_10px_30px_rgba(43,11,61,0.45)] backdrop-blur-md md:bottom-6 md:right-6"
         >
-          <GripHorizontal className="h-3.5 w-3.5 shrink-0 cursor-grab text-[#0B5D3B]/60" />
+          <GripHorizontal className="h-3.5 w-3.5 shrink-0 cursor-grab text-[#C4B8CC]" />
 
           <button
             type="button"
@@ -114,7 +121,7 @@ export const CartProvider = ({ children }: { children: React.ReactNode }) => {
             }}
             className="flex cursor-pointer items-center gap-2 pr-1"
           >
-            <ShoppingBag className="h-4 w-4 text-[#0B5D3B]" />
+            <ShoppingBag className="h-4 w-4 text-[#F8F6FA]" />
             <span>
               {totalCount} Item{totalCount > 1 ? "s" : ""} • ₹
               {totalAmount.toLocaleString("en-IN")}
@@ -125,7 +132,7 @@ export const CartProvider = ({ children }: { children: React.ReactNode }) => {
             type="button"
             onClick={() => setPillDismissed(true)}
             title="Hide Cart Box"
-            className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-full bg-[#EDF5F0] text-[#0B5D3B] transition hover:bg-red-600 hover:text-white"
+            className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-full bg-[#101316] text-[#C4B8CC] transition hover:bg-rose-600 hover:text-white"
           >
             <X className="h-3.5 w-3.5" />
           </button>
@@ -134,14 +141,14 @@ export const CartProvider = ({ children }: { children: React.ReactNode }) => {
 
       {/* Slide-Over Cart Drawer */}
       {open && (
-        <div className="fixed inset-0 z-50 flex justify-end bg-[#0B2219]/50 backdrop-blur-sm">
-          <div className="flex h-full w-full max-w-md flex-col justify-between border-l border-[#DCE5DF] bg-[#F8FAF9] p-6 text-[#0B2219]">
-            <div className="flex items-center justify-between border-b border-[#DCE5DF] pb-4">
-              <h2 className="text-lg font-bold text-[#0B2219]">Your Cart ({totalCount})</h2>
+        <div className="fixed inset-0 z-50 flex justify-end bg-[#101316]/75 backdrop-blur-sm">
+          <div className="flex h-full w-full max-w-md flex-col justify-between border-l-2 border-[#472847] bg-[#101316] p-6 text-[#F8F6FA]">
+            <div className="flex items-center justify-between border-b border-[#2E1A2E] pb-4">
+              <h2 className="text-lg font-bold text-[#F8F6FA]">Your Cart ({totalCount})</h2>
               <button
                 type="button"
                 onClick={() => setOpen(false)}
-                className="cursor-pointer rounded-full p-1.5 text-[#4A5D54] hover:bg-[#EDF5F0] hover:text-[#0B5D3B]"
+                className="cursor-pointer rounded-full p-1.5 text-[#C4B8CC] hover:bg-[#2E1A2E] hover:text-[#F8F6FA]"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -149,21 +156,21 @@ export const CartProvider = ({ children }: { children: React.ReactNode }) => {
 
             <div className="my-4 flex-1 space-y-3 overflow-y-auto">
               {items.length === 0 ? (
-                <p className="pt-10 text-center text-sm text-[#4A5D54]">
+                <p className="pt-10 text-center text-sm text-[#C4B8CC]">
                   Your cart is empty.
                 </p>
               ) : (
                 items.map((item) => (
                   <div
                     key={`${item.id}-${item.variant || "std"}`}
-                    className="flex items-center justify-between gap-3 rounded-2xl border border-[#DCE5DF] bg-white p-4 shadow-sm"
+                    className="flex items-center justify-between gap-3 rounded-2xl border border-[#472847] bg-[#2E1A2E] p-4 shadow-sm"
                   >
                     <div>
-                      <p className="text-sm font-semibold text-[#0B2219]">{item.name}</p>
+                      <p className="text-sm font-semibold text-[#F8F6FA]">{item.name}</p>
                       {item.variant && (
-                        <p className="text-[11px] font-medium text-[#0B5D3B]">{item.variant}</p>
+                        <p className="text-[11px] font-medium text-[#C4B8CC]">{item.variant}</p>
                       )}
-                      <p className="mt-1 text-xs text-[#4A5D54]">
+                      <p className="mt-1 text-xs text-[#C4B8CC]/80">
                         ₹{item.price.toLocaleString("en-IN")} each
                       </p>
                     </div>
@@ -172,17 +179,17 @@ export const CartProvider = ({ children }: { children: React.ReactNode }) => {
                       <button
                         type="button"
                         onClick={() => updateQty(item.id, item.variant, -1)}
-                        className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full bg-[#EDF5F0] text-[#0B5D3B] hover:bg-[#DCECE3]"
+                        className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border border-[#472847] bg-[#101316] text-[#F8F6FA] hover:border-[#C4B8CC]"
                       >
                         <Minus className="h-3.5 w-3.5" />
                       </button>
-                      <span className="w-5 text-center text-xs font-bold text-[#0B2219]">
+                      <span className="w-5 text-center text-xs font-bold text-[#F8F6FA]">
                         {item.qty}
                       </span>
                       <button
                         type="button"
                         onClick={() => updateQty(item.id, item.variant, 1)}
-                        className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full bg-[#0B5D3B] text-white hover:bg-[#08472D]"
+                        className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border border-[#472847] bg-[#2B0B3D] text-[#F8F6FA] hover:bg-[#3B1254]"
                       >
                         <Plus className="h-3.5 w-3.5" />
                       </button>
@@ -193,30 +200,27 @@ export const CartProvider = ({ children }: { children: React.ReactNode }) => {
             </div>
 
             {items.length > 0 && (
-              <div className="space-y-3 border-t border-[#DCE5DF] pt-4">
-                <div className="flex items-center justify-between text-base font-bold text-[#0B2219]">
+              <div className="space-y-3 border-t border-[#2E1A2E] pt-4">
+                <div className="flex items-center justify-between text-base font-bold text-[#F8F6FA]">
                   <span>Subtotal</span>
-                  <span className="text-[#0B5D3B]">₹{totalAmount.toLocaleString("en-IN")}</span>
+                  <span className="text-[#C4B8CC]">₹{totalAmount.toLocaleString("en-IN")}</span>
                 </div>
                 <div className="flex gap-2">
                   <button
                     type="button"
                     onClick={clearCart}
-                    className="flex cursor-pointer items-center justify-center rounded-full border border-red-200 bg-white px-4 py-3 text-xs font-semibold text-red-600 hover:bg-red-600 hover:text-white"
+                    className="flex cursor-pointer items-center justify-center rounded-full border border-[#472847] bg-[#2E1A2E] px-4 py-3 text-xs font-semibold text-rose-400 hover:bg-rose-600 hover:text-white"
                     title="Clear Cart"
                   >
                     <Trash2 className="h-4 w-4" />
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setOpen(false);
-                      router.push("/checkout");
-                    }}
-                    className="flex-1 cursor-pointer rounded-full bg-[#0B5D3B] py-3 text-sm font-bold text-white transition hover:bg-[#08472D]"
+                  <Link
+                    href="/checkout"
+                    onClick={() => setOpen(false)}
+                    className="flex flex-1 items-center justify-center rounded-full border border-[#472847] bg-[#2B0B3D] py-3 text-sm font-bold text-[#F8F6FA] transition hover:bg-[#3B1254]"
                   >
                     Proceed to Checkout →
-                  </button>
+                  </Link>
                 </div>
               </div>
             )}
