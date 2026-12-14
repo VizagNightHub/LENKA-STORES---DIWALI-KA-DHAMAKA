@@ -12,26 +12,31 @@ const BRAND_LOGOS = [
   {
     name: "Lenka Ventures",
     src: "/images/lenka-ventures.png",
+    href: "/brands/lenka-ventures",
     darkBg: false,
   },
   {
     name: "Lenka Design Studios",
     src: "/images/lenka-design-studios.png",
+    href: "/brands/lenka-design-studios",
     darkBg: false,
   },
   {
     name: "Lenka Stores",
     src: "/images/lenka-stores.png",
+    href: "/brands/lenka-stores",
     darkBg: true,
   },
   {
     name: "Lenka Capital",
     src: "/images/lenka-capital.png",
+    href: "/brands/lenka-capital",
     darkBg: false,
   },
   {
     name: "Lenka Ascend",
     src: "/images/lenka-ascend.png",
+    href: "/brands/lenka-ascend",
     darkBg: false,
   },
 ];
@@ -539,10 +544,10 @@ export function PushpinTearFooter({
               </div>
             </div>
 
-            {/* 3D Auto-Moving Brand Ecosystem Strip */}
+            {/* 3D Auto-Moving Brand Ecosystem Strip (Clickable Logos) */}
             <div className="relative mt-6 w-full overflow-hidden py-3">
-              <p className="mb-3 text-center text-[10px] font-bold uppercase tracking-[0.28em] opacity-65">
-                LENKA VENTURES ECOSYSTEM
+              <p className="mb-3 text-center text-[10px] font-bold uppercase tracking-[0.28em] opacity-70">
+                LENKA VENTURES ECOSYSTEM · TAP ANY LOGO FOR DETAILS
               </p>
 
               {/* Smooth Screen-Edge Fade Masks */}
@@ -570,28 +575,35 @@ export function PushpinTearFooter({
                   }}
                 >
                   {marqueeItems.map((logo, idx) => (
-                    <motion.div
+                    <Link
                       key={`${logo.name}-${idx}`}
-                      whileHover={{
-                        rotateY: 0,
-                        rotateX: 0,
-                        scale: 1.07,
-                        y: -4,
-                      }}
-                      style={{
-                        transform: "rotateY(-10deg) rotateX(4deg)",
-                        transformStyle: "preserve-3d",
-                      }}
-                      className={`group flex h-16 w-40 shrink-0 items-center justify-center rounded-2xl border-2 border-[#472847] p-2.5 shadow-[0_12px_28px_rgba(16,19,22,0.55)] transition-shadow hover:border-[#C4B8CC] hover:shadow-[0_14px_34px_rgba(43,11,61,0.65)] sm:h-20 sm:w-48 ${
-                        logo.darkBg ? "bg-[#101316]" : "bg-[#F8F6FA]"
-                      }`}
+                      href={logo.href}
+                      aria-label={`Explore ${logo.name}`}
+                      className="shrink-0 cursor-pointer"
                     >
-                      <img
-                        src={logo.src}
-                        alt={logo.name}
-                        className="h-full w-full object-contain transition-transform duration-300 group-hover:scale-105"
-                      />
-                    </motion.div>
+                      <motion.div
+                        whileHover={{
+                          rotateY: 0,
+                          rotateX: 0,
+                          scale: 1.07,
+                          y: -4,
+                        }}
+                        whileTap={{ scale: 0.96 }}
+                        style={{
+                          transform: "rotateY(-10deg) rotateX(4deg)",
+                          transformStyle: "preserve-3d",
+                        }}
+                        className={`group flex h-16 w-40 items-center justify-center rounded-2xl border-2 border-[#472847] p-2.5 shadow-[0_12px_28px_rgba(16,19,22,0.55)] transition-shadow hover:border-[#C4B8CC] hover:shadow-[0_14px_34px_rgba(43,11,61,0.65)] sm:h-20 sm:w-48 ${
+                          logo.darkBg ? "bg-[#101316]" : "bg-[#F8F6FA]"
+                        }`}
+                      >
+                        <img
+                          src={logo.src}
+                          alt={logo.name}
+                          className="h-full w-full object-contain transition-transform duration-300 group-hover:scale-105"
+                        />
+                      </motion.div>
+                    </Link>
                   ))}
                 </motion.div>
               </div>
