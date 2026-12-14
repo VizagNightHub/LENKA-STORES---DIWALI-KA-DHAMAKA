@@ -52,6 +52,7 @@ import {
   CancellableOrder,
   CancelOrderModal,
 } from "@/components/orders/CancelOrderModal";
+import { LenkaLogo } from "@/components/ui/LenkaLogo";
 import { STORE_CONFIG } from "@/data/storeConfig";
 import { auth, db } from "@/lib/firebase";
 
@@ -411,7 +412,7 @@ export default function AccountPage() {
 
   if (loading) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-[#F8FAF9] text-[#0B2219]">
+      <main className="flex min-h-screen items-center justify-center bg-[#101316] text-sm text-[#C4B8CC]">
         Loading account...
       </main>
     );
@@ -419,18 +420,21 @@ export default function AccountPage() {
 
   if (!user || !profile) {
     return (
-      <main className="min-h-screen bg-[#F8FAF9] px-4 py-10 text-[#0B2219] sm:px-8">
+      <main className="min-h-screen bg-[#101316] px-4 py-10 text-[#F8F6FA] sm:px-8">
         <div className="mx-auto max-w-md">
-          <Link
-            href="/"
-            className="inline-flex items-center gap-2 text-sm font-medium text-[#4A5D54] hover:text-[#0B5D3B]"
-          >
-            <ArrowLeft className="h-4 w-4" />
-            Back to Lenka Store
-          </Link>
+          <div className="flex items-center justify-between">
+            <LenkaLogo compact />
+            <Link
+              href="/"
+              className="inline-flex items-center gap-2 text-sm font-medium text-[#C4B8CC] hover:text-[#F8F6FA]"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              Back to Store
+            </Link>
+          </div>
 
-          <div className="mt-6 rounded-3xl border border-[#DCE5DF] bg-white p-6 shadow-sm sm:p-8">
-            <div className="mb-6 grid grid-cols-2 gap-2 rounded-2xl bg-[#F8FAF9] p-1">
+          <div className="mt-6 rounded-3xl border-2 border-[#472847] bg-[#2E1A2E] p-6 shadow-md sm:p-8">
+            <div className="mb-6 grid grid-cols-2 gap-2 rounded-2xl border border-[#472847] bg-[#101316] p-1">
               <button
                 type="button"
                 onClick={() => {
@@ -439,8 +443,8 @@ export default function AccountPage() {
                 }}
                 className={`cursor-pointer rounded-xl py-2.5 text-xs font-bold transition ${
                   mode === "login"
-                    ? "bg-[#0B5D3B] text-white"
-                    : "text-[#4A5D54]"
+                    ? "bg-[#2B0B3D] text-[#F8F6FA]"
+                    : "text-[#C4B8CC]"
                 }`}
               >
                 Login
@@ -453,8 +457,8 @@ export default function AccountPage() {
                 }}
                 className={`cursor-pointer rounded-xl py-2.5 text-xs font-bold transition ${
                   mode === "signup"
-                    ? "bg-[#0B5D3B] text-white"
-                    : "text-[#4A5D54]"
+                    ? "bg-[#2B0B3D] text-[#F8F6FA]"
+                    : "text-[#C4B8CC]"
                 }`}
               >
                 Create Account
@@ -463,7 +467,7 @@ export default function AccountPage() {
 
             {mode === "login" ? (
               <form onSubmit={handleLogin} className="space-y-4">
-                <h1 className="text-xl font-bold">Welcome Back</h1>
+                <h1 className="text-xl font-bold text-[#F8F6FA]">Welcome Back</h1>
                 <input
                   type="tel"
                   maxLength={10}
@@ -471,7 +475,7 @@ export default function AccountPage() {
                   value={loginPhone}
                   onChange={(e) => setLoginPhone(e.target.value.replace(/\D/g, ""))}
                   required
-                  className="w-full rounded-xl border border-[#DCE5DF] bg-[#F8FAF9] px-4 py-3 font-mono text-sm outline-none focus:border-[#0B5D3B]"
+                  className="w-full rounded-xl border border-[#472847] bg-[#101316] px-4 py-3 font-mono text-sm text-[#F8F6FA] placeholder:text-[#C4B8CC]/60 outline-none focus:border-[#C4B8CC]"
                 />
                 <div className="relative">
                   <input
@@ -480,37 +484,37 @@ export default function AccountPage() {
                     value={loginPass}
                     onChange={(e) => setLoginPass(e.target.value)}
                     required
-                    className="w-full rounded-xl border border-[#DCE5DF] bg-[#F8FAF9] px-4 py-3 pr-11 text-sm outline-none focus:border-[#0B5D3B]"
+                    className="w-full rounded-xl border border-[#472847] bg-[#101316] px-4 py-3 pr-11 text-sm text-[#F8F6FA] placeholder:text-[#C4B8CC]/60 outline-none focus:border-[#C4B8CC]"
                   />
                   <button
                     type="button"
                     onClick={() => setShowLoginPass((v) => !v)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 cursor-pointer text-[#4A5D54]"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 cursor-pointer text-[#C4B8CC]"
                   >
                     {showLoginPass ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                   </button>
                 </div>
 
-                {authError && <p className="text-xs font-medium text-red-600">{authError}</p>}
+                {authError && <p className="text-xs font-medium text-rose-400">{authError}</p>}
 
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="w-full cursor-pointer rounded-full bg-[#0B5D3B] py-3 text-sm font-bold text-white hover:bg-[#08472D] disabled:opacity-50"
+                  className="w-full cursor-pointer rounded-full border border-[#472847] bg-[#2B0B3D] py-3 text-sm font-bold text-[#F8F6FA] hover:bg-[#3B1254] disabled:opacity-50"
                 >
                   {submitting ? "Signing In..." : "Login"}
                 </button>
               </form>
             ) : (
               <form onSubmit={handleSignup} className="space-y-3.5">
-                <h1 className="text-xl font-bold">Create Your Account</h1>
+                <h1 className="text-xl font-bold text-[#F8F6FA]">Create Your Account</h1>
                 <input
                   type="text"
                   placeholder="Full Name *"
                   value={signupName}
                   onChange={(e) => setSignupName(e.target.value)}
                   required
-                  className="w-full rounded-xl border border-[#DCE5DF] bg-[#F8FAF9] px-4 py-3 text-sm outline-none focus:border-[#0B5D3B]"
+                  className="w-full rounded-xl border border-[#472847] bg-[#101316] px-4 py-3 text-sm text-[#F8F6FA] placeholder:text-[#C4B8CC]/60 outline-none focus:border-[#C4B8CC]"
                 />
                 <input
                   type="tel"
@@ -519,24 +523,24 @@ export default function AccountPage() {
                   value={signupPhone}
                   onChange={(e) => setSignupPhone(e.target.value.replace(/\D/g, ""))}
                   required
-                  className="w-full rounded-xl border border-[#DCE5DF] bg-[#F8FAF9] px-4 py-3 font-mono text-sm outline-none focus:border-[#0B5D3B]"
+                  className="w-full rounded-xl border border-[#472847] bg-[#101316] px-4 py-3 font-mono text-sm text-[#F8F6FA] placeholder:text-[#C4B8CC]/60 outline-none focus:border-[#C4B8CC]"
                 />
                 <input
                   type="email"
                   placeholder="Email Address (Optional)"
                   value={signupEmail}
                   onChange={(e) => setSignupEmail(e.target.value)}
-                  className="w-full rounded-xl border border-[#DCE5DF] bg-[#F8FAF9] px-4 py-3 text-sm outline-none focus:border-[#0B5D3B]"
+                  className="w-full rounded-xl border border-[#472847] bg-[#101316] px-4 py-3 text-sm text-[#F8F6FA] placeholder:text-[#C4B8CC]/60 outline-none focus:border-[#C4B8CC]"
                 />
                 <div>
-                  <label className="mb-1 block text-xs text-[#4A5D54]">
+                  <label className="mb-1 block text-xs text-[#C4B8CC]">
                     Date of Birth (Optional)
                   </label>
                   <input
                     type="date"
                     value={signupDob}
                     onChange={(e) => setSignupDob(e.target.value)}
-                    className="w-full rounded-xl border border-[#DCE5DF] bg-[#F8FAF9] px-4 py-2.5 text-sm outline-none focus:border-[#0B5D3B]"
+                    className="w-full rounded-xl border border-[#472847] bg-[#101316] px-4 py-2.5 text-sm text-[#F8F6FA] outline-none focus:border-[#C4B8CC]"
                   />
                 </div>
 
@@ -547,12 +551,12 @@ export default function AccountPage() {
                     value={signupPass}
                     onChange={(e) => setSignupPass(e.target.value)}
                     required
-                    className="w-full rounded-xl border border-[#DCE5DF] bg-[#F8FAF9] px-4 py-3 pr-11 text-sm outline-none focus:border-[#0B5D3B]"
+                    className="w-full rounded-xl border border-[#472847] bg-[#101316] px-4 py-3 pr-11 text-sm text-[#F8F6FA] placeholder:text-[#C4B8CC]/60 outline-none focus:border-[#C4B8CC]"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPass1((v) => !v)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 cursor-pointer text-[#4A5D54]"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 cursor-pointer text-[#C4B8CC]"
                   >
                     {showPass1 ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                   </button>
@@ -565,23 +569,23 @@ export default function AccountPage() {
                     value={signupConfirm}
                     onChange={(e) => setSignupConfirm(e.target.value)}
                     required
-                    className="w-full rounded-xl border border-[#DCE5DF] bg-[#F8FAF9] px-4 py-3 pr-11 text-sm outline-none focus:border-[#0B5D3B]"
+                    className="w-full rounded-xl border border-[#472847] bg-[#101316] px-4 py-3 pr-11 text-sm text-[#F8F6FA] placeholder:text-[#C4B8CC]/60 outline-none focus:border-[#C4B8CC]"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPass2((v) => !v)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 cursor-pointer text-[#4A5D54]"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 cursor-pointer text-[#C4B8CC]"
                   >
                     {showPass2 ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                   </button>
                 </div>
 
-                {authError && <p className="text-xs font-medium text-red-600">{authError}</p>}
+                {authError && <p className="text-xs font-medium text-rose-400">{authError}</p>}
 
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="w-full cursor-pointer rounded-full bg-[#0B5D3B] py-3 text-sm font-bold text-white hover:bg-[#08472D] disabled:opacity-50"
+                  className="w-full cursor-pointer rounded-full border border-[#472847] bg-[#2B0B3D] py-3 text-sm font-bold text-[#F8F6FA] hover:bg-[#3B1254] disabled:opacity-50"
                 >
                   {submitting ? "Creating Account..." : "Create Account"}
                 </button>
@@ -606,26 +610,29 @@ export default function AccountPage() {
     .join(", ");
 
   return (
-    <main className="min-h-screen bg-[#F8FAF9] px-3 py-6 pb-24 text-[#0B2219] sm:px-8 md:pb-12">
+    <main className="min-h-screen bg-[#101316] px-3 py-6 pb-24 text-[#F8F6FA] sm:px-8 md:pb-12">
       <div className="mx-auto max-w-5xl space-y-5">
         {/* Top Bar */}
         <div className="flex items-center justify-between">
-          <Link
-            href="/"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#4A5D54] hover:text-[#0B5D3B] sm:text-sm"
-          >
-            <ArrowLeft className="h-4 w-4" />
-            Back to Lenka Store
-          </Link>
+          <div className="flex items-center gap-3">
+            <LenkaLogo compact />
+            <Link
+              href="/"
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#C4B8CC] hover:text-[#F8F6FA] sm:text-sm"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              Back to Store
+            </Link>
+          </div>
           {saveMsg && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-[#EDF5F0] px-3 py-1 text-xs font-bold text-[#0B5D3B]">
+            <span className="inline-flex items-center gap-1 rounded-full border border-[#472847] bg-[#2B0B3D] px-3 py-1 text-xs font-bold text-emerald-400">
               <CheckCircle2 className="h-3.5 w-3.5" /> {saveMsg}
             </span>
           )}
         </div>
 
-        {/* 1. Top Compact User Profile Header (Editable Photo + Name + Compact Address Line) */}
-        <section className="rounded-2xl border border-[#DCE5DF] bg-white p-4 shadow-sm sm:rounded-3xl sm:p-6">
+        {/* 1. Top Compact User Profile Header */}
+        <section className="rounded-2xl border-2 border-[#472847] bg-[#2E1A2E] p-4 shadow-sm sm:rounded-3xl sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div className="flex items-center gap-3.5 sm:gap-4">
               <div className="relative">
@@ -633,16 +640,16 @@ export default function AccountPage() {
                   <img
                     src={profile.photo}
                     alt={profile.name}
-                    className="h-16 w-16 rounded-full border-2 border-[#0B5D3B] object-cover sm:h-20 sm:w-20"
+                    className="h-16 w-16 rounded-full border-2 border-[#C4B8CC] object-cover sm:h-20 sm:w-20"
                   />
                 ) : (
-                  <div className="flex h-16 w-16 items-center justify-center rounded-full bg-[#EDF5F0] text-[#0B5D3B] sm:h-20 sm:w-20">
+                  <div className="flex h-16 w-16 items-center justify-center rounded-full border border-[#472847] bg-[#101316] text-[#F8F6FA] sm:h-20 sm:w-20">
                     <UserIcon className="h-7 w-7 sm:h-8 sm:w-8" />
                   </div>
                 )}
                 <label
                   title="Edit Photo"
-                  className="absolute -bottom-1 -right-1 flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border-2 border-white bg-[#0B5D3B] text-white shadow hover:bg-[#08472D]"
+                  className="absolute -bottom-1 -right-1 flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border-2 border-[#2E1A2E] bg-[#2B0B3D] text-[#F8F6FA] shadow hover:bg-[#3B1254]"
                 >
                   <Camera className="h-3.5 w-3.5" />
                   <input
@@ -655,10 +662,10 @@ export default function AccountPage() {
               </div>
 
               <div>
-                <h1 className="text-lg font-bold text-[#0B2219] sm:text-2xl">
+                <h1 className="text-lg font-bold text-[#F8F6FA] sm:text-2xl">
                   {profile.name}
                 </h1>
-                <p className="font-mono text-xs text-[#4A5D54]">
+                <p className="font-mono text-xs text-[#C4B8CC]">
                   +91 {profile.phone}
                   {profile.email ? ` • ${profile.email}` : ""}
                 </p>
@@ -668,44 +675,44 @@ export default function AccountPage() {
             <button
               type="button"
               onClick={() => setEditingProfile((v) => !v)}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[#DCE5DF] bg-[#F8FAF9] px-3.5 py-1.5 text-xs font-bold text-[#0B5D3B] transition hover:border-[#0B5D3B]"
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[#472847] bg-[#101316] px-3.5 py-1.5 text-xs font-bold text-[#F8F6FA] transition hover:border-[#C4B8CC]"
             >
               <Pencil className="h-3.5 w-3.5" />
               {editingProfile ? "Close" : "Edit Profile"}
             </button>
           </div>
 
-          {/* Inline Edit Profile (Only User Details) */}
+          {/* Inline Edit Profile */}
           {editingProfile && (
             <form
               onSubmit={handleSaveProfile}
-              className="mt-4 grid gap-3 border-t border-[#E6ECE8] pt-4 sm:grid-cols-3"
+              className="mt-4 grid gap-3 border-t border-[#472847] pt-4 sm:grid-cols-3"
             >
               <input
                 type="text"
                 placeholder="Full Name"
                 value={profile.name}
                 onChange={(e) => setProfile({ ...profile, name: e.target.value })}
-                className="w-full rounded-xl border border-[#DCE5DF] bg-[#F8FAF9] px-3.5 py-2 text-xs outline-none focus:border-[#0B5D3B] sm:text-sm"
+                className="w-full rounded-xl border border-[#472847] bg-[#101316] px-3.5 py-2 text-xs text-[#F8F6FA] outline-none focus:border-[#C4B8CC] sm:text-sm"
               />
               <input
                 type="email"
                 placeholder="Email"
                 value={profile.email}
                 onChange={(e) => setProfile({ ...profile, email: e.target.value })}
-                className="w-full rounded-xl border border-[#DCE5DF] bg-[#F8FAF9] px-3.5 py-2 text-xs outline-none focus:border-[#0B5D3B] sm:text-sm"
+                className="w-full rounded-xl border border-[#472847] bg-[#101316] px-3.5 py-2 text-xs text-[#F8F6FA] outline-none focus:border-[#C4B8CC] sm:text-sm"
               />
               <div className="flex gap-2">
                 <input
                   type="date"
                   value={profile.dob}
                   onChange={(e) => setProfile({ ...profile, dob: e.target.value })}
-                  className="w-full rounded-xl border border-[#DCE5DF] bg-[#F8FAF9] px-3 py-2 text-xs outline-none focus:border-[#0B5D3B] sm:text-sm"
+                  className="w-full rounded-xl border border-[#472847] bg-[#101316] px-3 py-2 text-xs text-[#F8F6FA] outline-none focus:border-[#C4B8CC] sm:text-sm"
                 />
                 <button
                   type="submit"
                   disabled={savingProfile}
-                  className="shrink-0 cursor-pointer rounded-xl bg-[#0B5D3B] px-4 py-2 text-xs font-bold text-white hover:bg-[#08472D]"
+                  className="shrink-0 cursor-pointer rounded-xl border border-[#472847] bg-[#2B0B3D] px-4 py-2 text-xs font-bold text-[#F8F6FA] hover:bg-[#3B1254]"
                 >
                   Save
                 </button>
@@ -714,9 +721,9 @@ export default function AccountPage() {
           )}
 
           {/* Compact 1-Line Address Strip */}
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[#E6ECE8] pt-3 text-xs">
-            <div className="flex min-w-0 flex-1 items-center gap-2 text-[#4A5D54]">
-              <MapPin className="h-4 w-4 shrink-0 text-[#0B5D3B]" />
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[#472847] pt-3 text-xs">
+            <div className="flex min-w-0 flex-1 items-center gap-2 text-[#C4B8CC]">
+              <MapPin className="h-4 w-4 shrink-0 text-[#F8F6FA]" />
               <span className="truncate">
                 {formattedAddress || "No saved delivery address yet."}
               </span>
@@ -727,14 +734,14 @@ export default function AccountPage() {
                 setActiveSection("ADDRESS");
                 setEditingAddress(true);
               }}
-              className="shrink-0 cursor-pointer rounded-full border border-[#DCE5DF] bg-[#F8FAF9] px-3 py-1 text-[11px] font-bold text-[#0B5D3B] hover:border-[#0B5D3B]"
+              className="shrink-0 cursor-pointer rounded-full border border-[#472847] bg-[#101316] px-3 py-1 text-[11px] font-bold text-[#F8F6FA] hover:border-[#C4B8CC]"
             >
               {formattedAddress ? "Change" : "Add Address"}
             </button>
           </div>
         </section>
 
-        {/* 2. Flipkart-Style Quick 2x2 / 4-Column Shortcuts */}
+        {/* 2. Quick 2x2 / 4-Column Shortcuts */}
         <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 sm:gap-3">
           {[
             {
@@ -765,10 +772,10 @@ export default function AccountPage() {
                 key={tab.id}
                 type="button"
                 onClick={() => setActiveSection(tab.id)}
-                className={`flex cursor-pointer items-center justify-center gap-2 rounded-2xl border p-3 text-xs font-bold transition sm:text-sm ${
+                className={`flex cursor-pointer items-center justify-center gap-2 rounded-2xl border-2 p-3 text-xs font-bold transition sm:text-sm ${
                   active
-                    ? "border-[#0B5D3B] bg-[#0B5D3B] text-white shadow-sm"
-                    : "border-[#DCE5DF] bg-white text-[#0B2219] hover:border-[#0B5D3B]"
+                    ? "border-[#C4B8CC] bg-[#2B0B3D] text-[#F8F6FA] shadow-sm"
+                    : "border-[#472847] bg-[#2E1A2E] text-[#C4B8CC] hover:border-[#C4B8CC] hover:text-[#F8F6FA]"
                 }`}
               >
                 <Icon className="h-4 w-4 shrink-0" />
@@ -778,10 +785,10 @@ export default function AccountPage() {
           })}
         </div>
 
-        {/* 3. Main Flipkart-Style Split: Left Line-by-Line Menu + Right Active Content */}
+        {/* 3. Main Split: Left Menu + Right Active Content */}
         <div className="grid gap-5 lg:grid-cols-12">
-          {/* Left Line-by-Line Account Menu */}
-          <aside className="rounded-2xl border border-[#DCE5DF] bg-white p-2 shadow-sm lg:col-span-4 lg:h-fit">
+          {/* Left Account Menu */}
+          <aside className="rounded-2xl border-2 border-[#472847] bg-[#2E1A2E] p-2 shadow-sm lg:col-span-4 lg:h-fit">
             {[
               {
                 id: "ORDERS" as AccountSection,
@@ -818,24 +825,24 @@ export default function AccountPage() {
                   onClick={() => setActiveSection(item.id)}
                   className={`flex w-full cursor-pointer items-center justify-between rounded-xl px-3.5 py-3 text-left text-xs font-semibold transition sm:text-sm ${
                     active
-                      ? "bg-[#EDF5F0] text-[#0B5D3B]"
-                      : "text-[#0B2219] hover:bg-[#F8FAF9]"
+                      ? "bg-[#2B0B3D] text-[#F8F6FA]"
+                      : "text-[#C4B8CC] hover:bg-[#101316]/60 hover:text-[#F8F6FA]"
                   }`}
                 >
                   <span className="flex items-center gap-2.5">
-                    <Icon className="h-4 w-4 text-[#0B5D3B]" />
+                    <Icon className="h-4 w-4 text-[#F8F6FA]" />
                     {item.label}
                   </span>
-                  <ChevronRight className="h-4 w-4 text-[#4A5D54]/60" />
+                  <ChevronRight className="h-4 w-4 opacity-60" />
                 </button>
               );
             })}
 
-            <div className="my-1.5 border-t border-[#E6ECE8]" />
+            <div className="my-1.5 border-t border-[#472847]" />
 
             <Link
               href="/privacy"
-              className="flex items-center justify-between rounded-xl px-3.5 py-2.5 text-xs font-medium text-[#4A5D54] hover:bg-[#F8FAF9] hover:text-[#0B5D3B]"
+              className="flex items-center justify-between rounded-xl px-3.5 py-2.5 text-xs font-medium text-[#C4B8CC] hover:bg-[#101316]/60 hover:text-[#F8F6FA]"
             >
               <span className="flex items-center gap-2.5">
                 <FileText className="h-4 w-4" /> Privacy Policy
@@ -844,7 +851,7 @@ export default function AccountPage() {
             </Link>
             <Link
               href="/terms"
-              className="flex items-center justify-between rounded-xl px-3.5 py-2.5 text-xs font-medium text-[#4A5D54] hover:bg-[#F8FAF9] hover:text-[#0B5D3B]"
+              className="flex items-center justify-between rounded-xl px-3.5 py-2.5 text-xs font-medium text-[#C4B8CC] hover:bg-[#101316]/60 hover:text-[#F8F6FA]"
             >
               <span className="flex items-center gap-2.5">
                 <FileText className="h-4 w-4" /> Terms &amp; Conditions
@@ -855,7 +862,7 @@ export default function AccountPage() {
             <button
               type="button"
               onClick={() => signOut(auth)}
-              className="mt-1 flex w-full cursor-pointer items-center justify-between rounded-xl px-3.5 py-3 text-left text-xs font-bold text-red-600 hover:bg-red-50 sm:text-sm"
+              className="mt-1 flex w-full cursor-pointer items-center justify-between rounded-xl px-3.5 py-3 text-left text-xs font-bold text-rose-400 hover:bg-rose-950/40 sm:text-sm"
             >
               <span className="flex items-center gap-2.5">
                 <LogOut className="h-4 w-4" /> Sign Out
@@ -864,15 +871,15 @@ export default function AccountPage() {
           </aside>
 
           {/* Right Active Section Panel */}
-          <section className="rounded-2xl border border-[#DCE5DF] bg-white p-4 shadow-sm sm:rounded-3xl sm:p-6 lg:col-span-8">
+          <section className="rounded-2xl border-2 border-[#472847] bg-[#2E1A2E] p-4 shadow-sm sm:rounded-3xl sm:p-6 lg:col-span-8">
             {activeSection === "ORDERS" && (
               <div>
-                <h2 className="flex items-center gap-2 text-base font-bold sm:text-lg">
-                  <Package className="h-4 w-4 text-[#0B5D3B]" /> My Orders (
+                <h2 className="flex items-center gap-2 text-base font-bold text-[#F8F6FA] sm:text-lg">
+                  <Package className="h-4 w-4 text-[#C4B8CC]" /> My Orders (
                   {orders.length})
                 </h2>
                 {orders.length === 0 ? (
-                  <p className="mt-3 text-xs text-[#4A5D54]">
+                  <p className="mt-3 text-xs text-[#C4B8CC]">
                     No orders placed yet.
                   </p>
                 ) : (
@@ -889,19 +896,19 @@ export default function AccountPage() {
                       return (
                         <div
                           key={o.id}
-                          className="rounded-2xl border border-[#DCE5DF] bg-[#F8FAF9] p-4 text-xs"
+                          className="rounded-2xl border border-[#472847] bg-[#101316] p-4 text-xs"
                         >
                           <div className="flex items-center justify-between gap-2 font-bold">
-                            <span className="font-mono text-sm text-[#0B2219]">
+                            <span className="font-mono text-sm text-[#F8F6FA]">
                               {o.orderId || o.id}
                             </span>
-                            <span className="text-sm text-[#0B5D3B]">
+                            <span className="text-sm text-[#F8F6FA]">
                               ₹{Number(o.totalAmount || 0).toLocaleString("en-IN")}
                             </span>
                           </div>
 
                           {Array.isArray(o.items) && o.items.length > 0 && (
-                            <p className="mt-1.5 text-[11px] font-medium text-[#4A5D54]">
+                            <p className="mt-1.5 text-[11px] font-medium text-[#C4B8CC]">
                               {o.items
                                 .map(
                                   (i) =>
@@ -914,7 +921,7 @@ export default function AccountPage() {
                           )}
 
                           {isCancelled ? (
-                            <div className="mt-3 rounded-xl border border-red-200 bg-red-50 p-2.5 text-[11px] text-red-700">
+                            <div className="mt-3 rounded-xl border border-rose-500/30 bg-rose-950/30 p-2.5 text-[11px] text-rose-300">
                               <p className="flex items-center gap-1.5 font-bold">
                                 <XCircle className="h-3.5 w-3.5 shrink-0" />
                                 Order Cancelled
@@ -923,30 +930,30 @@ export default function AccountPage() {
                                 <p className="mt-0.5 pl-5">Reason: {o.cancelReason}</p>
                               )}
                               {o.cancelComment && (
-                                <p className="mt-0.5 pl-5 text-red-600">
+                                <p className="mt-0.5 pl-5 text-rose-200">
                                   Note: {o.cancelComment}
                                 </p>
                               )}
                             </div>
                           ) : stepIdx === -1 ? (
-                            <div className="mt-3 flex items-center gap-2 rounded-xl border border-[#0B5D3B]/20 bg-[#EDF5F0] p-2.5 text-[11px] font-semibold text-[#0B5D3B]">
+                            <div className="mt-3 flex items-center gap-2 rounded-xl border border-[#472847] bg-[#2B0B3D] p-2.5 text-[11px] font-semibold text-[#F8F6FA]">
                               <Package className="h-3.5 w-3.5 shrink-0" />
                               Payment received — waiting for team verification.
                             </div>
                           ) : (
-                            <div className="mt-3 space-y-1.5 rounded-xl border border-[#DCE5DF] bg-white p-3">
+                            <div className="mt-3 space-y-1.5 rounded-xl border border-[#472847] bg-[#2E1A2E]/60 p-3">
                               {DELIVERY_STEPS.map((st, idx) => {
                                 const done = idx <= stepIdx;
                                 return (
                                   <div key={st.id} className="flex items-center gap-2">
                                     <CheckCircle2
                                       className={`h-4 w-4 shrink-0 ${
-                                        done ? "text-[#0B5D3B]" : "text-[#DCE5DF]"
+                                        done ? "text-emerald-400" : "text-[#472847]"
                                       }`}
                                     />
                                     <span
                                       className={`text-[11px] font-semibold ${
-                                        done ? "text-[#0B2219]" : "text-[#4A5D54]/45"
+                                        done ? "text-[#F8F6FA]" : "text-[#C4B8CC]/45"
                                       }`}
                                     >
                                       {st.label}
@@ -958,16 +965,16 @@ export default function AccountPage() {
                           )}
 
                           {(o.expectedDeliveryDate || o.trackingId) && (
-                            <div className="mt-2.5 space-y-1 rounded-xl border border-[#DCE5DF] bg-white p-2.5 text-[11px]">
+                            <div className="mt-2.5 space-y-1 rounded-xl border border-[#472847] bg-[#2E1A2E]/60 p-2.5 text-[11px]">
                               {o.expectedDeliveryDate && (
-                                <p className="flex items-center gap-1.5 text-[#0B2219]">
-                                  <Calendar className="h-3.5 w-3.5 text-[#0B5D3B]" />
+                                <p className="flex items-center gap-1.5 text-[#F8F6FA]">
+                                  <Calendar className="h-3.5 w-3.5 text-[#C4B8CC]" />
                                   Expected Delivery:{" "}
                                   <strong>{o.expectedDeliveryDate}</strong>
                                 </p>
                               )}
                               {o.trackingId && (
-                                <p className="flex items-center gap-1.5 font-mono text-[#0B5D3B]">
+                                <p className="flex items-center gap-1.5 font-mono text-[#C4B8CC]">
                                   <Truck className="h-3.5 w-3.5" />
                                   Tracking ID: <strong>{o.trackingId}</strong>
                                 </p>
@@ -976,7 +983,7 @@ export default function AccountPage() {
                           )}
 
                           {canCancel && (
-                            <div className="mt-3 flex justify-end border-t border-[#E6ECE8] pt-2.5">
+                            <div className="mt-3 flex justify-end border-t border-[#472847] pt-2.5">
                               <button
                                 type="button"
                                 onClick={() =>
@@ -987,7 +994,7 @@ export default function AccountPage() {
                                     items: o.items,
                                   })
                                 }
-                                className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-red-200 bg-white px-3 py-1 text-[11px] font-bold text-red-600 transition hover:bg-red-600 hover:text-white"
+                                className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-rose-500/40 bg-[#2E1A2E] px-3 py-1 text-[11px] font-bold text-rose-300 transition hover:bg-rose-600 hover:text-white"
                               >
                                 <XCircle className="h-3 w-3" /> Cancel Order
                               </button>
@@ -1003,12 +1010,12 @@ export default function AccountPage() {
 
             {activeSection === "WISHLIST" && (
               <div>
-                <h2 className="flex items-center gap-2 text-base font-bold sm:text-lg">
-                  <Heart className="h-4 w-4 text-[#0B5D3B]" /> Saved Wishlist (
+                <h2 className="flex items-center gap-2 text-base font-bold text-[#F8F6FA] sm:text-lg">
+                  <Heart className="h-4 w-4 text-[#C4B8CC]" /> Saved Wishlist (
                   {wishlistItems.length})
                 </h2>
                 {wishlistItems.length === 0 ? (
-                  <p className="mt-3 text-xs text-[#4A5D54]">
+                  <p className="mt-3 text-xs text-[#C4B8CC]">
                     Tap the heart icon on any product to save it here.
                   </p>
                 ) : (
@@ -1016,7 +1023,7 @@ export default function AccountPage() {
                     {wishlistItems.map((item) => (
                       <div
                         key={item.id}
-                        className="flex items-center justify-between gap-3 rounded-xl border border-[#DCE5DF] bg-[#F8FAF9] p-3"
+                        className="flex items-center justify-between gap-3 rounded-xl border border-[#472847] bg-[#101316] p-3"
                       >
                         <Link
                           href={`/product/${item.id}`}
@@ -1025,13 +1032,13 @@ export default function AccountPage() {
                           <img
                             src={item.images?.[0] || "/images/new-launch.png"}
                             alt={item.name}
-                            className="h-12 w-12 shrink-0 rounded-lg border border-[#DCE5DF] object-cover"
+                            className="h-12 w-12 shrink-0 rounded-lg border border-[#472847] object-cover"
                           />
                           <div className="min-w-0">
-                            <p className="truncate text-xs font-bold text-[#0B2219] hover:underline sm:text-sm">
+                            <p className="truncate text-xs font-bold text-[#F8F6FA] hover:underline sm:text-sm">
                               {item.name}
                             </p>
-                            <p className="text-xs font-semibold text-[#0B5D3B]">
+                            <p className="text-xs font-semibold text-[#C4B8CC]">
                               ₹{Number(item.price || 0).toLocaleString("en-IN")}
                             </p>
                           </div>
@@ -1040,7 +1047,7 @@ export default function AccountPage() {
                           type="button"
                           onClick={() => handleRemoveWishlist(item.id)}
                           title="Remove from Wishlist"
-                          className="cursor-pointer rounded-lg p-1.5 text-red-500 hover:bg-red-50"
+                          className="cursor-pointer rounded-lg p-1.5 text-rose-400 hover:bg-rose-950/40"
                         >
                           <Trash2 className="h-4 w-4" />
                         </button>
@@ -1054,13 +1061,13 @@ export default function AccountPage() {
             {activeSection === "ADDRESS" && (
               <div>
                 <div className="flex items-center justify-between">
-                  <h2 className="flex items-center gap-2 text-base font-bold sm:text-lg">
-                    <MapPin className="h-4 w-4 text-[#0B5D3B]" /> Delivery Address
+                  <h2 className="flex items-center gap-2 text-base font-bold text-[#F8F6FA] sm:text-lg">
+                    <MapPin className="h-4 w-4 text-[#C4B8CC]" /> Delivery Address
                   </h2>
                   <button
                     type="button"
                     onClick={() => setEditingAddress((v) => !v)}
-                    className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-[#DCE5DF] bg-[#F8FAF9] px-3 py-1 text-xs font-bold text-[#0B5D3B] hover:border-[#0B5D3B]"
+                    className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-[#472847] bg-[#101316] px-3 py-1 text-xs font-bold text-[#F8F6FA] hover:border-[#C4B8CC]"
                   >
                     {editingAddress ? (
                       <>
@@ -1075,12 +1082,12 @@ export default function AccountPage() {
                 </div>
 
                 {!editingAddress ? (
-                  <div className="mt-4 rounded-2xl border border-[#DCE5DF] bg-[#F8FAF9] p-4 text-xs leading-relaxed text-[#4A5D54] sm:text-sm">
-                    <p className="font-bold text-[#0B2219]">{profile.name}</p>
+                  <div className="mt-4 rounded-2xl border border-[#472847] bg-[#101316] p-4 text-xs leading-relaxed text-[#C4B8CC] sm:text-sm">
+                    <p className="font-bold text-[#F8F6FA]">{profile.name}</p>
                     <p className="mt-1">
                       {formattedAddress || "No saved address yet. Click Edit to add one."}
                     </p>
-                    <p className="mt-1 font-mono text-xs text-[#0B5D3B]">
+                    <p className="mt-1 font-mono text-xs text-[#F8F6FA]">
                       Mobile: +91 {profile.phone}
                     </p>
                   </div>
@@ -1098,17 +1105,17 @@ export default function AccountPage() {
                             pincode: e.target.value.replace(/\D/g, ""),
                           })
                         }
-                        className="w-full rounded-xl border border-[#DCE5DF] bg-[#F8FAF9] px-3.5 py-2.5 font-mono text-xs outline-none focus:border-[#0B5D3B] sm:text-sm"
+                        className="w-full rounded-xl border border-[#472847] bg-[#101316] px-3.5 py-2.5 font-mono text-xs text-[#F8F6FA] outline-none focus:border-[#C4B8CC] sm:text-sm"
                       />
                       <select
                         value={profile.state}
                         onChange={(e) =>
                           setProfile({ ...profile, state: e.target.value })
                         }
-                        className="w-full rounded-xl border border-[#DCE5DF] bg-[#F8FAF9] px-3.5 py-2.5 text-xs outline-none focus:border-[#0B5D3B] sm:text-sm"
+                        className="w-full rounded-xl border border-[#472847] bg-[#101316] px-3.5 py-2.5 text-xs text-[#F8F6FA] outline-none focus:border-[#C4B8CC] sm:text-sm"
                       >
                         {STORE_CONFIG.supportedStates.map((st) => (
-                          <option key={st} value={st}>
+                          <option key={st} value={st} className="bg-[#101316]">
                             {st}
                           </option>
                         ))}
@@ -1120,7 +1127,7 @@ export default function AccountPage() {
                         onChange={(e) =>
                           setProfile({ ...profile, district: e.target.value })
                         }
-                        className="w-full rounded-xl border border-[#DCE5DF] bg-[#F8FAF9] px-3.5 py-2.5 text-xs outline-none focus:border-[#0B5D3B] sm:text-sm"
+                        className="w-full rounded-xl border border-[#472847] bg-[#101316] px-3.5 py-2.5 text-xs text-[#F8F6FA] outline-none focus:border-[#C4B8CC] sm:text-sm"
                       />
                       <input
                         type="text"
@@ -1129,7 +1136,7 @@ export default function AccountPage() {
                         onChange={(e) =>
                           setProfile({ ...profile, city: e.target.value })
                         }
-                        className="w-full rounded-xl border border-[#DCE5DF] bg-[#F8FAF9] px-3.5 py-2.5 text-xs outline-none focus:border-[#0B5D3B] sm:text-sm"
+                        className="w-full rounded-xl border border-[#472847] bg-[#101316] px-3.5 py-2.5 text-xs text-[#F8F6FA] outline-none focus:border-[#C4B8CC] sm:text-sm"
                       />
                       <input
                         type="text"
@@ -1138,7 +1145,7 @@ export default function AccountPage() {
                         onChange={(e) =>
                           setProfile({ ...profile, streetRoad: e.target.value })
                         }
-                        className="w-full rounded-xl border border-[#DCE5DF] bg-[#F8FAF9] px-3.5 py-2.5 text-xs outline-none focus:border-[#0B5D3B] sm:text-sm"
+                        className="w-full rounded-xl border border-[#472847] bg-[#101316] px-3.5 py-2.5 text-xs text-[#F8F6FA] outline-none focus:border-[#C4B8CC] sm:text-sm"
                       />
                       <input
                         type="text"
@@ -1147,7 +1154,7 @@ export default function AccountPage() {
                         onChange={(e) =>
                           setProfile({ ...profile, landmark: e.target.value })
                         }
-                        className="w-full rounded-xl border border-[#DCE5DF] bg-[#F8FAF9] px-3.5 py-2.5 text-xs outline-none focus:border-[#0B5D3B] sm:text-sm"
+                        className="w-full rounded-xl border border-[#472847] bg-[#101316] px-3.5 py-2.5 text-xs text-[#F8F6FA] outline-none focus:border-[#C4B8CC] sm:text-sm"
                       />
                     </div>
                     <textarea
@@ -1157,12 +1164,12 @@ export default function AccountPage() {
                       onChange={(e) =>
                         setProfile({ ...profile, address: e.target.value })
                       }
-                      className="w-full rounded-xl border border-[#DCE5DF] bg-[#F8FAF9] px-3.5 py-2.5 text-xs outline-none focus:border-[#0B5D3B] sm:text-sm"
+                      className="w-full rounded-xl border border-[#472847] bg-[#101316] px-3.5 py-2.5 text-xs text-[#F8F6FA] outline-none focus:border-[#C4B8CC] sm:text-sm"
                     />
                     <button
                       type="submit"
                       disabled={savingProfile}
-                      className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-[#0B5D3B] py-2.5 text-xs font-bold text-white hover:bg-[#08472D] sm:text-sm"
+                      className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-full border border-[#472847] bg-[#2B0B3D] py-2.5 text-xs font-bold text-[#F8F6FA] hover:bg-[#3B1254] sm:text-sm"
                     >
                       <Save className="h-4 w-4" />
                       {savingProfile ? "Saving..." : "Save Address"}
@@ -1174,13 +1181,13 @@ export default function AccountPage() {
 
             {activeSection === "SECURITY" && (
               <div className="space-y-4">
-                <h2 className="flex items-center gap-2 text-base font-bold sm:text-lg">
-                  <Lock className="h-4 w-4 text-[#0B5D3B]" /> Account Security &amp;
+                <h2 className="flex items-center gap-2 text-base font-bold text-[#F8F6FA] sm:text-lg">
+                  <Lock className="h-4 w-4 text-[#C4B8CC]" /> Account Security &amp;
                   Password
                 </h2>
-                <p className="text-xs text-[#4A5D54]">
+                <p className="text-xs text-[#C4B8CC]">
                   Logged in with mobile number{" "}
-                  <strong className="font-mono text-[#0B2219]">
+                  <strong className="font-mono text-[#F8F6FA]">
                     +91 {profile.phone}
                   </strong>
                   . Update your password below anytime.
@@ -1192,26 +1199,26 @@ export default function AccountPage() {
                     placeholder="New Password (min 6 chars)"
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
-                    className="w-full rounded-xl border border-[#DCE5DF] bg-[#F8FAF9] px-4 py-2.5 text-xs outline-none focus:border-[#0B5D3B] sm:text-sm"
+                    className="w-full rounded-xl border border-[#472847] bg-[#101316] px-4 py-2.5 text-xs text-[#F8F6FA] outline-none focus:border-[#C4B8CC] sm:text-sm"
                   />
                   <input
                     type="password"
                     placeholder="Confirm New Password"
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
-                    className="w-full rounded-xl border border-[#DCE5DF] bg-[#F8FAF9] px-4 py-2.5 text-xs outline-none focus:border-[#0B5D3B] sm:text-sm"
+                    className="w-full rounded-xl border border-[#472847] bg-[#101316] px-4 py-2.5 text-xs text-[#F8F6FA] outline-none focus:border-[#C4B8CC] sm:text-sm"
                   />
                   {securityErr && (
-                    <p className="text-xs font-medium text-red-600">{securityErr}</p>
+                    <p className="text-xs font-medium text-rose-400">{securityErr}</p>
                   )}
                   {securityMsg && (
-                    <p className="text-xs font-semibold text-[#0B5D3B]">
+                    <p className="text-xs font-semibold text-emerald-400">
                       {securityMsg}
                     </p>
                   )}
                   <button
                     type="submit"
-                    className="cursor-pointer rounded-full bg-[#0B5D3B] px-6 py-2.5 text-xs font-bold text-white hover:bg-[#08472D]"
+                    className="cursor-pointer rounded-full border border-[#472847] bg-[#2B0B3D] px-6 py-2.5 text-xs font-bold text-[#F8F6FA] hover:bg-[#3B1254]"
                   >
                     Update Password
                   </button>
@@ -1221,19 +1228,19 @@ export default function AccountPage() {
 
             {activeSection === "FAQ" && (
               <div className="space-y-3">
-                <h2 className="flex items-center gap-2 text-base font-bold sm:text-lg">
-                  <HelpCircle className="h-4 w-4 text-[#0B5D3B]" /> FAQs &amp; Help
+                <h2 className="flex items-center gap-2 text-base font-bold text-[#F8F6FA] sm:text-lg">
+                  <HelpCircle className="h-4 w-4 text-[#C4B8CC]" /> FAQs &amp; Help
                 </h2>
                 <div className="space-y-2.5">
                   {FAQS.map((item) => (
                     <div
                       key={item.q}
-                      className="rounded-2xl border border-[#DCE5DF] bg-[#F8FAF9] p-4"
+                      className="rounded-2xl border border-[#472847] bg-[#101316] p-4"
                     >
-                      <p className="text-xs font-bold text-[#0B2219] sm:text-sm">
+                      <p className="text-xs font-bold text-[#F8F6FA] sm:text-sm">
                         {item.q}
                       </p>
-                      <p className="mt-1 text-xs leading-relaxed text-[#4A5D54]">
+                      <p className="mt-1 text-xs leading-relaxed text-[#C4B8CC]">
                         {item.a}
                       </p>
                     </div>
