@@ -11,10 +11,10 @@ export const ConditionalFooter = () => {
 
   return (
     <PushpinTearFooter
-      sheet="#0D211B"
-      paper="#C9A45C"
-      sheetInk="#FFFDF2"
-      paperInk="#071410"
+      sheet="#101316"
+      paper="#2E1A2E"
+      sheetInk="#F8F6FA"
+      paperInk="#F8F6FA"
     />
   );
 };
