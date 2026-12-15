@@ -2,9 +2,9 @@
 
 import { collection, doc, getDoc, getDocs } from "firebase/firestore";
 import { AnimatePresence, motion } from "framer-motion";
-import { Search, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { AnimatedSearchInput } from "@/components/ui/AnimatedSearchInput";
 import { db } from "@/lib/firebase";
 
 interface SearchProduct {
@@ -20,13 +20,13 @@ const CACHE_KEY = "lenka_all_products_search";
 const CACHE_TTL_MS = 2 * 60 * 1000;
 
 export const GlobalSearchBar = () => {
-  const [open, setOpen] = useState(false);
+  const [expanded, setExpanded] = useState(false);
   const [queryText, setQueryText] = useState("");
   const [products, setProducts] = useState<SearchProduct[]>([]);
   const [hiddenSlugs, setHiddenSlugs] = useState<Set<string>>(new Set());
   const [loaded, setLoaded] = useState(false);
   const [loading, setLoading] = useState(false);
-  const inputRef = useRef<HTMLInputElement | null>(null);
+  const wrapperRef = useRef<HTMLDivElement | null>(null);
 
   const ensureLoaded = async () => {
     try {
@@ -87,11 +87,28 @@ export const GlobalSearchBar = () => {
   };
 
   useEffect(() => {
-    if (open) {
+    if (expanded) {
       ensureLoaded();
-      setTimeout(() => inputRef.current?.focus(), 140);
     }
-  }, [open]);
+  }, [expanded]);
+
+  useEffect(() => {
+    if (!expanded) return;
+    const handleClickOutside = (e: MouseEvent) => {
+      if (wrapperRef.current && !wrapperRef.current.contains(e.target as Node)) {
+        setExpanded(false);
+      }
+    };
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setExpanded(false);
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    window.addEventListener("keydown", handleEsc);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      window.removeEventListener("keydown", handleEsc);
+    };
+  }, [expanded]);
 
   const clean = queryText.trim().toLowerCase();
   const matches = clean
@@ -107,108 +124,71 @@ export const GlobalSearchBar = () => {
     : [];
 
   return (
-    <>
-      <motion.button
-        type="button"
-        onClick={() => setOpen(true)}
-        whileHover={{ scale: 1.06 }}
-        whileTap={{ scale: 0.9, rotate: -10 }}
-        aria-label="Search products"
-        className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-full border border-[#472847] bg-[#101316] text-[#F8F6FA] shadow-md transition hover:border-[#C4B8CC] sm:h-11 sm:w-11"
-      >
-        <Search className="h-4 w-4" />
-      </motion.button>
+    <div ref={wrapperRef} className="relative z-50">
+      <AnimatedSearchInput
+        value={queryText}
+        onChange={setQueryText}
+        placeholder="Search store..."
+        collapsed={!expanded}
+        onToggle={(nextCollapsed) => {
+          setExpanded(!nextCollapsed);
+          if (nextCollapsed) setQueryText("");
+        }}
+      />
 
       <AnimatePresence>
-        {open && (
+        {expanded && clean && (
           <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.25 }}
-            onClick={() => setOpen(false)}
-            className="fixed inset-0 z-50 flex items-start justify-center bg-[#101316]/80 px-4 pt-16 backdrop-blur-sm"
+            initial={{ opacity: 0, y: -10, scaleY: 0.92 }}
+            animate={{ opacity: 1, y: 0, scaleY: 1 }}
+            exit={{ opacity: 0, y: -8, scaleY: 0.92 }}
+            transition={{ type: "spring", stiffness: 280, damping: 24 }}
+            style={{ transformOrigin: "top center" }}
+            className="fixed inset-x-3 top-16 z-50 max-h-80 overflow-y-auto rounded-2xl border-2 border-[#472847] bg-[#2E1A2E] p-2 text-[#F8F6FA] shadow-2xl sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-96"
           >
-            <motion.div
-              initial={{ opacity: 0, y: -36, scaleY: 0.7, scaleX: 0.94 }}
-              animate={{ opacity: 1, y: 0, scaleY: 1, scaleX: 1 }}
-              exit={{ opacity: 0, y: -28, scaleY: 0.7, scaleX: 0.94 }}
-              transition={{ type: "spring", stiffness: 250, damping: 24 }}
-              style={{ transformOrigin: "top center" }}
-              onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-xl overflow-hidden rounded-2xl border-2 border-[#472847] bg-[#2E1A2E] p-3 text-[#F8F6FA] shadow-2xl"
-            >
-              <div className="relative flex items-center">
-                <Search className="pointer-events-none absolute left-3.5 h-4 w-4 text-[#C4B8CC]" />
-                <input
-                  ref={inputRef}
-                  type="text"
-                  placeholder="Search Fashion, Electronics, Diwali Combos & New Launch..."
-                  value={queryText}
-                  onChange={(e) => setQueryText(e.target.value)}
-                  className="w-full rounded-xl border border-[#472847] bg-[#101316] py-2.5 pl-10 pr-10 text-sm text-[#F8F6FA] placeholder:text-[#C4B8CC]/60 outline-none focus:border-[#C4B8CC]"
-                />
-                <button
-                  type="button"
-                  aria-label="Close search"
+            {loading ? (
+              <p className="p-3 text-xs text-[#C4B8CC]">Searching store...</p>
+            ) : matches.length === 0 ? (
+              <p className="p-3 text-xs text-[#C4B8CC]">
+                No matching products found.
+              </p>
+            ) : (
+              matches.map((p) => (
+                <Link
+                  key={p.id}
+                  href={`/product/${p.id}`}
                   onClick={() => {
                     setQueryText("");
-                    setOpen(false);
+                    setExpanded(false);
                   }}
-                  className="absolute right-3 cursor-pointer text-[#C4B8CC] hover:text-[#F8F6FA]"
+                  className="flex items-center justify-between gap-3 rounded-xl p-2.5 transition hover:bg-[#2B0B3D]"
                 >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-
-              {clean && (
-                <div className="mt-2 max-h-80 overflow-y-auto border-t border-[#472847] pt-2">
-                  {loading ? (
-                    <p className="p-3 text-xs text-[#C4B8CC]">Searching store...</p>
-                  ) : matches.length === 0 ? (
-                    <p className="p-3 text-xs text-[#C4B8CC]">
-                      No matching products found.
-                    </p>
-                  ) : (
-                    matches.map((p) => (
-                      <Link
-                        key={p.id}
-                        href={`/product/${p.id}`}
-                        onClick={() => {
-                          setQueryText("");
-                          setOpen(false);
-                        }}
-                        className="flex items-center justify-between gap-3 rounded-xl p-2.5 transition hover:bg-[#2B0B3D]"
-                      >
-                        <div className="flex min-w-0 items-center gap-3">
-                          <img
-                            src={p.images?.[0] || "/images/new-launch.png"}
-                            alt={p.name}
-                            loading="lazy"
-                            className="h-10 w-10 shrink-0 rounded-lg border border-[#472847] bg-[#101316] object-cover"
-                          />
-                          <div className="min-w-0">
-                            <p className="truncate text-sm font-semibold text-[#F8F6FA]">
-                              {p.name}
-                            </p>
-                            <p className="text-[11px] font-medium uppercase tracking-wider text-[#C4B8CC]">
-                              {p.category.replace(/-/g, " ")}
-                            </p>
-                          </div>
-                        </div>
-                        <span className="shrink-0 text-sm font-bold text-[#F8F6FA]">
-                          ₹{Number(p.price || 0).toLocaleString("en-IN")}
-                        </span>
-                      </Link>
-                    ))
-                  )}
-                </div>
-              )}
-            </motion.div>
+                  <div className="flex min-w-0 items-center gap-3">
+                    <img
+                      src={p.images?.[0] || "/images/new-launch.png"}
+                      alt={p.name}
+                      loading="lazy"
+                      className="h-10 w-10 shrink-0 rounded-lg border border-[#472847] bg-[#101316] object-cover"
+                    />
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold text-[#F8F6FA]">
+                        {p.name}
+                      </p>
+                      <p className="text-[11px] font-medium uppercase tracking-wider text-[#C4B8CC]">
+                        {p.category.replace(/-/g, " ")}
+                      </p>
+                    </div>
+                  </div>
+                  <span className="shrink-0 text-sm font-bold text-[#F8F6FA]">
+                    ₹{Number(p.price || 0).toLocaleString("en-IN")}
+                  </span>
+                </Link>
+              ))
+            )}
           </motion.div>
         )}
       </AnimatePresence>
-    </>
+    </div>
   );
 };
 
