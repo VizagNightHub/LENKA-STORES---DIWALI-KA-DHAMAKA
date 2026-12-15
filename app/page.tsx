@@ -1,8 +1,16 @@
+import dynamic from "next/dynamic";
 import { PromoBanner } from "@/components/ads/PromoBanner";
-import { CategoryGrid } from "@/components/categories/CategoryGrid";
 import { PrismaHero } from "@/components/hero/PrismaHero";
 import { ProductShelf3D } from "@/components/product/ProductShelf3D";
-import { RecentlyViewedStrip } from "@/components/product/RecentlyViewedStrip";
+
+const CategoryGrid = dynamic(() =>
+  import("@/components/categories/CategoryGrid").then((m) => m.CategoryGrid)
+);
+const RecentlyViewedStrip = dynamic(() =>
+  import("@/components/product/RecentlyViewedStrip").then(
+    (m) => m.RecentlyViewedStrip
+  )
+);
 
 export default function HomePage() {
   return (
