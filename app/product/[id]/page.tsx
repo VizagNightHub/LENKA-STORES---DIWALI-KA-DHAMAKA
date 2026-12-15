@@ -1,5 +1,6 @@
 "use client";
 
+import { NewtonsCradleLoader } from "@/components/ui/NewtonsCradleLoader";
 import { collection, doc, getDoc, getDocs, orderBy, query } from "firebase/firestore";
 import {
   ArrowLeft,
@@ -126,8 +127,8 @@ export default function ProductDetailPage() {
 
   if (loading) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-[#101316] text-sm text-[#C4B8CC]">
-        Loading product...
+      <main className="flex min-h-screen items-center justify-center bg-[#101316]">
+        <NewtonsCradleLoader label="Loading product..." />
       </main>
     );
   }
