@@ -3,7 +3,7 @@
 import {
   addDoc,
   collection,
-  deleteDoc,
+  deleteField,
   doc,
   onSnapshot,
   orderBy,
@@ -11,6 +11,7 @@ import {
   serverTimestamp,
   setDoc,
   updateDoc,
+  deleteDoc,
 } from "firebase/firestore";
 import {
   AlertTriangle,
@@ -59,6 +60,14 @@ interface CategoryItem {
   active: boolean;
   icon?: string;
   isDefault?: boolean;
+}
+
+interface CategoryDocEntry {
+  slug?: string;
+  title?: string;
+  href?: string;
+  active?: boolean;
+  icon?: string | null;
 }
 
 const DEFAULT_CATEGORIES: CategoryItem[] = [
@@ -128,14 +137,12 @@ function getProductStock(p: LiveProduct): number {
 export const CatalogManager = () => {
   const [products, setProducts] = useState<LiveProduct[]>([]);
   const [categoryDocs, setCategoryDocs] = useState<
-    Record<
-      string,
-      { title?: string; href?: string; active?: boolean; icon?: string }
-    >
+    Record<string, CategoryDocEntry>
   >({});
   const [newCatTitle, setNewCatTitle] = useState("");
   const [newCatIcon, setNewCatIcon] = useState("");
   const [catSaving, setCatSaving] = useState(false);
+  const [catError, setCatError] = useState("");
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [category, setCategory] = useState("diwali-ka-dhamaka");
@@ -173,24 +180,21 @@ export const CatalogManager = () => {
       );
     });
 
-    const unsub2 = onSnapshot(collection(db, "categories"), (snap) => {
-      const map: Record<
-        string,
-        { title?: string; href?: string; active?: boolean; icon?: string }
-      > = {};
-      snap.docs.forEach((d) => {
-        const data = d.data() as {
-          slug?: string;
-          title?: string;
-          href?: string;
-          active?: boolean;
-          icon?: string;
-        };
-        const slug = (data.slug || d.id).replace(/^\//, "");
-        map[slug] = data;
-      });
-      setCategoryDocs(map);
-    });
+    const unsub2 = onSnapshot(
+      doc(db, "stats", "categories"),
+      (snap) => {
+        if (snap.exists()) {
+          const items = (snap.data()?.items || {}) as Record<
+            string,
+            CategoryDocEntry
+          >;
+          setCategoryDocs(items);
+        }
+      },
+      () => {
+        // Ignore listener error
+      }
+    );
 
     return () => {
       unsub1();
@@ -198,7 +202,6 @@ export const CatalogManager = () => {
     };
   }, []);
 
-  // Merge default categories + Firestore categories
   const managedCategories: CategoryItem[] = (() => {
     const map = new Map<string, CategoryItem>();
     for (const def of DEFAULT_CATEGORIES) {
@@ -219,7 +222,7 @@ export const CatalogManager = () => {
             slug.replace(/-/g, " ").replace(/\b\w/g, (m) => m.toUpperCase()),
           href: docData.href || `/shop?cat=${slug}`,
           active: docData.active !== false,
-          icon: docData.icon,
+          icon: docData.icon || undefined,
           isDefault: false,
         });
       }
@@ -247,23 +250,51 @@ export const CatalogManager = () => {
   };
 
   const handleToggleCategory = async (cat: CategoryItem) => {
-    await setDoc(
-      doc(db, "categories", cat.slug),
-      {
+    setCatError("");
+    const nextActive = !cat.active;
+
+    // Optimistic update so button responds immediately
+    setCategoryDocs((prev) => ({
+      ...prev,
+      [cat.slug]: {
         slug: cat.slug,
         title: cat.label,
         href: cat.href,
         icon: cat.icon || null,
-        active: !cat.active,
-        updatedAt: serverTimestamp(),
+        active: nextActive,
       },
-      { merge: true }
-    );
-    clearCatCache();
+    }));
+
+    try {
+      await setDoc(
+        doc(db, "stats", "categories"),
+        {
+          items: {
+            [cat.slug]: {
+              slug: cat.slug,
+              title: cat.label,
+              href: cat.href,
+              icon: cat.icon || null,
+              active: nextActive,
+            },
+          },
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true }
+      );
+      clearCatCache();
+    } catch (err) {
+      setCatError(
+        err instanceof Error
+          ? `Could not save category toggle: ${err.message}`
+          : "Could not save category toggle."
+      );
+    }
   };
 
   const handleAddCategory = async (e: React.FormEvent) => {
     e.preventDefault();
+    setCatError("");
     const title = newCatTitle.trim();
     if (!title) return;
     const slug =
@@ -275,28 +306,49 @@ export const CatalogManager = () => {
     setCatSaving(true);
     try {
       await setDoc(
-        doc(db, "categories", slug),
+        doc(db, "stats", "categories"),
         {
-          slug,
-          title,
-          href: `/shop?cat=${slug}`,
-          icon: newCatIcon.trim() || null,
-          active: true,
-          createdAt: serverTimestamp(),
+          items: {
+            [slug]: {
+              slug,
+              title,
+              href: `/shop?cat=${slug}`,
+              icon: newCatIcon.trim() || null,
+              active: true,
+            },
+          },
+          updatedAt: serverTimestamp(),
         },
         { merge: true }
       );
       clearCatCache();
       setNewCatTitle("");
       setNewCatIcon("");
+    } catch (err) {
+      setCatError(
+        err instanceof Error
+          ? `Could not add category: ${err.message}`
+          : "Could not add category."
+      );
     } finally {
       setCatSaving(false);
     }
   };
 
   const handleDeleteCustomCategory = async (slug: string) => {
-    await deleteDoc(doc(db, "categories", slug));
-    clearCatCache();
+    setCatError("");
+    try {
+      await updateDoc(doc(db, "stats", "categories"), {
+        [`items.${slug}`]: deleteField(),
+      });
+      clearCatCache();
+    } catch (err) {
+      setCatError(
+        err instanceof Error
+          ? `Could not delete category: ${err.message}`
+          : "Could not delete category."
+      );
+    }
   };
 
   const resetForm = () => {
@@ -457,7 +509,6 @@ export const CatalogManager = () => {
 
   const subOptions = SUBCATEGORIES[category] || [];
 
-  // Analytics & Smart Purchase Advisor
   const graphProducts =
     graphFilter === "all"
       ? products
@@ -528,6 +579,12 @@ export const CatalogManager = () => {
           </div>
         </div>
 
+        {catError && (
+          <p className="mt-3 rounded-xl border border-red-500/30 bg-red-950/40 px-3 py-2 text-xs font-semibold text-red-300">
+            {catError}
+          </p>
+        )}
+
         {/* Category ON/OFF Grid */}
         <div className="mt-4 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
           {managedCategories.map((cat) => (
@@ -536,7 +593,7 @@ export const CatalogManager = () => {
               className={`flex items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 transition ${
                 cat.active
                   ? "border-emerald-500/30 bg-emerald-950/20"
-                  : "border-red-500/30 bg-red-950/20 opacity-75"
+                  : "border-red-500/30 bg-red-950/20 opacity-80"
               }`}
             >
               <div className="min-w-0">
