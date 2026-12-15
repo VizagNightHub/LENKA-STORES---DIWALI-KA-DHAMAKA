@@ -1,309 +1,269 @@
 "use client";
 
 import { motion } from "framer-motion";
-import Link from "next/link";
-import React, { useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
-interface AnimatedBeamProps {
-  containerRef: React.RefObject<HTMLDivElement | null>;
-  fromRef: React.RefObject<HTMLDivElement | null>;
-  toRef: React.RefObject<HTMLDivElement | null>;
-  curvature?: number;
+interface BeamPath {
+  id: string;
+  d: string;
   reverse?: boolean;
-  delay?: number;
-  duration?: number;
+  delay: number;
 }
 
-function AnimatedBeam({
-  containerRef,
-  fromRef,
-  toRef,
-  curvature = 0,
-  reverse = false,
-  delay = 0,
-  duration = 3.2,
-}: AnimatedBeamProps) {
-  const id = useId();
-  const [pathD, setPathD] = useState("");
-  const [svgDimensions, setSvgDimensions] = useState({ width: 0, height: 0 });
+const LEFT_NODES = [
+  {
+    id: "lenka-stores",
+    label: "Lenka Stores",
+    image: "/images/lenka-stores.png",
+    isSecret: false,
+  },
+  {
+    id: "lenka-solar-soon",
+    label: "Coming Soon",
+    image: "",
+    isSecret: true,
+  },
+];
 
-  useEffect(() => {
-    const updatePath = () => {
-      if (!containerRef.current || !fromRef.current || !toRef.current) return;
-      const containerRect = containerRef.current.getBoundingClientRect();
-      const rectA = fromRef.current.getBoundingClientRect();
-      const rectB = toRef.current.getBoundingClientRect();
+const RIGHT_NODES = [
+  {
+    id: "lenka-capital",
+    label: "Lenka Capital",
+    image: "/images/lenka-capital.png",
+  },
+  {
+    id: "lenka-ascend",
+    label: "Lenka Ascend",
+    image: "/images/lenka-ascend.png",
+  },
+  {
+    id: "lenka-design-studios",
+    label: "Lenka Design Studios",
+    image: "/images/lenka-design-studios.png",
+  },
+];
 
-      const width = containerRect.width;
-      const height = containerRect.height;
-      setSvgDimensions({ width, height });
-
-      const startX = rectA.left - containerRect.left + rectA.width / 2;
-      const startY = rectA.top - containerRect.top + rectA.height / 2;
-      const endX = rectB.left - containerRect.left + rectB.width / 2;
-      const endY = rectB.top - containerRect.top + rectB.height / 2;
-
-      const controlY = startY - curvature;
-      const d = `M ${startX},${startY} Q ${(startX + endX) / 2},${controlY} ${endX},${endY}`;
-      setPathD(d);
-    };
-
-    updatePath();
-    const resizeObserver = new ResizeObserver(updatePath);
-    if (containerRef.current) {
-      resizeObserver.observe(containerRef.current);
-    }
-    window.addEventListener("resize", updatePath);
-
-    return () => {
-      resizeObserver.disconnect();
-      window.removeEventListener("resize", updatePath);
-    };
-  }, [containerRef, fromRef, toRef, curvature]);
-
-  const gradientCoordinates = reverse
-    ? { x1: ["90%", "-10%"], x2: ["100%", "0%"] }
-    : { x1: ["10%", "110%"], x2: ["0%", "100%"] };
-
-  return (
-    <svg
-      fill="none"
-      width={svgDimensions.width}
-      height={svgDimensions.height}
-      xmlns="http://www.w3.org/2000/svg"
-      className="pointer-events-none absolute left-0 top-0 transform-gpu"
-      viewBox={`0 0 ${Math.max(1, svgDimensions.width)} ${Math.max(1, svgDimensions.height)}`}
-    >
-      <path
-        d={pathD}
-        stroke="#472847"
-        strokeWidth={2}
-        strokeOpacity={0.55}
-        strokeLinecap="round"
-      />
-      <path
-        d={pathD}
-        stroke={`url(#${id})`}
-        strokeWidth={2.5}
-        strokeOpacity="1"
-        strokeLinecap="round"
-      />
-      <defs>
-        <motion.linearGradient
-          id={id}
-          gradientUnits="userSpaceOnUse"
-          initial={{ x1: "0%", x2: "0%", y1: "0%", y2: "0%" }}
-          animate={{
-            x1: gradientCoordinates.x1,
-            x2: gradientCoordinates.x2,
-            y1: ["0%", "0%"],
-            y2: ["0%", "0%"],
-          }}
-          transition={{
-            delay,
-            duration,
-            ease: [0.16, 1, 0.3, 1],
-            repeat: Infinity,
-            repeatDelay: 0.4,
-          }}
-        >
-          <stop stopColor="#A855F7" stopOpacity="0" />
-          <stop stopColor="#C4B8CC" />
-          <stop offset="32.5%" stopColor="#A855F7" />
-          <stop offset="100%" stopColor="#F59E0B" stopOpacity="0" />
-        </motion.linearGradient>
-      </defs>
-    </svg>
-  );
-}
-
-export function LenkaVenturesBeam() {
+export const LenkaVenturesBeam = () => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const centerRef = useRef<HTMLDivElement | null>(null);
-  const storesRef = useRef<HTMLDivElement | null>(null);
-  const solarRef = useRef<HTMLDivElement | null>(null);
-  const capitalRef = useRef<HTMLDivElement | null>(null);
-  const ascendRef = useRef<HTMLDivElement | null>(null);
-  const designRef = useRef<HTMLDivElement | null>(null);
+  const nodeRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const [paths, setPaths] = useState<BeamPath[]>([]);
+  const [svgSize, setSvgSize] = useState({ width: 0, height: 0 });
+
+  const setNodeRef = (id: string) => (el: HTMLDivElement | null) => {
+    nodeRefs.current[id] = el;
+  };
+
+  const updatePaths = useCallback(() => {
+    const container = containerRef.current;
+    const center = centerRef.current;
+    if (!container || !center) return;
+
+    const cRect = container.getBoundingClientRect();
+    const centerRect = center.getBoundingClientRect();
+
+    const cx = centerRect.left - cRect.left + centerRect.width / 2;
+    const cy = centerRect.top - cRect.top + centerRect.height / 2;
+
+    const nextPaths: BeamPath[] = [];
+
+    LEFT_NODES.forEach((node, idx) => {
+      const el = nodeRefs.current[node.id];
+      if (!el) return;
+      const r = el.getBoundingClientRect();
+      const sx = r.left - cRect.left + r.width / 2;
+      const sy = r.top - cRect.top + r.height / 2;
+      const ctrlOffset = Math.max(40, Math.abs(cx - sx) * 0.5);
+      const d = `M ${sx} ${sy} C ${sx + ctrlOffset} ${sy}, ${cx - ctrlOffset} ${cy}, ${cx} ${cy}`;
+      nextPaths.push({
+        id: `beam-${node.id}`,
+        d,
+        reverse: false,
+        delay: idx * 0.6,
+      });
+    });
+
+    RIGHT_NODES.forEach((node, idx) => {
+      const el = nodeRefs.current[node.id];
+      if (!el) return;
+      const r = el.getBoundingClientRect();
+      const sx = r.left - cRect.left + r.width / 2;
+      const sy = r.top - cRect.top + r.height / 2;
+      const ctrlOffset = Math.max(40, Math.abs(sx - cx) * 0.5);
+      const d = `M ${sx} ${sy} C ${sx - ctrlOffset} ${sy}, ${cx + ctrlOffset} ${cy}, ${cx} ${cy}`;
+      nextPaths.push({
+        id: `beam-${node.id}`,
+        d,
+        reverse: true,
+        delay: idx * 0.5 + 0.3,
+      });
+    });
+
+    setSvgSize({ width: cRect.width, height: cRect.height });
+    setPaths(nextPaths);
+  }, []);
+
+  useEffect(() => {
+    updatePaths();
+    const timer = setTimeout(updatePaths, 150);
+
+    const observer = new ResizeObserver(() => {
+      updatePaths();
+    });
+    if (containerRef.current) {
+      observer.observe(containerRef.current);
+    }
+
+    window.addEventListener("resize", updatePaths);
+    return () => {
+      clearTimeout(timer);
+      observer.disconnect();
+      window.removeEventListener("resize", updatePaths);
+    };
+  }, [updatePaths]);
 
   return (
-    <section className="relative overflow-hidden rounded-3xl border-2 border-[#472847] bg-gradient-to-b from-[#18111D] via-[#101316] to-[#18111D] p-4 shadow-[0_14px_40px_rgba(43,11,61,0.35)] sm:p-8">
-      <div className="mb-6 text-center">
-        <p className="text-[10px] font-bold uppercase tracking-[0.25em] text-[#C4B8CC] sm:text-xs">
-          Connected Ecosystem
+    <section className="relative w-full overflow-hidden rounded-3xl border border-[#472847] bg-[#2E1A2E]/60 px-3 py-8 shadow-2xl sm:px-8 sm:py-12">
+      <div className="mb-6 text-center sm:mb-8">
+        <p className="text-[11px] font-semibold tracking-[0.22em] text-[#C4B8CC] uppercase">
+          Lenka Ventures Ecosystem
         </p>
-        <h2 className="mt-1 text-xl font-bold text-[#F8F6FA] sm:text-2xl">
-          Brands Powered by Lenka Ventures
+        <h2 className="mt-1.5 text-lg font-bold text-[#F8F6FA] sm:text-2xl">
+          Unified Brands Powered by One Vision
         </h2>
       </div>
 
       <div
         ref={containerRef}
-        className="relative mx-auto flex min-h-[300px] w-full max-w-3xl items-center justify-between gap-2 px-1 py-6 sm:min-h-[340px] sm:px-6"
+        className="relative mx-auto flex w-full max-w-4xl items-center justify-between gap-4 py-2 sm:gap-12 md:gap-20"
       >
-        {/* Left Column: Lenka Stores + Coming Soon (? / LSE) */}
-        <div className="z-10 flex flex-col justify-around gap-12 sm:gap-16">
-          <Link
-            href="/brands/lenka-stores"
-            className="group flex flex-col items-center gap-1.5 text-center"
-          >
-            <div
-              ref={storesRef}
-              className="flex h-14 w-14 items-center justify-center overflow-hidden rounded-full border-2 border-[#472847] bg-[#2E1A2E] p-1 shadow-[0_0_20px_rgba(43,11,61,0.5)] transition group-hover:scale-105 group-hover:border-[#C4B8CC] sm:h-16 sm:w-16"
+        {/* Dynamic SVG Beams */}
+        <svg
+          width={svgSize.width}
+          height={svgSize.height}
+          viewBox={`0 0 ${Math.max(svgSize.width, 1)} ${Math.max(svgSize.height, 1)}`}
+          fill="none"
+          className="pointer-events-none absolute inset-0 z-0 h-full w-full"
+          aria-hidden="true"
+        >
+          <defs>
+            <linearGradient
+              id="lenkaBeamGrad"
+              x1="0%"
+              y1="0%"
+              x2="100%"
+              y2="0%"
             >
-              <img
-                src="/images/lenka-stores.png"
-                alt="Lenka Stores"
-                className="h-full w-full rounded-full object-cover"
-              />
-            </div>
-            <span className="text-[10px] font-bold text-[#F8F6FA] sm:text-xs">
-              Lenka Stores
-            </span>
-          </Link>
+              <stop offset="0%" stopColor="#9333EA" stopOpacity="0" />
+              <stop offset="50%" stopColor="#E879F9" stopOpacity="1" />
+              <stop offset="100%" stopColor="#A855F7" stopOpacity="0" />
+            </linearGradient>
+          </defs>
 
-          <div className="group flex flex-col items-center gap-1.5 text-center">
-            <div
-              ref={solarRef}
-              className="flex h-14 w-14 flex-col items-center justify-center rounded-full border-2 border-[#472847] bg-[#101316] shadow-[0_0_22px_rgba(168,85,247,0.35)] transition group-hover:scale-105 group-hover:border-[#C4B8CC] sm:h-16 sm:w-16"
-            >
-              <span className="text-lg font-black leading-none text-[#F8F6FA] sm:text-xl">
-                ?
-              </span>
-              <span className="mt-0.5 text-[9px] font-extrabold tracking-widest text-[#C4B8CC] sm:text-[10px]">
-                LSE
+          {paths.map((beam) => (
+            <g key={beam.id}>
+              <path
+                d={beam.d}
+                stroke="#472847"
+                strokeWidth="2"
+                strokeOpacity="0.65"
+              />
+              <motion.path
+                d={beam.d}
+                stroke="url(#lenkaBeamGrad)"
+                strokeWidth="2.5"
+                strokeLinecap="round"
+                initial={{ pathLength: 0.25, pathOffset: 0, opacity: 0.85 }}
+                animate={{ pathOffset: [0, 1] }}
+                transition={{
+                  duration: 2.6,
+                  repeat: Infinity,
+                  ease: "linear",
+                  delay: beam.delay,
+                }}
+              />
+            </g>
+          ))}
+        </svg>
+
+        {/* Left Column */}
+        <div className="relative z-10 flex flex-col items-center justify-center gap-7 sm:gap-10">
+          {LEFT_NODES.map((node) => (
+            <div key={node.id} className="flex flex-col items-center">
+              <div
+                ref={setNodeRef(node.id)}
+                className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-[#472847] bg-[#101316] p-2.5 shadow-lg transition-transform duration-300 hover:scale-105 hover:border-[#C4B8CC] sm:h-20 sm:w-20 sm:p-3"
+              >
+                {node.isSecret ? (
+                  <div className="flex flex-col items-center justify-center text-center leading-none">
+                    <span className="text-xl font-extrabold text-[#F8F6FA] sm:text-2xl">
+                      ?
+                    </span>
+                    <span className="mt-0.5 text-[10px] font-bold tracking-[0.16em] text-[#C4B8CC] sm:text-xs">
+                      LSE
+                    </span>
+                  </div>
+                ) : (
+                  <img
+                    src={node.image}
+                    alt={node.label}
+                    className="h-full w-full object-contain"
+                    loading="eager"
+                    decoding="async"
+                  />
+                )}
+              </div>
+              <span className="mt-2 max-w-[84px] rounded-full bg-[#101316]/85 px-2 py-0.5 text-center text-[10px] font-semibold leading-tight text-[#D8CEE0] sm:max-w-[130px] sm:text-xs">
+                {node.label}
               </span>
             </div>
-            <span className="text-[10px] font-bold text-[#C4B8CC] sm:text-xs">
-              Coming Soon
-            </span>
-          </div>
+          ))}
         </div>
 
         {/* Center Hub: Lenka Ventures */}
-        <div className="z-10 flex flex-col items-center gap-2 text-center">
-          <Link
-            href="/brands/lenka-ventures"
-            className="group flex flex-col items-center gap-2"
+        <div className="relative z-10 flex flex-col items-center justify-center">
+          <div
+            ref={centerRef}
+            className="flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-[#C4B8CC]/70 bg-[#101316] p-3 shadow-[0_0_35px_rgba(168,85,247,0.3)] transition-transform duration-300 hover:scale-105 sm:h-28 sm:w-28 sm:p-3.5"
           >
-            <div
-              ref={centerRef}
-              className="flex h-20 w-20 items-center justify-center overflow-hidden rounded-full border-2 border-[#C4B8CC] bg-[#2E1A2E] p-1.5 shadow-[0_0_36px_rgba(168,85,247,0.5)] transition group-hover:scale-105 sm:h-24 sm:w-24"
-            >
-              <img
-                src="/images/lenka-ventures.png"
-                alt="Lenka Ventures"
-                className="h-full w-full rounded-full object-cover"
-              />
-            </div>
-            <span className="rounded-full border border-[#472847] bg-[#2B0B3D] px-3 py-1 text-[10px] font-extrabold tracking-wider text-[#F8F6FA] sm:text-xs">
-              LENKA VENTURES
-            </span>
-          </Link>
+            <img
+              src="/images/lenka-ventures.png"
+              alt="Lenka Ventures"
+              className="h-full w-full object-contain"
+              loading="eager"
+              decoding="async"
+            />
+          </div>
+          <span className="mt-2.5 rounded-full border border-[#472847] bg-[#101316]/90 px-3 py-0.5 text-center text-[11px] font-bold tracking-wider text-[#F8F6FA] uppercase sm:text-xs">
+            Lenka Ventures
+          </span>
         </div>
 
-        {/* Right Column: Lenka Capital + Lenka Ascend + Lenka Design Studios */}
-        <div className="z-10 flex flex-col justify-between gap-6 sm:gap-8">
-          <Link
-            href="/brands/lenka-capital"
-            className="group flex flex-col items-center gap-1.5 text-center"
-          >
-            <div
-              ref={capitalRef}
-              className="flex h-12 w-12 items-center justify-center overflow-hidden rounded-full border-2 border-[#472847] bg-[#2E1A2E] p-1 shadow-[0_0_18px_rgba(43,11,61,0.5)] transition group-hover:scale-105 group-hover:border-[#C4B8CC] sm:h-14 sm:w-14"
-            >
-              <img
-                src="/images/lenka-capital.png"
-                alt="Lenka Capital"
-                className="h-full w-full rounded-full object-cover"
-              />
+        {/* Right Column */}
+        <div className="relative z-10 flex flex-col items-center justify-center gap-6 sm:gap-8">
+          {RIGHT_NODES.map((node) => (
+            <div key={node.id} className="flex flex-col items-center">
+              <div
+                ref={setNodeRef(node.id)}
+                className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-[#472847] bg-[#101316] p-2.5 shadow-lg transition-transform duration-300 hover:scale-105 hover:border-[#C4B8CC] sm:h-20 sm:w-20 sm:p-3"
+              >
+                <img
+                  src={node.image}
+                  alt={node.label}
+                  className="h-full w-full object-contain"
+                  loading="eager"
+                  decoding="async"
+                />
+              </div>
+              <span className="mt-2 max-w-[84px] rounded-full bg-[#101316]/85 px-2 py-0.5 text-center text-[10px] font-semibold leading-tight text-[#D8CEE0] sm:max-w-[140px] sm:text-xs">
+                {node.label}
+              </span>
             </div>
-            <span className="text-[10px] font-bold text-[#F8F6FA] sm:text-xs">
-              Lenka Capital
-            </span>
-          </Link>
-
-          <Link
-            href="/brands/lenka-ascend"
-            className="group flex flex-col items-center gap-1.5 text-center"
-          >
-            <div
-              ref={ascendRef}
-              className="flex h-12 w-12 items-center justify-center overflow-hidden rounded-full border-2 border-[#472847] bg-[#2E1A2E] p-1 shadow-[0_0_18px_rgba(43,11,61,0.5)] transition group-hover:scale-105 group-hover:border-[#C4B8CC] sm:h-14 sm:w-14"
-            >
-              <img
-                src="/images/lenka-ascend.png"
-                alt="Lenka Ascend"
-                className="h-full w-full rounded-full object-cover"
-              />
-            </div>
-            <span className="text-[10px] font-bold text-[#F8F6FA] sm:text-xs">
-              Lenka Ascend
-            </span>
-          </Link>
-
-          <Link
-            href="/brands/lenka-design-studios"
-            className="group flex flex-col items-center gap-1.5 text-center"
-          >
-            <div
-              ref={designRef}
-              className="flex h-12 w-12 items-center justify-center overflow-hidden rounded-full border-2 border-[#472847] bg-[#2E1A2E] p-1 shadow-[0_0_18px_rgba(43,11,61,0.5)] transition group-hover:scale-105 group-hover:border-[#C4B8CC] sm:h-14 sm:w-14"
-            >
-              <img
-                src="/images/lenka-design-studios.png"
-                alt="Lenka Design Studios"
-                className="h-full w-full rounded-full object-cover"
-              />
-            </div>
-            <span className="text-[10px] font-bold text-[#F8F6FA] sm:text-xs">
-              Lenka Design Studios
-            </span>
-          </Link>
+          ))}
         </div>
-
-        {/* Left -> Center Beams */}
-        <AnimatedBeam
-          containerRef={containerRef}
-          fromRef={storesRef}
-          toRef={centerRef}
-          curvature={-35}
-          delay={0}
-        />
-        <AnimatedBeam
-          containerRef={containerRef}
-          fromRef={solarRef}
-          toRef={centerRef}
-          curvature={35}
-          delay={0.6}
-        />
-
-        {/* Right -> Center Beams */}
-        <AnimatedBeam
-          containerRef={containerRef}
-          fromRef={capitalRef}
-          toRef={centerRef}
-          curvature={-35}
-          reverse
-          delay={0.3}
-        />
-        <AnimatedBeam
-          containerRef={containerRef}
-          fromRef={ascendRef}
-          toRef={centerRef}
-          curvature={0}
-          reverse
-          delay={0.9}
-        />
-        <AnimatedBeam
-          containerRef={containerRef}
-          fromRef={designRef}
-          toRef={centerRef}
-          curvature={35}
-          reverse
-          delay={1.2}
-        />
       </div>
     </section>
   );
-}
+};
+
+export default LenkaVenturesBeam;
