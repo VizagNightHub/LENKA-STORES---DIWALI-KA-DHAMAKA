@@ -173,10 +173,11 @@ export const LenkaVenturesBeam = () => {
                 stroke="url(#lenkaBeamGrad)"
                 strokeWidth="2.5"
                 strokeLinecap="round"
-                initial={{ pathLength: 0.25, pathOffset: 0, opacity: 0.85 }}
-                animate={{ pathOffset: [0, 1] }}
+                strokeDasharray="48 220"
+                initial={{ strokeDashoffset: 268, opacity: 0.9 }}
+                animate={{ strokeDashoffset: 0 }}
                 transition={{
-                  duration: 2.6,
+                  duration: 2.4,
                   repeat: Infinity,
                   ease: "linear",
                   delay: beam.delay,
