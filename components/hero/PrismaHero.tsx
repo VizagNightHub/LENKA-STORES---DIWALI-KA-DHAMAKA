@@ -27,8 +27,11 @@ export const PrismaHero = () => {
   const [slideIdx, setSlideIdx] = useState(0);
   const [profilePhoto, setProfilePhoto] = useState<string>("");
   const [profileName, setProfileName] = useState<string>("");
+  const [loadVideo, setLoadVideo] = useState(false);
 
   useEffect(() => {
+    const videoTimer = setTimeout(() => setLoadVideo(true), 900);
+
     const unsubAuth = onAuthStateChanged(auth, async (u) => {
       if (u && u.email?.endsWith("@users.lenkastore.in")) {
         const snap = await getDoc(doc(db, "customers", u.uid));
@@ -62,6 +65,7 @@ export const PrismaHero = () => {
     loadHeroBanners();
     return () => {
       active = false;
+      clearTimeout(videoTimer);
       unsubAuth();
     };
   }, []);
@@ -85,9 +89,7 @@ export const PrismaHero = () => {
     <section className="w-full bg-[#101316] p-2 sm:p-3">
       {/* Top Bar: ABOVE the Video */}
       <header className="relative z-40 flex items-center justify-between gap-2 px-1 py-2 sm:px-3">
-        <Link href="/" aria-label="LENKA STORES Home" className="shrink-0">
-          <LenkaLogo compact />
-        </Link>
+        <LenkaLogo compact />
 
         <div className="relative z-40 flex items-center gap-2">
           <GlobalSearchBar />
@@ -111,18 +113,20 @@ export const PrismaHero = () => {
         </div>
       </header>
 
-      {/* P1: Clean Video Hero */}
-      <div className="relative z-10 mt-1.5 aspect-video max-h-[58vh] w-full overflow-hidden rounded-2xl border border-[#2E1A2E] bg-[#101316] shadow-[0_10px_32px_rgba(0,0,0,0.45)] md:rounded-[2rem]">
-        <video
-          autoPlay
-          loop
-          muted
-          playsInline
-          preload="metadata"
-          className="h-full w-full object-cover"
-        >
-          <source src="/hero.mp4.mp4" type="video/mp4" />
-        </video>
+      {/* P1: Clean Video Hero (Deferred 900ms so LCP paints fast) */}
+      <div className="relative z-10 mt-1.5 aspect-video max-h-[58vh] w-full overflow-hidden rounded-2xl border border-[#2E1A2E] bg-gradient-to-br from-[#101316] via-[#1C1222] to-[#101316] shadow-[0_10px_32px_rgba(0,0,0,0.45)] md:rounded-[2rem]">
+        {loadVideo && (
+          <video
+            autoPlay
+            loop
+            muted
+            playsInline
+            preload="metadata"
+            className="h-full w-full object-cover"
+          >
+            <source src="/hero.mp4.mp4" type="video/mp4" />
+          </video>
+        )}
       </div>
 
       {/* Brand Title & CTA: BELOW the Video */}
