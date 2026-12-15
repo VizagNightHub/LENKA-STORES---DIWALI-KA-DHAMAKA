@@ -1,6 +1,6 @@
 "use client";
 
-import { addDoc, collection, serverTimestamp } from "firebase/firestore";
+import { addDoc, collection, doc, onSnapshot, serverTimestamp } from "firebase/firestore";
 import { motion, useInView } from "framer-motion";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -115,28 +115,37 @@ function FooterLink({
   children,
   className = "",
   style,
+  ariaLabel,
 }: {
   href: string;
   children: React.ReactNode;
   className?: string;
   style?: React.CSSProperties;
+  ariaLabel?: string;
 }) {
   if (href.startsWith("http")) {
     return (
-      <a href={href} target="_blank" rel="noreferrer" className={className} style={style}>
+      <a
+        href={href}
+        target="_blank"
+        rel="noreferrer"
+        aria-label={ariaLabel}
+        className={className}
+        style={style}
+      >
         {children}
       </a>
     );
   }
   if (href.startsWith("mailto:") || href.startsWith("tel:")) {
     return (
-      <a href={href} className={className} style={style}>
+      <a href={href} aria-label={ariaLabel} className={className} style={style}>
         {children}
       </a>
     );
   }
   return (
-    <Link href={href} className={className} style={style}>
+    <Link href={href} aria-label={ariaLabel} className={className} style={style}>
       {children}
     </Link>
   );
@@ -172,7 +181,7 @@ export interface PushpinTearFooterProps {
 
 export function PushpinTearFooter({
   brand = "lenka.",
-  name = "Lenka Stores · Diwali Ka Dhamaka",
+  name = "LENKA STORES",
   credit = "Designed & Developed by LENKA DESIGN STUDIO · Powered by LENKA VENTURES",
   copyright = "© 2026 Lenka Stores. All rights reserved.",
   sheet = "#101316",
@@ -181,7 +190,7 @@ export function PushpinTearFooter({
   paperInk = "#F8F6FA",
   email = "vardhansai8116@gmail.com",
   seed = 23,
-  mark = "DIWALI 2026",
+  mark = "LENKA STORES",
   timeZone = "Asia/Kolkata",
   timeLabel = "IST",
 }: PushpinTearFooterProps) {
@@ -193,6 +202,31 @@ export function PushpinTearFooter({
   const [feedback, setFeedback] = useState("");
   const [subState, setSubState] = useState<"idle" | "saving" | "done" | "error">("idle");
   const [clock, setClock] = useState("");
+  const [hiddenSlugs, setHiddenSlugs] = useState<Set<string>>(new Set());
+
+  useEffect(() => {
+    const unsubCats = onSnapshot(
+      doc(db, "stats", "categories"),
+      (snap) => {
+        if (!snap.exists()) return;
+        const items = (snap.data()?.items || {}) as Record<
+          string,
+          { slug?: string; active?: boolean }
+        >;
+        const hidden = new Set<string>();
+        for (const [key, row] of Object.entries(items)) {
+          if (row.active === false) {
+            hidden.add((row.slug || key).replace(/^\//, ""));
+          }
+        }
+        setHiddenSlugs(hidden);
+      },
+      () => {
+        // Ignore
+      }
+    );
+    return () => unsubCats();
+  }, []);
 
   useEffect(() => {
     const updateClock = () => {
@@ -242,11 +276,11 @@ export function PushpinTearFooter({
   };
 
   const shopLinks = [
-    { label: "Diwali Ka Dhamaka", href: "/diwali-ka-dhamaka" },
-    { label: "Fashion Wear", href: "/fashion-wear" },
-    { label: "Electronics", href: "/electronics" },
-    { label: "New Launch", href: "/new-launch" },
-  ];
+    { slug: "diwali-ka-dhamaka", label: "Diwali Ka Dhamaka", href: "/diwali-ka-dhamaka" },
+    { slug: "fashion-wear", label: "Fashion Wear", href: "/fashion-wear" },
+    { slug: "electronics", label: "Electronics", href: "/electronics" },
+    { slug: "new-launch", label: "New Launch", href: "/new-launch" },
+  ].filter((item) => !hiddenSlugs.has(item.slug));
 
   const followLinks = [
     { label: "Instagram", href: "https://www.instagram.com/the_lenka_8116" },
@@ -270,12 +304,14 @@ export function PushpinTearFooter({
           <div className="flex items-center gap-2.5">
             <FooterLink
               href="https://www.instagram.com/the_lenka_8116"
+              ariaLabel="Instagram"
               className="flex h-9 w-9 items-center justify-center rounded-full border border-current/25 transition-transform hover:scale-110"
             >
               <BrandSocialIcon name="ig" className="h-4 w-4" />
             </FooterLink>
             <FooterLink
               href="https://www.youtube.com/channel/UC0sC5Fil2UV9W24JKoafzpg"
+              ariaLabel="YouTube"
               className="flex h-9 w-9 items-center justify-center rounded-full border border-current/25 transition-transform hover:scale-110"
             >
               <BrandSocialIcon name="youtube" className="h-4 w-4" />
@@ -321,7 +357,7 @@ export function PushpinTearFooter({
 
           <div className="hidden items-center gap-2 rounded-full border border-current/20 px-3.5 py-1.5 text-[11px] font-semibold tracking-wide sm:inline-flex">
             <span className="h-2 w-2 rounded-full bg-emerald-400" />
-            <span>pre-booking open · AP &amp; Telangana</span>
+            <span>shipping across India · AP &amp; Telangana</span>
           </div>
         </div>
 
@@ -329,7 +365,7 @@ export function PushpinTearFooter({
         <div className="mx-auto grid w-full max-w-7xl flex-1 grid-cols-1 gap-8 px-5 py-8 sm:px-10 md:grid-cols-12 md:items-center md:px-14">
           <div className="space-y-6 md:col-span-5">
             <div>
-              <p className="text-[11px] font-bold uppercase tracking-[0.2em] opacity-70">
+              <p className="text-[11px] font-bold uppercase tracking-[0.2em] opacity-80">
                 {mark}
               </p>
               <button
@@ -349,7 +385,7 @@ export function PushpinTearFooter({
             </div>
 
             <form onSubmit={handleSubscribe} className="max-w-sm space-y-2.5">
-              <label className="block text-xs font-semibold tracking-wide opacity-80">
+              <label className="block text-xs font-semibold tracking-wide opacity-85">
                 share your email &amp; website feedback
               </label>
               <div className="flex items-center gap-2 rounded-full border border-[#472847] bg-[#2E1A2E]/60 p-1">
@@ -362,7 +398,7 @@ export function PushpinTearFooter({
                     if (subState !== "idle") setSubState("idle");
                   }}
                   placeholder="your@email"
-                  className="w-full bg-transparent px-4 py-2 text-xs font-medium placeholder:text-current/55 focus:outline-none"
+                  className="w-full bg-transparent px-4 py-2 text-xs font-medium placeholder:text-current/60 focus:outline-none"
                 />
                 {!showFeedbackBox && (
                   <button
@@ -386,7 +422,7 @@ export function PushpinTearFooter({
                     value={feedback}
                     onChange={(e) => setFeedback(e.target.value)}
                     placeholder="Write your feedback or website experience (optional)..."
-                    className="w-full rounded-2xl border border-[#472847] bg-[#2E1A2E]/60 px-4 py-2.5 text-xs font-medium placeholder:text-current/55 focus:outline-none"
+                    className="w-full rounded-2xl border border-[#472847] bg-[#2E1A2E]/60 px-4 py-2.5 text-xs font-medium placeholder:text-current/60 focus:outline-none"
                   />
                   <button
                     type="submit"
@@ -414,7 +450,7 @@ export function PushpinTearFooter({
 
           <div className="grid grid-cols-2 gap-8 md:col-span-7 md:pl-8">
             <div className="space-y-3">
-              <p className="text-xs font-bold uppercase tracking-[0.2em] opacity-65">
+              <p className="text-xs font-bold uppercase tracking-[0.2em] opacity-75">
                 shop
               </p>
               <ul className="space-y-2 text-sm font-semibold">
@@ -430,7 +466,7 @@ export function PushpinTearFooter({
                 ))}
               </ul>
               <FooterLink
-                href="/diwali-ka-dhamaka"
+                href="/shop"
                 className="inline-flex items-center gap-1 pt-2 text-base font-extrabold tracking-tight hover:underline"
               >
                 shop. <BrandSocialIcon name="arrow" className="h-3.5 w-3.5" />
@@ -438,7 +474,7 @@ export function PushpinTearFooter({
             </div>
 
             <div className="space-y-3">
-              <p className="text-xs font-bold uppercase tracking-[0.2em] opacity-65">
+              <p className="text-xs font-bold uppercase tracking-[0.2em] opacity-75">
                 follow
               </p>
               <ul className="space-y-2 text-sm font-semibold">
@@ -546,11 +582,10 @@ export function PushpinTearFooter({
 
             {/* 3D Auto-Moving Brand Ecosystem Strip (Clickable Logos) */}
             <div className="relative mt-6 w-full overflow-hidden py-3">
-              <p className="mb-3 text-center text-[10px] font-bold uppercase tracking-[0.28em] opacity-70">
+              <p className="mb-3 text-center text-[10px] font-bold uppercase tracking-[0.28em] opacity-80">
                 LENKA VENTURES ECOSYSTEM · TAP ANY LOGO FOR DETAILS
               </p>
 
-              {/* Smooth Screen-Edge Fade Masks */}
               <div
                 className="pointer-events-none absolute inset-y-0 left-0 z-10 w-14 sm:w-28"
                 style={{
@@ -600,6 +635,8 @@ export function PushpinTearFooter({
                         <img
                           src={logo.src}
                           alt={logo.name}
+                          loading="lazy"
+                          decoding="async"
                           className="h-full w-full object-contain transition-transform duration-300 group-hover:scale-105"
                         />
                       </motion.div>
@@ -610,13 +647,13 @@ export function PushpinTearFooter({
             </div>
 
             {/* Bottom Credits & Legal */}
-            <div className="mx-auto mt-4 flex max-w-7xl flex-col items-start justify-between gap-2 px-5 text-[11px] font-medium opacity-85 sm:flex-row sm:items-center sm:px-10 md:px-14">
+            <div className="mx-auto mt-4 flex max-w-7xl flex-col items-start justify-between gap-2 px-5 text-[11px] font-medium opacity-90 sm:flex-row sm:items-center sm:px-10 md:px-14">
               <span>{copyright}</span>
               <div className="flex flex-col sm:items-center">
                 <span className="font-bold tracking-wide">
                   Designed &amp; Developed by LENKA DESIGN STUDIO
                 </span>
-                <span className="text-[10px] font-semibold uppercase tracking-[0.18em] opacity-75">
+                <span className="text-[10px] font-semibold uppercase tracking-[0.18em] opacity-80">
                   Powered by LENKA VENTURES
                 </span>
               </div>
