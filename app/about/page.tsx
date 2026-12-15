@@ -1,10 +1,11 @@
 import Link from "next/link";
+import { LenkaVenturesBeam } from "@/components/about/LenkaVenturesBeam";
 import { LenkaLogo } from "@/components/ui/LenkaLogo";
 import { BrandSocialIcon } from "@/components/ui/pushpin-tear-footer";
 
 export default function AboutPage() {
   return (
-    <main className="min-h-screen bg-[#101316] px-4 py-10 text-[#F8F6FA] sm:px-8">
+    <main className="min-h-screen bg-[#101316] px-4 py-10 pb-24 text-[#F8F6FA] sm:px-8">
       <div className="mx-auto max-w-3xl space-y-8">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <LenkaLogo compact />
@@ -25,11 +26,14 @@ export default function AboutPage() {
           </h1>
         </div>
 
+        {/* Animated Ecosystem Beam */}
+        <LenkaVenturesBeam />
+
         <div className="space-y-4 rounded-3xl border-2 border-[#472847] bg-[#2E1A2E] p-6 text-sm leading-relaxed text-[#C4B8CC] shadow-[0_10px_30px_rgba(43,11,61,0.3)] sm:p-8 sm:text-base">
           <p>
             <strong className="text-[#F8F6FA]">LENKA STORES</strong> is operated by{" "}
-            <strong className="text-[#F8F6FA]">Lenka Ventures</strong>, founded by
-            Lenka Vardhan Sai across Hyderabad and Visakhapatnam.
+            <strong className="text-[#F8F6FA]">Lenka Ventures</strong>, founded in
+            2026 by Lenka Vardhan Sai across Hyderabad and Visakhapatnam.
           </p>
           <p>
             For <strong className="text-[#F8F6FA]">Diwali Ka Dhamaka</strong>, we
@@ -65,7 +69,7 @@ export default function AboutPage() {
             Website Architecture &amp; Craft
           </p>
           <p className="mt-1.5 text-base font-extrabold tracking-wide text-[#F8F6FA] sm:text-lg">
-            Designed &amp; Developed by LENKA DESIGN STUDIO
+            Designed &amp; Developed by LENKA DESIGN STUDIOS
           </p>
           <p className="mt-1 text-xs font-bold uppercase tracking-[0.2em] text-[#C4B8CC]">
             Powered by LENKA VENTURES
