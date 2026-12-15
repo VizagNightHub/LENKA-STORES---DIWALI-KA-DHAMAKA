@@ -13,7 +13,6 @@ import {
   CheckCircle2,
   Copy,
   Printer,
-  ShieldCheck,
   Smartphone,
   Tag,
   Upload,
@@ -22,6 +21,7 @@ import {
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { LenkaLogo } from "@/components/ui/LenkaLogo";
+import { PayNowButton } from "@/components/ui/PayNowButton";
 import { STORE_CONFIG } from "@/data/storeConfig";
 import {
   calculateDeliveryFromKPHB,
@@ -419,9 +419,9 @@ export default function CheckoutPage() {
           </button>
           <Link
             href="/"
-            className="mt-3 inline-flex w-full items-center justify-center rounded-full bg-[#2B0B3D] px-6 py-2.5 text-sm font-bold text-[#F8F6FA] border border-[#472847] hover:bg-[#3B1254]"
+            className="mt-3 inline-flex w-full items-center justify-center rounded-full border border-[#472847] bg-[#2B0B3D] px-6 py-2.5 text-sm font-bold text-[#F8F6FA] hover:bg-[#3B1254]"
           >
-            Back to Lenka Store
+            Back to Lenka Stores
           </Link>
         </div>
       </main>
@@ -704,14 +704,16 @@ export default function CheckoutPage() {
 
               {error && <p className="text-xs font-medium text-rose-400">{error}</p>}
 
-              <button
+              <PayNowButton
                 type="submit"
                 disabled={loading}
-                className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-full border border-[#472847] bg-[#2B0B3D] py-3.5 text-sm font-bold text-[#F8F6FA] shadow-lg transition hover:bg-[#3B1254] disabled:opacity-50"
-              >
-                <ShieldCheck className="h-4 w-4" />
-                {loading ? "Saving Order..." : `Submit Order (₹${grandTotal.toLocaleString("en-IN")})`}
-              </button>
+                label={
+                  loading
+                    ? "Saving Order..."
+                    : `Pay & Submit (₹${grandTotal.toLocaleString("en-IN")})`
+                }
+                className="w-full text-sm shadow-lg"
+              />
             </div>
           </form>
         )}
