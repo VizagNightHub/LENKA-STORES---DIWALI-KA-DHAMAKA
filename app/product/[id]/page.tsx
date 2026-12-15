@@ -1,21 +1,9 @@
 "use client";
 
-import { onAuthStateChanged } from "firebase/auth";
-import {
-  arrayRemove,
-  arrayUnion,
-  collection,
-  doc,
-  getDoc,
-  getDocs,
-  orderBy,
-  query,
-  updateDoc,
-} from "firebase/firestore";
+import { collection, doc, getDoc, getDocs, orderBy, query } from "firebase/firestore";
 import {
   ArrowLeft,
   Check,
-  Heart,
   ShieldCheck,
   ShoppingBag,
   Star,
@@ -30,8 +18,9 @@ import { ProductReviewsModal } from "@/components/product/ProductReviewsModal";
 import { ProductViewer3D } from "@/components/product/ProductViewer3D";
 import { recordRecentlyViewed } from "@/components/product/RecentlyViewedStrip";
 import { ShareProductButton } from "@/components/product/ShareProductButton";
+import { FavoriteButton } from "@/components/ui/FavoriteButton";
 import { LenkaLogo } from "@/components/ui/LenkaLogo";
-import { auth, db } from "@/lib/firebase";
+import { db } from "@/lib/firebase";
 
 interface VariantOption {
   label: string;
@@ -70,31 +59,7 @@ export default function ProductDetailPage() {
   const [reviews, setReviews] = useState<ReviewItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedVariant, setSelectedVariant] = useState<string>("");
-  const [wishlist, setWishlist] = useState<string[]>([]);
-  const [customerUid, setCustomerUid] = useState<string | null>(null);
   const [showReviewsModal, setShowReviewsModal] = useState(false);
-
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem("lenka_wishlist");
-      if (saved) setWishlist(JSON.parse(saved));
-    } catch {
-      // Ignore
-    }
-
-    const unsub = onAuthStateChanged(auth, async (u) => {
-      if (u && u.email?.endsWith("@users.lenkastore.in")) {
-        setCustomerUid(u.uid);
-        const snap = await getDoc(doc(db, "customers", u.uid));
-        if (snap.exists() && Array.isArray(snap.data().wishlist)) {
-          setWishlist(snap.data().wishlist);
-        }
-      } else {
-        setCustomerUid(null);
-      }
-    });
-    return () => unsub();
-  }, []);
 
   const loadReviews = async (pid: string) => {
     try {
@@ -159,29 +124,6 @@ export default function ProductDetailPage() {
     };
   }, [productId]);
 
-  const toggleWishlist = async () => {
-    if (!product) return;
-    const exists = wishlist.includes(product.id);
-    const updated = exists
-      ? wishlist.filter((id) => id !== product.id)
-      : [...wishlist, product.id];
-    setWishlist(updated);
-    try {
-      localStorage.setItem("lenka_wishlist", JSON.stringify(updated));
-    } catch {
-      // Ignore
-    }
-    if (customerUid) {
-      try {
-        await updateDoc(doc(db, "customers", customerUid), {
-          wishlist: exists ? arrayRemove(product.id) : arrayUnion(product.id),
-        });
-      } catch {
-        // Ignore
-      }
-    }
-  };
-
   if (loading) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-[#101316] text-sm text-[#C4B8CC]">
@@ -214,7 +156,6 @@ export default function ProductDetailPage() {
   const mrp = Number(product.mrp || 0);
   const discountPct =
     mrp > price ? Math.round(((mrp - price) / mrp) * 100) : 0;
-  const liked = wishlist.includes(product.id);
   const avgRating =
     reviews.length > 0
       ? (
@@ -252,19 +193,8 @@ export default function ProductDetailPage() {
             </Link>
           </div>
 
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={toggleWishlist}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[#472847] bg-[#2E1A2E] px-3 py-1.5 text-xs font-semibold text-[#F8F6FA] shadow-sm hover:border-[#C4B8CC]"
-            >
-              <Heart
-                className={`h-3.5 w-3.5 ${
-                  liked ? "fill-rose-500 text-rose-500" : "text-[#C4B8CC]"
-                }`}
-              />
-              {liked ? "Saved" : "Wishlist"}
-            </button>
+          <div className="flex items-center gap-2.5">
+            <FavoriteButton productId={product.id} />
             <ShareProductButton
               productId={product.id}
               productName={product.name}
@@ -397,7 +327,7 @@ export default function ProductDetailPage() {
                   type="button"
                   disabled={isOutOfStock}
                   onClick={() => handleAdd(false)}
-                  className="inline-flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-full border-2 border-[#472847] bg-[#101316] py-3 text-sm font-bold text-[#F8F6FA] transition hover:border-[#C4B8CC] disabled:cursor-not-allowed disabled:opacity-40"
+                  className="btn-shimmer inline-flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-full border-2 border-[#472847] bg-[#101316] py-3 text-sm font-bold text-[#F8F6FA] transition hover:border-[#C4B8CC] disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   <ShoppingBag className="h-4 w-4" />
                   {isOutOfStock ? "Out of Stock" : "Add to Cart"}
@@ -406,7 +336,7 @@ export default function ProductDetailPage() {
                   type="button"
                   disabled={isOutOfStock}
                   onClick={() => handleAdd(true)}
-                  className="inline-flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-full border border-[#472847] bg-[#2B0B3D] py-3 text-sm font-bold text-[#F8F6FA] transition hover:bg-[#3B1254] disabled:cursor-not-allowed disabled:opacity-40"
+                  className="btn-shimmer inline-flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-full border border-[#472847] bg-[#2B0B3D] py-3 text-sm font-bold text-[#F8F6FA] transition hover:bg-[#3B1254] disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   <Zap className="h-4 w-4" />
                   Buy Now
