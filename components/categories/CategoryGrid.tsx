@@ -6,9 +6,12 @@ import {
   Flame,
   Headphones,
   LayoutGrid,
+  ShieldCheck,
   Shirt,
   ShoppingBag,
   Tag,
+  Truck,
+  Zap,
 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -195,6 +198,23 @@ export const CategoryGrid = () => {
       className="w-full bg-[#101316] px-3 py-6 text-[#F8F6FA] sm:px-8 sm:py-10"
     >
       <div className="mx-auto max-w-7xl space-y-6">
+        {/* Sleek Trust & Delivery Strip */}
+        <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 rounded-2xl border border-[#472847]/70 bg-[#2E1A2E]/45 px-4 py-2.5 text-[11px] font-semibold tracking-wide text-[#D8CEE0] sm:text-xs">
+          <span className="inline-flex items-center gap-1.5">
+            <Truck className="h-3.5 w-3.5 text-emerald-400" />
+            Fast Dispatch · AP, TS &amp; Pan-India
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <ShieldCheck className="h-3.5 w-3.5 text-[#C4B8CC]" />
+            100% Genuine Lenka Ventures
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <Zap className="h-3.5 w-3.5 text-amber-400" />
+            Instant UPI Checkout
+          </span>
+        </div>
+
+        {/* Transparent Outlined Department Pills with Outer Symbols */}
         <div className="flex items-center gap-2 overflow-x-auto border-b border-[#2E1A2E] pb-3.5 no-scrollbar">
           <button
             type="button"
@@ -280,7 +300,7 @@ export const CategoryGrid = () => {
                         return (
                           <div
                             key={p.id}
-                            className="flex flex-col justify-between rounded-xl border border-[#472847] bg-[#2E1A2E] p-2 shadow-sm transition hover:border-[#C4B8CC]/60 sm:p-2.5"
+                            className="group flex flex-col justify-between rounded-xl border border-[#472847] bg-[#2E1A2E] p-2 shadow-sm transition duration-200 hover:-translate-y-0.5 hover:border-[#C4B8CC]/70 hover:shadow-[0_10px_24px_rgba(43,11,61,0.5)] sm:p-2.5"
                           >
                             <div>
                               <Link
@@ -292,7 +312,7 @@ export const CategoryGrid = () => {
                                   alt={p.name}
                                   loading="lazy"
                                   decoding="async"
-                                  className="h-full w-full object-cover transition-transform duration-300 hover:scale-105"
+                                  className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
                                 />
                                 {discountPct > 0 && (
                                   <span className="absolute left-1.5 top-1.5 rounded-full bg-[#2B0B3D]/95 px-1.5 py-0.5 text-[9px] font-bold text-[#F8F6FA]">
@@ -323,7 +343,7 @@ export const CategoryGrid = () => {
                             <button
                               type="button"
                               onClick={() => handleQuickAdd(p)}
-                              className="mt-2 inline-flex w-full cursor-pointer items-center justify-center gap-1 rounded-lg border border-[#472847] bg-[#2B0B3D] py-1.5 text-[11px] font-bold text-[#F8F6FA] transition hover:bg-[#3B1254]"
+                              className="mt-2 inline-flex w-full cursor-pointer items-center justify-center gap-1 rounded-lg border border-[#472847] bg-[#2B0B3D] py-1.5 text-[11px] font-bold text-[#F8F6FA] transition hover:bg-[#3B1254] active:scale-95"
                             >
                               <ShoppingBag className="h-3 w-3" />
                               Add
