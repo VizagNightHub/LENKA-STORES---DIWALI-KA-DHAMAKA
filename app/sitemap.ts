@@ -12,6 +12,8 @@ export default function sitemap(): MetadataRoute.Sitemap {
     "/about",
     "/contact",
     "/track-order",
+    "/privacy",
+    "/terms",
     "/brands/lenka-stores",
     "/brands/lenka-ventures",
     "/brands/lenka-design-studios",
