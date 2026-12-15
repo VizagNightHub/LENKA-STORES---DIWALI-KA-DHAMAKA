@@ -83,19 +83,19 @@ export const PrismaHero = () => {
 
   return (
     <section className="w-full bg-[#101316] p-2 sm:p-3">
-      {/* Top Bar: ABOVE the Video */}
-      <header className="flex items-center justify-between gap-2 rounded-2xl border border-[#472847] bg-[#2E1A2E]/90 px-3 py-2 shadow-md backdrop-blur-md sm:px-5 sm:py-2.5">
+      {/* Top Bar: ABOVE the Video, High z-index so Search/Profile/Menu always work */}
+      <header className="relative z-40 flex items-center justify-between gap-2 px-1 py-2 sm:px-3">
         <Link href="/" aria-label="LENKA STORE Home" className="shrink-0">
           <LenkaLogo compact />
         </Link>
 
-        <div className="flex items-center gap-2">
+        <div className="relative z-40 flex items-center gap-2">
           <GlobalSearchBar />
           <Link
             href="/account"
             aria-label={profileName ? `${profileName} (My Account)` : "Login or My Account"}
             title={profileName ? `${profileName} (My Account)` : "Login / My Account"}
-            className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-full border-2 border-[#472847] bg-[#101316]/90 text-[#F8F6FA] shadow-md transition hover:scale-105 hover:border-[#C4B8CC] sm:h-11 sm:w-11"
+            className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-full border border-[#472847] bg-[#101316] text-[#F8F6FA] shadow-md transition hover:scale-105 hover:border-[#C4B8CC] sm:h-11 sm:w-11"
           >
             {profilePhoto ? (
               <img
@@ -112,7 +112,7 @@ export const PrismaHero = () => {
       </header>
 
       {/* P1: Clean Video Hero (Zero Overlays Blocking Video) */}
-      <div className="relative mt-2 aspect-video max-h-[58vh] w-full overflow-hidden rounded-2xl border-2 border-[#472847] bg-[#101316] shadow-[0_10px_32px_rgba(43,11,61,0.35)] md:mt-2.5 md:rounded-[2rem]">
+      <div className="relative z-10 mt-1.5 aspect-video max-h-[58vh] w-full overflow-hidden rounded-2xl border border-[#2E1A2E] bg-[#101316] shadow-[0_10px_32px_rgba(0,0,0,0.45)] md:rounded-[2rem]">
         <video
           autoPlay
           loop
@@ -125,8 +125,8 @@ export const PrismaHero = () => {
         </video>
       </div>
 
-      {/* Brand Title & CTA: BELOW the Video */}
-      <div className="mt-2.5 rounded-2xl border border-[#472847] bg-[#2E1A2E]/85 px-4 py-3.5 shadow-md sm:px-6 md:rounded-3xl md:px-8 md:py-5">
+      {/* Brand Title & CTA: BELOW the Video, Clean Dark Slate */}
+      <div className="relative z-10 px-2 pb-2 pt-3 sm:px-4 md:pt-4">
         <div className="grid grid-cols-12 items-center gap-3 sm:gap-4">
           <div className="col-span-12 lg:col-span-8">
             <h1
