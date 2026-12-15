@@ -1,6 +1,6 @@
 "use client";
 
-import { collection, getDocs } from "firebase/firestore";
+import { collection, doc, getDocs, onSnapshot } from "firebase/firestore";
 import {
   ArrowRight,
   Flame,
@@ -43,7 +43,6 @@ interface CategoryConfig {
 }
 
 const CACHE_KEY = "lenka_all_products_search";
-const CAT_CACHE_KEY = "lenka_categories_config";
 const CACHE_TTL_MS = 2 * 60 * 1000;
 
 export function CategorySymbol({ slug, icon }: { slug: string; icon?: string }) {
@@ -83,49 +82,21 @@ export const CategoryGrid = () => {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    let active = true;
-
-    const loadData = async () => {
-      // Load Categories config (ON/OFF + Custom Categories)
-      try {
-        const cachedCats = sessionStorage.getItem(CAT_CACHE_KEY);
-        let catRows: Array<{
-          id: string;
-          slug?: string;
-          title?: string;
-          href?: string;
-          active?: boolean;
-          icon?: string;
-        }> = [];
-
-        if (cachedCats) {
-          const parsed = JSON.parse(cachedCats);
-          if (Date.now() - parsed.ts < CACHE_TTL_MS && Array.isArray(parsed.data)) {
-            catRows = parsed.data;
-          }
-        }
-
-        if (catRows.length === 0) {
-          const catSnap = await getDocs(collection(db, "categories"));
-          catRows = catSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
-          try {
-            sessionStorage.setItem(
-              CAT_CACHE_KEY,
-              JSON.stringify({ ts: Date.now(), data: catRows })
-            );
-          } catch {
-            // Ignore quota
-          }
-        }
-
+    const unsubCats = onSnapshot(
+      doc(db, "stats", "categories"),
+      (catSnap) => {
+        if (!catSnap.exists()) return;
+        const items = (catSnap.data()?.items || {}) as Record<
+          string,
+          { slug?: string; title?: string; href?: string; active?: boolean; icon?: string }
+        >;
         const baseMap = new Map<string, CategoryConfig>();
         for (const c of CATEGORIES) {
           const slug = c.href.replace(/^\//, "");
           baseMap.set(slug, { slug, title: c.title, href: c.href, active: true });
         }
-
-        for (const row of catRows) {
-          const slug = (row.slug || row.id).replace(/^\//, "");
+        for (const [key, row] of Object.entries(items)) {
+          const slug = (row.slug || key).replace(/^\//, "");
           const existing = baseMap.get(slug);
           baseMap.set(slug, {
             slug,
@@ -135,15 +106,15 @@ export const CategoryGrid = () => {
             icon: row.icon,
           });
         }
-
-        if (active) {
-          setDepartments(Array.from(baseMap.values()).filter((d) => d.active));
-        }
-      } catch {
-        // Fallback to default CATEGORIES
+        setDepartments(Array.from(baseMap.values()).filter((d) => d.active));
+      },
+      () => {
+        // Keep defaults
       }
+    );
 
-      // Load Products
+    let active = true;
+    const loadProducts = async () => {
       try {
         const cached = sessionStorage.getItem(CACHE_KEY);
         if (cached) {
@@ -157,7 +128,7 @@ export const CategoryGrid = () => {
           }
         }
       } catch {
-        // Ignore storage errors
+        // Ignore
       }
 
       try {
@@ -183,9 +154,11 @@ export const CategoryGrid = () => {
       }
     };
 
-    loadData();
+    loadProducts();
+
     return () => {
       active = false;
+      unsubCats();
     };
   }, []);
 
@@ -222,7 +195,6 @@ export const CategoryGrid = () => {
       className="w-full bg-[#101316] px-3 py-6 text-[#F8F6FA] sm:px-8 sm:py-10"
     >
       <div className="mx-auto max-w-7xl space-y-6">
-        {/* Transparent Outlined Department Pills with Outer Symbols */}
         <div className="flex items-center gap-2 overflow-x-auto border-b border-[#2E1A2E] pb-3.5 no-scrollbar">
           <button
             type="button"
@@ -254,7 +226,6 @@ export const CategoryGrid = () => {
           ))}
         </div>
 
-        {/* Compact Flipkart / Amazon Style Product Grid */}
         {loading ? (
           <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:grid-cols-5 sm:gap-3.5">
             {[1, 2, 3, 4, 5].map((n) => (
