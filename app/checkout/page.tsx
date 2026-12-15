@@ -1,5 +1,6 @@
 "use client";
 
+import { NewtonsCradleLoader } from "@/components/ui/NewtonsCradleLoader";
 import { onAuthStateChanged } from "firebase/auth";
 import {
   doc,
@@ -457,8 +458,8 @@ export default function CheckoutPage() {
         </h1>
 
         {!cartReady ? (
-          <div className="mt-8 rounded-2xl border border-[#472847] bg-[#2E1A2E] p-8 text-center text-sm text-[#C4B8CC]">
-            Loading your cart...
+          <div className="mt-8 rounded-2xl border border-[#472847] bg-[#2E1A2E] p-8">
+            <NewtonsCradleLoader label="Loading your cart..." />
           </div>
         ) : cart.length === 0 ? (
           <div className="mt-8 rounded-2xl border border-[#472847] bg-[#2E1A2E] p-8 text-center shadow-sm">
