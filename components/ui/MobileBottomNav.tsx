@@ -18,6 +18,7 @@ export const MobileBottomNav = () => {
   }
 
   const isShopRoute =
+    pathname.startsWith("/shop") ||
     pathname.startsWith("/diwali-ka-dhamaka") ||
     pathname.startsWith("/fashion-wear") ||
     pathname.startsWith("/electronics") ||
@@ -25,9 +26,7 @@ export const MobileBottomNav = () => {
     pathname.startsWith("/product");
 
   const activeKey =
-    pressedKey === "shop" && pathname === "/"
-      ? "shop"
-      : pathname === "/"
+    pathname === "/"
       ? "home"
       : isShopRoute
       ? "shop"
@@ -83,7 +82,7 @@ export const MobileBottomNav = () => {
               animate={{ y: activeKey === "home" ? -1.5 : 0, scale: activeKey === "home" ? 1.08 : 1 }}
               transition={{ type: "spring", stiffness: 420, damping: 22 }}
               className={`relative z-10 flex flex-col items-center gap-0.5 ${
-                activeKey === "home" ? "text-[#F8F6FA]" : "text-[#C4B8CC]/75"
+                activeKey === "home" ? "text-[#F8F6FA]" : "text-[#C4B8CC]/80"
               }`}
             >
               <Home className="h-4 w-4" />
@@ -93,7 +92,7 @@ export const MobileBottomNav = () => {
 
           {/* Shop */}
           <Link
-            href="/#categories"
+            href="/shop"
             onClick={() => triggerWave("shop")}
             className="relative flex flex-col items-center justify-center gap-0.5 py-1.5 text-[10px] font-semibold"
           >
@@ -117,7 +116,7 @@ export const MobileBottomNav = () => {
               animate={{ y: activeKey === "shop" ? -1.5 : 0, scale: activeKey === "shop" ? 1.08 : 1 }}
               transition={{ type: "spring", stiffness: 420, damping: 22 }}
               className={`relative z-10 flex flex-col items-center gap-0.5 ${
-                activeKey === "shop" ? "text-[#F8F6FA]" : "text-[#C4B8CC]/75"
+                activeKey === "shop" ? "text-[#F8F6FA]" : "text-[#C4B8CC]/80"
               }`}
             >
               <LayoutGrid className="h-4 w-4" />
@@ -177,7 +176,7 @@ export const MobileBottomNav = () => {
               animate={{ y: activeKey === "track" ? -1.5 : 0, scale: activeKey === "track" ? 1.08 : 1 }}
               transition={{ type: "spring", stiffness: 420, damping: 22 }}
               className={`relative z-10 flex flex-col items-center gap-0.5 ${
-                activeKey === "track" ? "text-[#F8F6FA]" : "text-[#C4B8CC]/75"
+                activeKey === "track" ? "text-[#F8F6FA]" : "text-[#C4B8CC]/80"
               }`}
             >
               <Truck className="h-4 w-4" />
@@ -211,7 +210,7 @@ export const MobileBottomNav = () => {
               animate={{ y: activeKey === "account" ? -1.5 : 0, scale: activeKey === "account" ? 1.08 : 1 }}
               transition={{ type: "spring", stiffness: 420, damping: 22 }}
               className={`relative z-10 flex flex-col items-center gap-0.5 ${
-                activeKey === "account" ? "text-[#F8F6FA]" : "text-[#C4B8CC]/75"
+                activeKey === "account" ? "text-[#F8F6FA]" : "text-[#C4B8CC]/80"
               }`}
             >
               <User className="h-4 w-4" />
