@@ -47,6 +47,36 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body className={`${spaceGrotesk.className} bg-[#101316] text-[#F8F6FA] antialiased`}>
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{
+            __html: JSON.stringify({
+              "@context": "https://schema.org",
+              "@type": "Store",
+              name: "LENKA STORES",
+              alternateName: "Lenka Ventures",
+              url: "https://lenka-stores-diwali-ka-dhamaka.vercel.app",
+              logo: "https://lenka-stores-diwali-ka-dhamaka.vercel.app/images/logo.png",
+              telephone: "+91-8977627028",
+              email: "vardhansai8116@gmail.com",
+              founder: {
+                "@type": "Person",
+                name: "Lenka Vardhan Sai",
+              },
+              address: {
+                "@type": "PostalAddress",
+                addressLocality: "Hyderabad",
+                addressRegion: "Telangana",
+                addressCountry: "IN",
+              },
+              areaServed: ["Andhra Pradesh", "Telangana", "India"],
+              sameAs: [
+                "https://www.instagram.com/the_lenka_8116",
+                "https://www.youtube.com/channel/UC0sC5Fil2UV9W24JKoafzpg",
+              ],
+            }),
+          }}
+        />
         <VisitorTracker />
         <CartProvider>
           {children}
