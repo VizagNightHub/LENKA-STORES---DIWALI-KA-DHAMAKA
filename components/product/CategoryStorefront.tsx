@@ -2,21 +2,16 @@
 
 import { onAuthStateChanged } from "firebase/auth";
 import {
-  arrayRemove,
-  arrayUnion,
   collection,
   doc,
-  getDoc,
   getDocs,
   onSnapshot,
   query,
-  updateDoc,
   where,
 } from "firebase/firestore";
 import {
   ArrowLeft,
   EyeOff,
-  Heart,
   LayoutGrid,
   Search,
   ShoppingBag,
@@ -30,6 +25,7 @@ import { ProductReviewsModal } from "@/components/product/ProductReviewsModal";
 import { ProductViewer3D } from "@/components/product/ProductViewer3D";
 import { recordRecentlyViewed } from "@/components/product/RecentlyViewedStrip";
 import { ShareProductButton } from "@/components/product/ShareProductButton";
+import { FavoriteButton } from "@/components/ui/FavoriteButton";
 import { LenkaLogo } from "@/components/ui/LenkaLogo";
 import { SUBCATEGORIES } from "@/data/subcategories";
 import { auth, db } from "@/lib/firebase";
@@ -77,7 +73,6 @@ export const CategoryStorefront = ({
   const [selectedSub, setSelectedSub] = useState<string>("all");
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedVariants, setSelectedVariants] = useState<Record<string, string>>({});
-  const [wishlist, setWishlist] = useState<string[]>([]);
   const [customerUid, setCustomerUid] = useState<string | null>(null);
   const [reviewProduct, setReviewProduct] = useState<{
     id: string;
@@ -109,20 +104,9 @@ export const CategoryStorefront = ({
   }, [activeCategory]);
 
   useEffect(() => {
-    try {
-      const saved = localStorage.getItem("lenka_wishlist");
-      if (saved) setWishlist(JSON.parse(saved));
-    } catch {
-      // Ignore
-    }
-
-    const unsub = onAuthStateChanged(auth, async (u) => {
+    const unsub = onAuthStateChanged(auth, (u) => {
       if (u && u.email?.endsWith("@users.lenkastore.in")) {
         setCustomerUid(u.uid);
-        const snap = await getDoc(doc(db, "customers", u.uid));
-        if (snap.exists() && Array.isArray(snap.data().wishlist)) {
-          setWishlist(snap.data().wishlist);
-        }
       } else {
         setCustomerUid(null);
       }
@@ -191,28 +175,6 @@ export const CategoryStorefront = ({
       active = false;
     };
   }, [activeCategory]);
-
-  const toggleWishlist = async (productId: string) => {
-    const exists = wishlist.includes(productId);
-    const updated = exists
-      ? wishlist.filter((id) => id !== productId)
-      : [...wishlist, productId];
-    setWishlist(updated);
-    try {
-      localStorage.setItem("lenka_wishlist", JSON.stringify(updated));
-    } catch {
-      // Ignore
-    }
-    if (customerUid) {
-      try {
-        await updateDoc(doc(db, "customers", customerUid), {
-          wishlist: exists ? arrayRemove(productId) : arrayUnion(productId),
-        });
-      } catch {
-        // Ignore
-      }
-    }
-  };
 
   const filtered = products.filter((p) => {
     const matchesSub =
@@ -411,7 +373,6 @@ export const CategoryStorefront = ({
                     selectedVariants[p.id] || availableVariants[0]?.label || "";
                   const isOutOfStock =
                     variants.length > 0 && availableVariants.length === 0;
-                  const liked = wishlist.includes(p.id);
                   const discountPct =
                     p.mrp > p.price
                       ? Math.round(((p.mrp - p.price) / p.mrp) * 100)
@@ -421,7 +382,7 @@ export const CategoryStorefront = ({
                     <div
                       key={p.id}
                       id={`product-${p.id}`}
-                      className="flex flex-col justify-between rounded-xl border-2 border-[#472847] bg-[#2E1A2E] p-2.5 shadow-sm transition hover:border-[#C4B8CC]/60 hover:shadow-[0_8px_24px_rgba(43,11,61,0.35)] sm:rounded-2xl sm:p-3.5"
+                      className="card-spotlight flex flex-col justify-between rounded-xl border-2 border-[#472847] bg-[#2E1A2E] p-2.5 shadow-sm sm:rounded-2xl sm:p-3.5"
                     >
                       <div>
                         <div className="relative overflow-hidden rounded-lg border border-[#472847]/60 bg-[#101316] sm:rounded-xl">
@@ -436,19 +397,7 @@ export const CategoryStorefront = ({
                               {p.badge}
                             </span>
                           )}
-                          <div className="absolute right-1.5 top-1.5 flex items-center gap-1 sm:right-2 sm:top-2">
-                            <button
-                              type="button"
-                              onClick={() => toggleWishlist(p.id)}
-                              title="Save to Wishlist"
-                              className="cursor-pointer rounded-full border border-[#472847] bg-[#101316]/80 p-1 text-[#F8F6FA] transition hover:border-[#C4B8CC] sm:p-1.5"
-                            >
-                              <Heart
-                                className={`h-3 w-3 sm:h-3.5 sm:w-3.5 ${
-                                  liked ? "fill-rose-500 text-rose-500" : "text-[#F8F6FA]"
-                                }`}
-                              />
-                            </button>
+                          <div className="absolute right-1.5 top-1.5 sm:right-2 sm:top-2">
                             <ShareProductButton
                               productId={p.id}
                               productName={p.name}
@@ -458,9 +407,12 @@ export const CategoryStorefront = ({
                           </div>
                         </div>
 
-                        <h2 className="mt-2.5 line-clamp-2 text-xs font-bold leading-snug text-[#F8F6FA] sm:mt-3 sm:text-sm">
+                        <Link
+                          href={`/product/${p.id}`}
+                          className="mt-2.5 block line-clamp-2 text-xs font-bold leading-snug text-[#F8F6FA] hover:text-[#C4B8CC] sm:mt-3 sm:text-sm"
+                        >
                           {p.name}
-                        </h2>
+                        </Link>
                         {p.tagline && (
                           <p className="mt-0.5 line-clamp-1 text-[10px] text-[#C4B8CC] sm:text-xs">
                             {p.tagline}
@@ -526,15 +478,18 @@ export const CategoryStorefront = ({
                         )}
                       </div>
 
-                      <button
-                        type="button"
-                        disabled={isOutOfStock}
-                        onClick={() => handleAdd(p)}
-                        className="mt-2.5 inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-full border border-[#472847] bg-[#2B0B3D] py-1.5 text-[11px] font-bold text-[#F8F6FA] transition hover:bg-[#3B1254] disabled:cursor-not-allowed disabled:border-[#472847]/40 disabled:bg-[#101316] disabled:text-[#C4B8CC]/40 sm:mt-3 sm:py-2 sm:text-xs"
-                      >
-                        <ShoppingBag className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
-                        {isOutOfStock ? "Out of Stock" : "Add to Cart"}
-                      </button>
+                      <div className="mt-2.5 space-y-1.5 sm:mt-3">
+                        <FavoriteButton productId={p.id} compact />
+                        <button
+                          type="button"
+                          disabled={isOutOfStock}
+                          onClick={() => handleAdd(p)}
+                          className="btn-shimmer inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-full border border-[#472847] bg-[#2B0B3D] py-1.5 text-[11px] font-bold text-[#F8F6FA] transition hover:bg-[#3B1254] disabled:cursor-not-allowed disabled:border-[#472847]/40 disabled:bg-[#101316] disabled:text-[#C4B8CC]/40 sm:py-2 sm:text-xs"
+                        >
+                          <ShoppingBag className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
+                          {isOutOfStock ? "Out of Stock" : "Add to Cart"}
+                        </button>
+                      </div>
                     </div>
                   );
                 })}
