@@ -132,15 +132,15 @@ export const ProductShelf3D = () => {
       <div className="mx-auto max-w-7xl">
         <div className="mb-4 flex items-end justify-between gap-2">
           <div>
-            <p className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.22em] text-[#C4B8CC] sm:text-xs">
-              <BookOpen className="h-3.5 w-3.5" />
+            <p className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.22em] text-[#D8CEE0] sm:text-xs">
+              <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
               Interactive Lookbook
             </p>
             <h2 className="mt-0.5 text-xl font-bold tracking-tight text-[#F8F6FA] sm:text-3xl">
               Featured Editions Shelf
             </h2>
           </div>
-          <span className="text-[11px] font-medium text-[#C4B8CC] sm:text-xs">
+          <span className="text-[11px] font-medium text-[#D8CEE0] sm:text-xs">
             Tap any book to flip pages →
           </span>
         </div>
@@ -167,11 +167,9 @@ export const ProductShelf3D = () => {
                   <motion.button
                     key={book.id}
                     type="button"
+                    aria-label={`Open ${book.name}`}
                     onClick={() => openBook(book)}
-                    initial={{ opacity: 0, y: 16 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: idx * 0.05 }}
-                    whileHover={{ y: -10, rotateY: -12, scale: 1.03 }}
+                    whileHover={{ y: -8, rotateY: -10, scale: 1.02 }}
                     whileTap={{ scale: 0.97 }}
                     className="group relative flex w-36 shrink-0 cursor-pointer flex-col overflow-hidden rounded-r-2xl rounded-l-sm border border-[#472847] bg-[#101316] text-left shadow-[8px_12px_24px_rgba(16,19,22,0.55)] transition-shadow hover:shadow-[12px_18px_32px_rgba(43,11,61,0.55)] sm:w-44"
                     style={{ transformStyle: "preserve-3d" }}
@@ -184,6 +182,11 @@ export const ProductShelf3D = () => {
                       <img
                         src={cover}
                         alt={book.name}
+                        width={176}
+                        height={235}
+                        loading={idx < 2 ? "eager" : "lazy"}
+                        decoding="async"
+                        fetchPriority={idx === 0 ? "high" : "low"}
                         className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
                       />
                       <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#101316]/90 via-transparent to-transparent" />
@@ -195,7 +198,7 @@ export const ProductShelf3D = () => {
                       )}
 
                       <div className="absolute inset-x-0 bottom-0 p-3 pl-4">
-                        <p className="text-[9px] font-semibold uppercase tracking-wider text-[#C4B8CC]">
+                        <p className="text-[9px] font-semibold uppercase tracking-wider text-[#D8CEE0]">
                           {book.category.replace(/-/g, " ")}
                         </p>
                         <h3 className="mt-0.5 line-clamp-2 text-xs font-bold leading-snug text-[#F8F6FA] sm:text-sm">
@@ -210,7 +213,7 @@ export const ProductShelf3D = () => {
                     {/* Ribbon / Page Edge Bottom */}
                     <div className="flex items-center justify-between bg-[#2B0B3D] px-3 py-1.5 pl-4 text-[10px] font-bold text-[#F8F6FA]">
                       <span>Open Edition</span>
-                      <span className="text-[#C4B8CC]">
+                      <span className="text-[#D8CEE0]">
                         {(book.images?.length || 1) > 1
                           ? `${book.images?.length} pages`
                           : "1 page"}
@@ -273,6 +276,7 @@ export const ProductShelf3D = () => {
                     <>
                       <button
                         type="button"
+                        aria-label="Previous page"
                         onClick={() =>
                           setPageIdx(
                             (i) =>
@@ -286,6 +290,7 @@ export const ProductShelf3D = () => {
                       </button>
                       <button
                         type="button"
+                        aria-label="Next page"
                         onClick={() =>
                           setPageIdx((i) => (i + 1) % activeImages.length)
                         }
@@ -304,6 +309,7 @@ export const ProductShelf3D = () => {
                       <button
                         key={i}
                         type="button"
+                        aria-label={`Select page ${i + 1}`}
                         onClick={() => setPageIdx(i)}
                         className={`h-11 w-11 shrink-0 cursor-pointer overflow-hidden rounded-lg border-2 transition ${
                           i === pageIdx
@@ -314,12 +320,13 @@ export const ProductShelf3D = () => {
                         <img
                           src={img}
                           alt={`Page ${i + 1}`}
+                          loading="lazy"
                           className="h-full w-full object-cover"
                         />
                       </button>
                     ))}
                   </div>
-                  <span className="shrink-0 font-mono text-[11px] font-bold text-[#C4B8CC]">
+                  <span className="shrink-0 font-mono text-[11px] font-bold text-[#D8CEE0]">
                     Page {pageIdx + 1} / {activeImages.length}
                   </span>
                 </div>
@@ -335,7 +342,7 @@ export const ProductShelf3D = () => {
                     {activeBook.name}
                   </h3>
                   {activeBook.tagline && (
-                    <p className="mt-2 text-xs leading-relaxed text-[#C4B8CC]">
+                    <p className="mt-2 text-xs leading-relaxed text-[#D8CEE0]">
                       {activeBook.tagline}
                     </p>
                   )}
@@ -345,7 +352,7 @@ export const ProductShelf3D = () => {
                       ₹{Number(activeBook.price || 0).toLocaleString("en-IN")}
                     </span>
                     {activeBook.mrp && activeBook.mrp > activeBook.price && (
-                      <span className="text-xs text-[#C4B8CC]/60 line-through">
+                      <span className="text-xs text-[#C4B8CC]/70 line-through">
                         ₹{Number(activeBook.mrp).toLocaleString("en-IN")}
                       </span>
                     )}
