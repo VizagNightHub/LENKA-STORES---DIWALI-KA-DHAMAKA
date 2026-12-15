@@ -3,8 +3,10 @@
 import { collection, doc, getDocs, onSnapshot } from "firebase/firestore";
 import {
   ArrowRight,
+  Eye,
   Flame,
   Headphones,
+  Heart,
   LayoutGrid,
   ShieldCheck,
   Shirt,
@@ -16,6 +18,12 @@ import {
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useCart } from "@/components/cart/CartProvider";
+import {
+  ProductQuickViewModal,
+  QuickViewProduct,
+  readWishlist,
+  toggleWishlistStorage,
+} from "@/components/product/ProductQuickViewModal";
 import { recordRecentlyViewed } from "@/components/product/RecentlyViewedStrip";
 import { CATEGORIES } from "@/data/categories";
 import { db } from "@/lib/firebase";
@@ -29,12 +37,14 @@ interface HomeProduct {
   id: string;
   name: string;
   tagline?: string;
+  description?: string;
   category: string;
   price: number;
   mrp?: number;
   badge?: string;
   images?: string[];
   variants?: VariantOption[];
+  items?: string[];
 }
 
 interface CategoryConfig {
@@ -82,9 +92,16 @@ export const CategoryGrid = () => {
     }))
   );
   const [activeTab, setActiveTab] = useState<string>("all");
+  const [wishlist, setWishlist] = useState<string[]>([]);
+  const [quickViewProduct, setQuickViewProduct] =
+    useState<QuickViewProduct | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    setWishlist(readWishlist());
+    const syncWishlist = () => setWishlist(readWishlist());
+    window.addEventListener("lenka-wishlist-updated", syncWishlist);
+
     const unsubCats = onSnapshot(
       doc(db, "stats", "categories"),
       (catSnap) => {
@@ -162,6 +179,7 @@ export const CategoryGrid = () => {
     return () => {
       active = false;
       unsubCats();
+      window.removeEventListener("lenka-wishlist-updated", syncWishlist);
     };
   }, []);
 
@@ -190,6 +208,10 @@ export const CategoryGrid = () => {
       variant: firstInStock,
       category: p.category,
     });
+  };
+
+  const handleToggleWishlist = (id: string) => {
+    setWishlist(toggleWishlistStorage(id));
   };
 
   return (
@@ -296,30 +318,53 @@ export const CategoryGrid = () => {
                         const price = Number(p.price || 0);
                         const discountPct =
                           mrp > price ? Math.round(((mrp - price) / mrp) * 100) : 0;
+                        const saved = wishlist.includes(p.id);
 
                         return (
                           <div
                             key={p.id}
-                            className="group flex flex-col justify-between rounded-xl border border-[#472847] bg-[#2E1A2E] p-2 shadow-sm transition duration-200 hover:-translate-y-0.5 hover:border-[#C4B8CC]/70 hover:shadow-[0_10px_24px_rgba(43,11,61,0.5)] sm:p-2.5"
+                            className="card-spotlight group flex flex-col justify-between rounded-xl border border-[#472847] bg-[#2E1A2E] p-2 shadow-sm sm:p-2.5"
                           >
                             <div>
-                              <Link
-                                href={`/product/${p.id}`}
-                                className="relative block aspect-[4/3] w-full overflow-hidden rounded-lg border border-[#472847]/60 bg-[#101316]"
-                              >
-                                <img
-                                  src={p.images?.[0] || "/images/new-launch.png"}
-                                  alt={p.name}
-                                  loading="lazy"
-                                  decoding="async"
-                                  className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
-                                />
+                              <div className="relative aspect-[4/3] w-full overflow-hidden rounded-lg border border-[#472847]/60 bg-[#101316]">
+                                <Link href={`/product/${p.id}`} className="block h-full w-full">
+                                  <img
+                                    src={p.images?.[0] || "/images/new-launch.png"}
+                                    alt={p.name}
+                                    loading="lazy"
+                                    decoding="async"
+                                    className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                                  />
+                                </Link>
                                 {discountPct > 0 && (
-                                  <span className="absolute left-1.5 top-1.5 rounded-full bg-[#2B0B3D]/95 px-1.5 py-0.5 text-[9px] font-bold text-[#F8F6FA]">
+                                  <span className="pointer-events-none absolute left-1.5 top-1.5 rounded-full bg-[#2B0B3D]/95 px-1.5 py-0.5 text-[9px] font-bold text-[#F8F6FA]">
                                     {discountPct}% OFF
                                   </span>
                                 )}
-                              </Link>
+
+                                <div className="absolute right-1.5 top-1.5 flex flex-col gap-1">
+                                  <button
+                                    type="button"
+                                    onClick={() => handleToggleWishlist(p.id)}
+                                    aria-label={saved ? "Remove from Wishlist" : "Save to Wishlist"}
+                                    className={`flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border backdrop-blur-md transition ${
+                                      saved
+                                        ? "border-rose-400 bg-rose-500/25 text-rose-400"
+                                        : "border-[#472847] bg-[#101316]/80 text-[#F8F6FA] hover:border-[#C4B8CC]"
+                                    }`}
+                                  >
+                                    <Heart className={`h-3.5 w-3.5 ${saved ? "fill-rose-400" : ""}`} />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setQuickViewProduct(p)}
+                                    aria-label={`Quick view ${p.name}`}
+                                    className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border border-[#472847] bg-[#101316]/80 text-[#F8F6FA] backdrop-blur-md transition hover:border-[#C4B8CC]"
+                                  >
+                                    <Eye className="h-3.5 w-3.5" />
+                                  </button>
+                                </div>
+                              </div>
 
                               <Link
                                 href={`/product/${p.id}`}
@@ -343,7 +388,7 @@ export const CategoryGrid = () => {
                             <button
                               type="button"
                               onClick={() => handleQuickAdd(p)}
-                              className="mt-2 inline-flex w-full cursor-pointer items-center justify-center gap-1 rounded-lg border border-[#472847] bg-[#2B0B3D] py-1.5 text-[11px] font-bold text-[#F8F6FA] transition hover:bg-[#3B1254] active:scale-95"
+                              className="btn-shimmer mt-2 inline-flex w-full cursor-pointer items-center justify-center gap-1 rounded-lg border border-[#472847] bg-[#2B0B3D] py-1.5 text-[11px] font-bold text-[#F8F6FA] transition hover:bg-[#3B1254] active:scale-95"
                             >
                               <ShoppingBag className="h-3 w-3" />
                               Add
@@ -359,6 +404,15 @@ export const CategoryGrid = () => {
           </div>
         )}
       </div>
+
+      <ProductQuickViewModal
+        product={quickViewProduct}
+        isWishlisted={
+          quickViewProduct ? wishlist.includes(quickViewProduct.id) : false
+        }
+        onToggleWishlist={handleToggleWishlist}
+        onClose={() => setQuickViewProduct(null)}
+      />
     </section>
   );
 };
