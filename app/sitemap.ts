@@ -1,14 +1,28 @@
 import type { MetadataRoute } from "next";
 
 export default function sitemap(): MetadataRoute.Sitemap {
-  const base = "https://lenka-stores-diwali-ka-dhamaka.vercel.app";
-  return [
-    { url: base, lastModified: new Date() },
-    { url: `${base}/diwali-ka-dhamaka`, lastModified: new Date() },
-    { url: `${base}/fashion-wear`, lastModified: new Date() },
-    { url: `${base}/electronics`, lastModified: new Date() },
-    { url: `${base}/new-launch`, lastModified: new Date() },
-    { url: `${base}/about`, lastModified: new Date() },
-    { url: `${base}/contact`, lastModified: new Date() },
+  const baseUrl = "https://lenka-stores-diwali-ka-dhamaka.vercel.app";
+  const routes = [
+    "",
+    "/shop",
+    "/fashion-wear",
+    "/electronics",
+    "/diwali-ka-dhamaka",
+    "/new-launch",
+    "/about",
+    "/contact",
+    "/track-order",
+    "/brands/lenka-stores",
+    "/brands/lenka-ventures",
+    "/brands/lenka-design-studios",
+    "/brands/lenka-capital",
+    "/brands/lenka-ascend",
   ];
+
+  return routes.map((route) => ({
+    url: `${baseUrl}${route}`,
+    lastModified: new Date(),
+    changeFrequency: route === "" || route === "/shop" ? "daily" : "weekly",
+    priority: route === "" ? 1 : route === "/shop" ? 0.9 : 0.8,
+  }));
 }
