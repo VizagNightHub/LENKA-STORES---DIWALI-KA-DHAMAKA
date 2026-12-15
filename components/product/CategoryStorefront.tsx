@@ -8,12 +8,14 @@ import {
   doc,
   getDoc,
   getDocs,
+  onSnapshot,
   query,
   updateDoc,
   where,
 } from "firebase/firestore";
 import {
   ArrowLeft,
+  EyeOff,
   Heart,
   LayoutGrid,
   Search,
@@ -71,6 +73,7 @@ export const CategoryStorefront = ({
 
   const [products, setProducts] = useState<StoreProduct[]>([]);
   const [loading, setLoading] = useState(true);
+  const [isHidden, setIsHidden] = useState(false);
   const [selectedSub, setSelectedSub] = useState<string>("all");
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedVariants, setSelectedVariants] = useState<Record<string, string>>({});
@@ -81,6 +84,29 @@ export const CategoryStorefront = ({
     name: string;
   } | null>(null);
   const { addItem } = useCart();
+
+  // Live check if this category is turned OFF in Admin
+  useEffect(() => {
+    if (!activeCategory) return;
+    const unsubCat = onSnapshot(
+      doc(db, "stats", "categories"),
+      (snap) => {
+        if (snap.exists()) {
+          const items = (snap.data()?.items || {}) as Record<
+            string,
+            { active?: boolean }
+          >;
+          setIsHidden(items[activeCategory]?.active === false);
+        } else {
+          setIsHidden(false);
+        }
+      },
+      () => {
+        // Ignore listener error
+      }
+    );
+    return () => unsubCat();
+  }, [activeCategory]);
 
   useEffect(() => {
     try {
@@ -223,6 +249,39 @@ export const CategoryStorefront = ({
       category: p.category,
     });
   };
+
+  if (isHidden) {
+    return (
+      <div className="flex min-h-screen w-full flex-col items-center justify-center bg-[#101316] px-4 pb-24 text-center text-[#F8F6FA]">
+        <div className="max-w-md space-y-4 rounded-3xl border-2 border-[#472847] bg-[#2E1A2E] p-8 shadow-2xl">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full border border-[#472847] bg-[#101316] text-[#C4B8CC]">
+            <EyeOff className="h-6 w-6" />
+          </div>
+          <h1 className="text-xl font-bold text-[#F8F6FA]">
+            {title} is currently unavailable
+          </h1>
+          <p className="text-xs leading-relaxed text-[#C4B8CC]">
+            This collection has been temporarily paused. Explore our other live
+            products in the store!
+          </p>
+          <div className="flex flex-wrap justify-center gap-2.5 pt-2">
+            <Link
+              href="/shop"
+              className="rounded-full border border-[#472847] bg-[#2B0B3D] px-5 py-2 text-xs font-bold text-[#F8F6FA] hover:bg-[#3B1254]"
+            >
+              Browse Shop →
+            </Link>
+            <Link
+              href="/"
+              className="rounded-full border border-[#472847] bg-[#101316] px-5 py-2 text-xs font-bold text-[#C4B8CC] hover:text-[#F8F6FA]"
+            >
+              Back Home
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen w-full bg-[#101316] pb-20 text-[#F8F6FA] md:pb-10">
