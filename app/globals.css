@@ -3,7 +3,7 @@
 @tailwind utilities;
 
 :root {
-  /* ~35-40% Slate Charcoal (reduced from 65%) */
+  /* ~35-40% Slate Charcoal */
   --lenka-bg: #101316;
   /* ~30-35% Velvet Plum (surfaces, cards, section bands, borders) */
   --lenka-surface: #2E1A2E;
@@ -38,4 +38,58 @@ body {
 }
 ::-webkit-scrollbar-thumb:hover {
   background: #2B0B3D;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Shimmer sweep animation for CTA buttons */
+@keyframes lenka-shimmer {
+  0% {
+    transform: translateX(-140%) skewX(-18deg);
+  }
+  100% {
+    transform: translateX(240%) skewX(-18deg);
+  }
+}
+
+.btn-shimmer {
+  position: relative;
+  overflow: hidden;
+}
+
+.btn-shimmer::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(248, 246, 250, 0.22) 50%,
+    transparent 100%
+  );
+  transform: translateX(-140%) skewX(-18deg);
+  pointer-events: none;
+}
+
+.btn-shimmer:hover::after {
+  animation: lenka-shimmer 0.85s ease-out forwards;
+}
+
+/* Subtle luxury plum spotlight hover on product cards */
+.card-spotlight {
+  position: relative;
+  transition: transform 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease;
+}
+
+.card-spotlight:hover {
+  transform: translateY(-2px);
+  border-color: rgba(196, 184, 204, 0.7);
+  box-shadow: 0 12px 28px rgba(43, 11, 61, 0.55), inset 0 1px 0 rgba(248, 246, 250, 0.08);
 }
