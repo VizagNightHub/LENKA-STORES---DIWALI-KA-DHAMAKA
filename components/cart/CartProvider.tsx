@@ -2,8 +2,7 @@
 
 import { motion } from "framer-motion";
 import { GripHorizontal, Minus, Plus, ShoppingBag, Trash2, X } from "lucide-react";
-import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 
 export interface GlobalCartItem {
@@ -33,9 +32,11 @@ export const useCart = () => {
 
 export const CartProvider = ({ children }: { children: React.ReactNode }) => {
   const pathname = usePathname();
+  const router = useRouter();
   const [items, setItems] = useState<GlobalCartItem[]>([]);
   const [open, setOpen] = useState(false);
   const [pillDismissed, setPillDismissed] = useState(false);
+  const [goingCheckout, setGoingCheckout] = useState(false);
   const draggedRef = useRef(false);
 
   useEffect(() => {
@@ -53,10 +54,27 @@ export const CartProvider = ({ children }: { children: React.ReactNode }) => {
     return () => window.removeEventListener("storage", syncFromStorage);
   }, []);
 
+  // Close drawer smoothly after route actually changes
+  useEffect(() => {
+    setOpen(false);
+    setGoingCheckout(false);
+  }, [pathname]);
+
+  // Prefetch checkout whenever drawer opens
+  useEffect(() => {
+    if (open) {
+      router.prefetch("/checkout");
+    }
+  }, [open, router]);
+
   const persist = (next: GlobalCartItem[]) => {
     setItems(next);
-    localStorage.setItem("lenka_d27_cart", JSON.stringify(next));
-    window.dispatchEvent(new Event("storage"));
+    try {
+      localStorage.setItem("lenka_d27_cart", JSON.stringify(next));
+      window.dispatchEvent(new Event("storage"));
+    } catch {
+      // Ignore storage quota / private mode
+    }
   };
 
   const addItem = (item: Omit<GlobalCartItem, "qty">) => {
@@ -86,6 +104,12 @@ export const CartProvider = ({ children }: { children: React.ReactNode }) => {
 
   const clearCart = () => persist([]);
 
+  const handleProceedToCheckout = () => {
+    if (goingCheckout) return;
+    setGoingCheckout(true);
+    router.push("/checkout");
+  };
+
   const totalCount = items.reduce((s, i) => s + i.qty, 0);
   const totalAmount = items.reduce((s, i) => s + i.price * i.qty, 0);
   const hideFloatingBar =
@@ -110,7 +134,7 @@ export const CartProvider = ({ children }: { children: React.ReactNode }) => {
               draggedRef.current = false;
             }, 80);
           }}
-          className="fixed bottom-20 right-4 z-40 flex touch-none items-center gap-1.5 rounded-full border-2 border-[#472847] bg-[#2E1A2E]/95 p-1.5 pl-3 text-xs font-bold text-[#F8F6FA] shadow-[0_10px_30px_rgba(43,11,61,0.45)] backdrop-blur-md md:bottom-6 md:right-6"
+          className="fixed bottom-24 right-4 z-40 flex touch-none items-center gap-1.5 rounded-full border-2 border-[#472847] bg-[#2E1A2E]/95 p-1.5 pl-3 text-xs font-bold text-[#F8F6FA] shadow-[0_10px_30px_rgba(43,11,61,0.45)] backdrop-blur-md md:bottom-6 md:right-6"
         >
           <GripHorizontal className="h-3.5 w-3.5 shrink-0 cursor-grab text-[#C4B8CC]" />
 
@@ -132,6 +156,7 @@ export const CartProvider = ({ children }: { children: React.ReactNode }) => {
             type="button"
             onClick={() => setPillDismissed(true)}
             title="Hide Cart Box"
+            aria-label="Hide Cart Box"
             className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-full bg-[#101316] text-[#C4B8CC] transition hover:bg-rose-600 hover:text-white"
           >
             <X className="h-3.5 w-3.5" />
@@ -147,6 +172,7 @@ export const CartProvider = ({ children }: { children: React.ReactNode }) => {
               <h2 className="text-lg font-bold text-[#F8F6FA]">Your Cart ({totalCount})</h2>
               <button
                 type="button"
+                aria-label="Close cart"
                 onClick={() => setOpen(false)}
                 className="cursor-pointer rounded-full p-1.5 text-[#C4B8CC] hover:bg-[#2E1A2E] hover:text-[#F8F6FA]"
               >
@@ -178,6 +204,7 @@ export const CartProvider = ({ children }: { children: React.ReactNode }) => {
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
+                        aria-label="Decrease quantity"
                         onClick={() => updateQty(item.id, item.variant, -1)}
                         className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border border-[#472847] bg-[#101316] text-[#F8F6FA] hover:border-[#C4B8CC]"
                       >
@@ -188,6 +215,7 @@ export const CartProvider = ({ children }: { children: React.ReactNode }) => {
                       </span>
                       <button
                         type="button"
+                        aria-label="Increase quantity"
                         onClick={() => updateQty(item.id, item.variant, 1)}
                         className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border border-[#472847] bg-[#2B0B3D] text-[#F8F6FA] hover:bg-[#3B1254]"
                       >
@@ -211,16 +239,18 @@ export const CartProvider = ({ children }: { children: React.ReactNode }) => {
                     onClick={clearCart}
                     className="flex cursor-pointer items-center justify-center rounded-full border border-[#472847] bg-[#2E1A2E] px-4 py-3 text-xs font-semibold text-rose-400 hover:bg-rose-600 hover:text-white"
                     title="Clear Cart"
+                    aria-label="Clear Cart"
                   >
                     <Trash2 className="h-4 w-4" />
                   </button>
-                  <Link
-                    href="/checkout"
-                    onClick={() => setOpen(false)}
-                    className="flex flex-1 items-center justify-center rounded-full border border-[#472847] bg-[#2B0B3D] py-3 text-sm font-bold text-[#F8F6FA] transition hover:bg-[#3B1254]"
+                  <button
+                    type="button"
+                    onClick={handleProceedToCheckout}
+                    disabled={goingCheckout}
+                    className="flex flex-1 cursor-pointer items-center justify-center rounded-full border border-[#472847] bg-[#2B0B3D] py-3 text-sm font-bold text-[#F8F6FA] transition hover:bg-[#3B1254] disabled:opacity-60"
                   >
-                    Proceed to Checkout →
-                  </Link>
+                    {goingCheckout ? "Opening Checkout..." : "Proceed to Checkout →"}
+                  </button>
                 </div>
               </div>
             )}
