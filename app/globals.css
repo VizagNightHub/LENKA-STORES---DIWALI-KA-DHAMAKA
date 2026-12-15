@@ -1084,3 +1084,58 @@ MIT License, Copyright (c) vnuny (Diaa)
     transform: translate(0, 22.5px);
   }
 }
+
+/*
+ * From Uiverse.io by HetPatel69 - https://uiverse.io/HetPatel69/nervous-treefrog-70
+ * MIT License, Copyright (c) shadowmurphy, reglobby (murphyy), HetPatel69 (Het)
+ */
+.lenka-nav-menu {
+  display: flex;
+  flex-direction: column;
+}
+
+.lenka-nav-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  border-radius: 0.75rem;
+  transition: transform 300ms ease, filter 300ms ease, background-color 200ms ease, opacity 300ms ease;
+}
+
+.lenka-nav-item:not(:active):hover,
+.lenka-nav-item:focus-visible {
+  background-color: rgba(16, 19, 22, 0.65);
+}
+
+.lenka-nav-item:focus-visible,
+.lenka-nav-item:active {
+  background-color: #101316;
+  outline: none;
+}
+
+.lenka-nav-item::before {
+  content: "";
+  position: absolute;
+  top: 15%;
+  left: -8px;
+  width: 4px;
+  height: 70%;
+  background-color: #c4b8cc;
+  border-radius: 5px;
+  opacity: 0;
+  transition: opacity 200ms ease;
+}
+
+.lenka-nav-item:focus-visible::before,
+.lenka-nav-item:active::before,
+.lenka-nav-item[data-active="true"]::before {
+  opacity: 1;
+}
+
+@media (hover: hover) {
+  .lenka-nav-menu:hover > .lenka-nav-item:not(:hover) {
+    filter: blur(1px);
+    transform: scale(0.95, 0.95);
+    opacity: 0.78;
+  }
+}
