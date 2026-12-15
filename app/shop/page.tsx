@@ -1,6 +1,6 @@
 "use client";
 
-import { collection, getDocs } from "firebase/firestore";
+import { collection, doc, getDoc, getDocs } from "firebase/firestore";
 import { LayoutGrid, Search, ShoppingBag } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -36,6 +36,10 @@ interface CategoryConfig {
   icon?: string;
 }
 
+const CACHE_KEY = "lenka_all_products_search";
+const CAT_CACHE_KEY = "lenka_categories_config";
+const CACHE_TTL_MS = 2 * 60 * 1000;
+
 export default function ShopPage() {
   const { addItem } = useCart();
   const [products, setProducts] = useState<ShopProduct[]>([]);
@@ -52,67 +56,129 @@ export default function ShopPage() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const catParam = params.get("cat");
+      if (catParam) setSelectedCat(catParam);
+    } catch {
+      // Ignore URL parse
+    }
+
     let active = true;
 
-    const loadAll = async () => {
+    const loadCategories = async () => {
       try {
-        const [catSnap, prodSnap] = await Promise.all([
-          getDocs(collection(db, "categories")),
-          getDocs(collection(db, "products")),
-        ]);
+        let items: Record<
+          string,
+          { slug?: string; title?: string; href?: string; active?: boolean; icon?: string }
+        > | null = null;
 
-        const baseMap = new Map<string, CategoryConfig>();
-        for (const c of CATEGORIES) {
-          const slug = c.href.replace(/^\//, "");
-          baseMap.set(slug, { slug, title: c.title, href: c.href, active: true });
+        const cachedCats = sessionStorage.getItem(CAT_CACHE_KEY);
+        if (cachedCats) {
+          const parsed = JSON.parse(cachedCats);
+          if (Date.now() - parsed.ts < CACHE_TTL_MS && parsed.data) {
+            items = parsed.data;
+          }
         }
 
-        for (const d of catSnap.docs) {
-          const row = d.data() as {
-            slug?: string;
-            title?: string;
-            href?: string;
-            active?: boolean;
-            icon?: string;
-          };
-          const slug = (row.slug || d.id).replace(/^\//, "");
-          const existing = baseMap.get(slug);
-          baseMap.set(slug, {
-            slug,
-            title: row.title || existing?.title || slug,
-            href: row.href || existing?.href || `/shop?cat=${slug}`,
-            active: row.active !== false,
-            icon: row.icon,
-          });
+        if (!items) {
+          const catSnap = await getDoc(doc(db, "stats", "categories"));
+          if (catSnap.exists()) {
+            items = (catSnap.data()?.items || {}) as Record<
+              string,
+              { slug?: string; title?: string; href?: string; active?: boolean; icon?: string }
+            >;
+            try {
+              sessionStorage.setItem(
+                CAT_CACHE_KEY,
+                JSON.stringify({ ts: Date.now(), data: items })
+              );
+            } catch {
+              // Ignore
+            }
+          }
         }
 
-        const activeDepts = Array.from(baseMap.values()).filter((d) => d.active);
-        const activeSlugs = new Set(activeDepts.map((d) => d.slug));
+        if (items && active) {
+          const baseMap = new Map<string, CategoryConfig>();
+          for (const c of CATEGORIES) {
+            const slug = c.href.replace(/^\//, "");
+            baseMap.set(slug, { slug, title: c.title, href: c.href, active: true });
+          }
+          for (const [key, row] of Object.entries(items)) {
+            const slug = (row.slug || key).replace(/^\//, "");
+            const existing = baseMap.get(slug);
+            baseMap.set(slug, {
+              slug,
+              title: row.title || existing?.title || slug,
+              href: row.href || existing?.href || `/shop?cat=${slug}`,
+              active: row.active !== false,
+              icon: row.icon,
+            });
+          }
+          setDepartments(Array.from(baseMap.values()).filter((d) => d.active));
+        }
+      } catch {
+        // Fallback to default CATEGORIES
+      }
+    };
 
-        const prodList = prodSnap.docs
-          .map((d) => ({
-            id: d.id,
-            ...(d.data() as Omit<ShopProduct, "id">),
-          }))
-          .filter((p) => activeSlugs.size === 0 || activeSlugs.has(p.category));
+    const loadProducts = async () => {
+      try {
+        const cached = sessionStorage.getItem(CACHE_KEY);
+        if (cached) {
+          const parsed = JSON.parse(cached) as { ts: number; data: ShopProduct[] };
+          if (Date.now() - parsed.ts < CACHE_TTL_MS && Array.isArray(parsed.data)) {
+            if (active) {
+              setProducts(parsed.data);
+              setLoading(false);
+            }
+            return;
+          }
+        }
+      } catch {
+        // Ignore
+      }
 
+      try {
+        const prodSnap = await getDocs(collection(db, "products"));
+        const prodList = prodSnap.docs.map((d) => ({
+          id: d.id,
+          ...(d.data() as Omit<ShopProduct, "id">),
+        }));
         if (active) {
-          setDepartments(activeDepts);
           setProducts(prodList);
           setLoading(false);
+        }
+        try {
+          sessionStorage.setItem(
+            CACHE_KEY,
+            JSON.stringify({ ts: Date.now(), data: prodList })
+          );
+        } catch {
+          // Ignore
         }
       } catch {
         if (active) setLoading(false);
       }
     };
 
-    loadAll();
+    loadCategories();
+    loadProducts();
+
     return () => {
       active = false;
     };
   }, []);
 
+  const hiddenSlugs = new Set(
+    CATEGORIES.map((c) => c.href.replace(/^\//, "")).filter(
+      (slug) => !departments.some((d) => d.slug === slug)
+    )
+  );
+
   const filteredProducts = products.filter((p) => {
+    if (hiddenSlugs.has(p.category)) return false;
     const matchCat = selectedCat === "all" || p.category === selectedCat;
     const q = search.trim().toLowerCase();
     const matchSearch =
