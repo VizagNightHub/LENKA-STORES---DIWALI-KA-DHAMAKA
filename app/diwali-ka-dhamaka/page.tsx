@@ -1,6 +1,6 @@
 "use client";
 
-import { collection, onSnapshot, query, where } from "firebase/firestore";
+import { collection, doc, onSnapshot, query, where } from "firebase/firestore";
 import { motion } from "framer-motion";
 import {
   ArrowLeft,
@@ -37,10 +37,26 @@ interface ComboItem {
 export default function DiwaliKaDhamakaPage() {
   const { addItem, openDrawer } = useCart();
   const [liveProducts, setLiveProducts] = useState<ComboItem[]>([]);
+  const [categoryActive, setCategoryActive] = useState(true);
   const [search, setSearch] = useState("");
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
+    const unsubCat = onSnapshot(
+      doc(db, "stats", "categories"),
+      (snap) => {
+        if (snap.exists()) {
+          const item = snap.data()?.items?.["diwali-ka-dhamaka"];
+          if (item && item.active === false) {
+            setCategoryActive(false);
+            return;
+          }
+        }
+        setCategoryActive(true);
+      },
+      () => setCategoryActive(true)
+    );
+
     const q = query(
       collection(db, "products"),
       where("category", "==", "diwali-ka-dhamaka")
@@ -63,7 +79,11 @@ export default function DiwaliKaDhamakaPage() {
       });
       setLiveProducts(list);
     });
-    return () => unsubProd();
+
+    return () => {
+      unsubCat();
+      unsubProd();
+    };
   }, []);
 
   const toggleItems = (id: string) => {
@@ -73,6 +93,36 @@ export default function DiwaliKaDhamakaPage() {
   const displayProducts = liveProducts.filter((c) =>
     `${c.name} ${c.tagline}`.toLowerCase().includes(search.trim().toLowerCase())
   );
+
+  if (!categoryActive) {
+    return (
+      <main className="flex min-h-screen flex-col items-center justify-center bg-[#101316] px-4 text-center text-[#F8F6FA]">
+        <div className="max-w-md rounded-3xl border-2 border-[#472847] bg-[#2E1A2E] p-8 shadow-xl">
+          <h1 className="text-xl font-bold text-[#F8F6FA]">
+            Diwali Ka Dhamaka is currently unavailable
+          </h1>
+          <p className="mt-2 text-sm text-[#C4B8CC]">
+            This seasonal collection is paused right now. Explore our active
+            collections in the shop.
+          </p>
+          <div className="mt-6 flex flex-wrap justify-center gap-3">
+            <Link
+              href="/shop"
+              className="rounded-full border border-[#472847] bg-[#2B0B3D] px-5 py-2.5 text-xs font-bold text-[#F8F6FA] transition hover:bg-[#3B1254]"
+            >
+              Browse Shop
+            </Link>
+            <Link
+              href="/"
+              className="rounded-full border border-[#472847] bg-[#101316] px-5 py-2.5 text-xs font-semibold text-[#C4B8CC] transition hover:text-[#F8F6FA]"
+            >
+              Back to Home
+            </Link>
+          </div>
+        </div>
+      </main>
+    );
+  }
 
   return (
     <main className="min-h-screen bg-[#101316] pb-24 text-[#F8F6FA] md:pb-12">
@@ -125,7 +175,7 @@ export default function DiwaliKaDhamakaPage() {
             <div className="relative mx-auto aspect-[4/3] max-w-[240px] overflow-hidden rounded-2xl border-2 border-[#472847] shadow-lg">
               <img
                 src="/images/diwali.png"
-                alt="Lenka Store Diwali Ka Dhamaka Combo Boxes"
+                alt="Lenka Stores Diwali Ka Dhamaka Combo Boxes"
                 className="h-full w-full object-cover"
               />
             </div>
