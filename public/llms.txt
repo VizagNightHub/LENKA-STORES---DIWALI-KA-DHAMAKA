@@ -1,0 +1,22 @@
+# LENKA STORES — Diwali Ka Dhamaka
+> Official e-commerce storefront of Lenka Ventures, founded by Lenka Vardhan Sai across Hyderabad and Visakhapatnam (Andhra Pradesh & Telangana).
+
+## Core Storefront Pages
+- [Home](https://lenka-stores-diwali-ka-dhamaka.vercel.app/): Featured editions, seasonal Diwali Ka Dhamaka combos, fashion wear, electronics, and new launches.
+- [Diwali Ka Dhamaka](https://lenka-stores-diwali-ka-dhamaka.vercel.app/diwali-ka-dhamaka): Direct-sourced firecracker combo packs for pre-booking across Andhra Pradesh and Telangana.
+- [Fashion Wear](https://lenka-stores-diwali-ka-dhamaka.vercel.app/fashion-wear): Streetwear and apparel shipped Pan-India.
+- [Electronics](https://lenka-stores-diwali-ka-dhamaka.vercel.app/electronics): ANC audio and consumer electronics shipped Pan-India.
+- [New Launch](https://lenka-stores-diwali-ka-dhamaka.vercel.app/new-launch): Latest drops and featured releases.
+- [Track Order](https://lenka-stores-diwali-ka-dhamaka.vercel.app/track-order): Live order status tracking by phone number or account.
+- [About](https://lenka-stores-diwali-ka-dhamaka.vercel.app/about): Company background and founder information.
+
+## Lenka Ventures Ecosystem
+- [Lenka Ventures](https://lenka-stores-diwali-ka-dhamaka.vercel.app/brands/lenka-ventures): Umbrella parent group.
+- [Lenka Design Studios](https://lenka-stores-diwali-ka-dhamaka.vercel.app/brands/lenka-design-studios): 2D/3D electrical & civil AutoCAD layouts, CEIG/TSCEIG compliance, custom websites, and billing software.
+- [Lenka Stores](https://lenka-stores-diwali-ka-dhamaka.vercel.app/brands/lenka-stores): E-commerce and seasonal wholesale.
+- [Lenka Capital](https://lenka-stores-diwali-ka-dhamaka.vercel.app/brands/lenka-capital): Long-term equity and short-term trading.
+- [Lenka Ascend](https://lenka-stores-diwali-ka-dhamaka.vercel.app/brands/lenka-ascend): Digital marketing, SEO, and Google Business Profile growth.
+
+## Contact
+- Email: vardhansai8116@gmail.com
+- WhatsApp: +91 89776 27028
