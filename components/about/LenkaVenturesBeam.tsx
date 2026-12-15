@@ -288,7 +288,7 @@ export function LenkaVenturesBeam() {
           delay={0.3}
         />
         <AnimatedBeam
-          containerRef={ascendRef}
+          containerRef={containerRef}
           fromRef={ascendRef}
           toRef={centerRef}
           curvature={0}
