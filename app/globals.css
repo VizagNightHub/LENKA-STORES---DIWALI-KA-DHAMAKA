@@ -957,3 +957,130 @@ MIT License, Copyright (c) vnuny (Diaa)
   fill: white;
   font-size: 1.15em;
 }
+
+/*
+ * From Uiverse.io by preet_7613 - https://uiverse.io/preet_7613/new-cougar-63
+ * MIT License, Copyright (c) preet_7613 (Preet)
+ */
+.lenka-404-face-container {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  background: transparent;
+  color: #f8f6fa;
+}
+
+.lenka-404-face {
+  width: 145px;
+  height: auto;
+}
+
+@media (min-width: 640px) {
+  .lenka-404-face {
+    width: 185px;
+  }
+}
+
+.lenka-404-face__eyes,
+.lenka-404-face__eye-lid,
+.lenka-404-face__mouth-left,
+.lenka-404-face__mouth-right,
+.lenka-404-face__nose,
+.lenka-404-face__pupil {
+  animation: lenka-404-eyes 1s 0.3s forwards;
+}
+
+.lenka-404-face__eye-lid,
+.lenka-404-face__pupil {
+  animation-duration: 4s;
+  animation-delay: 1.3s;
+  animation-iteration-count: infinite;
+}
+
+.lenka-404-face__eye-lid {
+  animation-name: lenka-404-eye-lid;
+}
+.lenka-404-face__mouth-left {
+  animation-name: lenka-404-mouth-left;
+}
+.lenka-404-face__mouth-right {
+  animation-name: lenka-404-mouth-right;
+}
+.lenka-404-face__nose {
+  animation-name: lenka-404-nose;
+}
+.lenka-404-face__pupil {
+  animation-name: lenka-404-pupil;
+}
+
+@keyframes lenka-404-eye-lid {
+  0%,
+  40%,
+  45%,
+  100% {
+    transform: translateY(0);
+  }
+  42.5% {
+    transform: translateY(17.5px);
+  }
+}
+
+@keyframes lenka-404-eyes {
+  from {
+    transform: translateY(112.5px);
+  }
+  to {
+    transform: translateY(15px);
+  }
+}
+
+@keyframes lenka-404-pupil {
+  0%,
+  37.5%,
+  40%,
+  45%,
+  87.5%,
+  100% {
+    stroke-dashoffset: 0;
+    transform: translate(0, 0);
+  }
+  12.5%,
+  25%,
+  62.5%,
+  75% {
+    transform: translate(-35px, 0);
+  }
+  42.5% {
+    stroke-dashoffset: 35;
+    transform: translate(0, 17.5px);
+  }
+}
+
+@keyframes lenka-404-mouth-left {
+  from,
+  50% {
+    stroke-dashoffset: -102;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes lenka-404-mouth-right {
+  from,
+  50% {
+    stroke-dashoffset: 102;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes lenka-404-nose {
+  from {
+    transform: translate(0, 0);
+  }
+  to {
+    transform: translate(0, 22.5px);
+  }
+}
