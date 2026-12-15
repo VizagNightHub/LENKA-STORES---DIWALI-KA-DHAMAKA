@@ -1,6 +1,6 @@
 "use client";
 
-import { collection, getDocs } from "firebase/firestore";
+import { collection, doc, getDocs, onSnapshot } from "firebase/firestore";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   BookOpen,
@@ -38,24 +38,36 @@ const CACHE_TTL_MS = 2 * 60 * 1000;
 
 export const ProductShelf3D = () => {
   const { addItem } = useCart();
-  const [books, setBooks] = useState<ShelfProduct[]>([]);
+  const [allProducts, setAllProducts] = useState<ShelfProduct[]>([]);
+  const [hiddenSlugs, setHiddenSlugs] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
   const [activeBook, setActiveBook] = useState<ShelfProduct | null>(null);
   const [pageIdx, setPageIdx] = useState(0);
 
   useEffect(() => {
-    let active = true;
-
-    const loadShelf = async () => {
-      const applyList = (all: ShelfProduct[]) => {
-        const pinned = all.filter((p) => p.showOnShelf === true);
-        const selected = (pinned.length > 0 ? pinned : all).slice(0, 7);
-        if (active) {
-          setBooks(selected);
-          setLoading(false);
+    const unsubCats = onSnapshot(
+      doc(db, "stats", "categories"),
+      (snap) => {
+        if (!snap.exists()) return;
+        const items = (snap.data()?.items || {}) as Record<
+          string,
+          { slug?: string; active?: boolean }
+        >;
+        const hidden = new Set<string>();
+        for (const [key, row] of Object.entries(items)) {
+          if (row.active === false) {
+            hidden.add((row.slug || key).replace(/^\//, ""));
+          }
         }
-      };
+        setHiddenSlugs(hidden);
+      },
+      () => {
+        // Ignore listener error
+      }
+    );
 
+    let active = true;
+    const loadShelf = async () => {
       try {
         const cached = sessionStorage.getItem(CACHE_KEY);
         if (cached) {
@@ -67,12 +79,15 @@ export const ProductShelf3D = () => {
             Date.now() - parsed.ts < CACHE_TTL_MS &&
             Array.isArray(parsed.data)
           ) {
-            applyList(parsed.data);
+            if (active) {
+              setAllProducts(parsed.data);
+              setLoading(false);
+            }
             return;
           }
         }
       } catch {
-        // Ignore storage errors
+        // Ignore
       }
 
       try {
@@ -81,7 +96,10 @@ export const ProductShelf3D = () => {
           id: d.id,
           ...(d.data() as Omit<ShelfProduct, "id">),
         }));
-        applyList(list);
+        if (active) {
+          setAllProducts(list);
+          setLoading(false);
+        }
         try {
           sessionStorage.setItem(
             CACHE_KEY,
@@ -98,8 +116,13 @@ export const ProductShelf3D = () => {
     loadShelf();
     return () => {
       active = false;
+      unsubCats();
     };
   }, []);
+
+  const visiblePool = allProducts.filter((p) => !hiddenSlugs.has(p.category));
+  const pinned = visiblePool.filter((p) => p.showOnShelf === true);
+  const books = (pinned.length > 0 ? pinned : visiblePool).slice(0, 7);
 
   const openBook = (book: ShelfProduct) => {
     setActiveBook(book);
@@ -174,10 +197,8 @@ export const ProductShelf3D = () => {
                     className="group relative flex w-36 shrink-0 cursor-pointer flex-col overflow-hidden rounded-r-2xl rounded-l-sm border border-[#472847] bg-[#101316] text-left shadow-[8px_12px_24px_rgba(16,19,22,0.55)] transition-shadow hover:shadow-[12px_18px_32px_rgba(43,11,61,0.55)] sm:w-44"
                     style={{ transformStyle: "preserve-3d" }}
                   >
-                    {/* Book Spine Highlight */}
                     <span className="pointer-events-none absolute inset-y-0 left-0 z-10 w-2.5 bg-gradient-to-r from-black/45 via-white/10 to-transparent" />
 
-                    {/* Cover Image */}
                     <div className="relative aspect-[3/4] w-full overflow-hidden bg-[#101316]">
                       <img
                         src={cover}
@@ -210,7 +231,6 @@ export const ProductShelf3D = () => {
                       </div>
                     </div>
 
-                    {/* Ribbon / Page Edge Bottom */}
                     <div className="flex items-center justify-between bg-[#2B0B3D] px-3 py-1.5 pl-4 text-[10px] font-bold text-[#F8F6FA]">
                       <span>Open Edition</span>
                       <span className="text-[#D8CEE0]">
@@ -225,7 +245,6 @@ export const ProductShelf3D = () => {
             </div>
           )}
 
-          {/* Clean Shelf Ledge */}
           <div className="mt-1 h-2.5 w-full rounded-full bg-gradient-to-b from-[#472847] to-[#101316]" />
         </div>
       </div>
@@ -256,7 +275,6 @@ export const ProductShelf3D = () => {
                 <X className="h-4 w-4" />
               </button>
 
-              {/* Left Page: Flipping Image Gallery */}
               <div className="relative flex flex-col justify-between bg-[#101316] p-4 sm:p-6 md:col-span-7">
                 <div className="relative aspect-square w-full overflow-hidden rounded-2xl border border-[#472847] bg-[#101316] shadow-inner">
                   <AnimatePresence mode="wait">
@@ -302,7 +320,6 @@ export const ProductShelf3D = () => {
                   )}
                 </div>
 
-                {/* Page Thumbnails / Flip Indicator */}
                 <div className="mt-3 flex items-center justify-between gap-2">
                   <div className="flex gap-1.5 overflow-x-auto">
                     {activeImages.map((img, i) => (
@@ -332,7 +349,6 @@ export const ProductShelf3D = () => {
                 </div>
               </div>
 
-              {/* Right Page: Product Info & Actions */}
               <div className="flex flex-col justify-between p-5 sm:p-6 md:col-span-5">
                 <div>
                   <span className="inline-block rounded-full border border-[#472847] bg-[#2B0B3D] px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-[#F8F6FA]">
@@ -352,7 +368,7 @@ export const ProductShelf3D = () => {
                       ₹{Number(activeBook.price || 0).toLocaleString("en-IN")}
                     </span>
                     {activeBook.mrp && activeBook.mrp > activeBook.price && (
-                      <span className="text-xs text-[#C4B8CC]/70 line-through">
+                      <span className="text-xs text-[#C4B8CC]/60 line-through">
                         ₹{Number(activeBook.mrp).toLocaleString("en-IN")}
                       </span>
                     )}
