@@ -1,7 +1,7 @@
 "use client";
 
-import { motion } from "framer-motion";
-import { GripHorizontal, Minus, Plus, ShoppingBag, Trash2, X } from "lucide-react";
+import { AnimatePresence, motion } from "framer-motion";
+import { CheckCircle2, GripHorizontal, Minus, Plus, ShoppingBag, Trash2, X } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 
@@ -37,6 +37,8 @@ export const CartProvider = ({ children }: { children: React.ReactNode }) => {
   const [open, setOpen] = useState(false);
   const [pillDismissed, setPillDismissed] = useState(false);
   const [goingCheckout, setGoingCheckout] = useState(false);
+  const [toastName, setToastName] = useState<string | null>(null);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const draggedRef = useRef(false);
 
   useEffect(() => {
@@ -54,13 +56,11 @@ export const CartProvider = ({ children }: { children: React.ReactNode }) => {
     return () => window.removeEventListener("storage", syncFromStorage);
   }, []);
 
-  // Close drawer smoothly after route actually changes
   useEffect(() => {
     setOpen(false);
     setGoingCheckout(false);
   }, [pathname]);
 
-  // Prefetch checkout whenever drawer opens
   useEffect(() => {
     if (open) {
       router.prefetch("/checkout");
@@ -77,6 +77,12 @@ export const CartProvider = ({ children }: { children: React.ReactNode }) => {
     }
   };
 
+  const showAddedToast = (name: string) => {
+    setToastName(name);
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => setToastName(null), 2200);
+  };
+
   const addItem = (item: Omit<GlobalCartItem, "qty">) => {
     setPillDismissed(false);
     const idx = items.findIndex(
@@ -89,6 +95,7 @@ export const CartProvider = ({ children }: { children: React.ReactNode }) => {
     } else {
       persist([...items, { ...item, qty: 1 }]);
     }
+    showAddedToast(item.name);
   };
 
   const updateQty = (id: string, variant: string | undefined, delta: number) => {
@@ -121,11 +128,39 @@ export const CartProvider = ({ children }: { children: React.ReactNode }) => {
     >
       {children}
 
+      {/* Smooth Added-to-Cart Toast */}
+      <AnimatePresence>
+        {toastName && !hideFloatingBar && (
+          <motion.div
+            initial={{ opacity: 0, y: -20, scale: 0.94 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -16, scale: 0.94 }}
+            transition={{ type: "spring", stiffness: 360, damping: 24 }}
+            className="fixed left-1/2 top-4 z-50 flex -translate-x-1/2 items-center gap-2 rounded-full border border-[#472847] bg-[#2B0B3D]/95 px-4 py-2 text-xs font-bold text-[#F8F6FA] shadow-[0_10px_28px_rgba(0,0,0,0.55)] backdrop-blur-xl"
+          >
+            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
+            <span className="max-w-[200px] truncate">{toastName} added</span>
+            <button
+              type="button"
+              onClick={() => {
+                setToastName(null);
+                setOpen(true);
+              }}
+              className="ml-1 cursor-pointer rounded-full bg-[#F8F6FA] px-2.5 py-0.5 text-[10px] font-extrabold text-[#2B0B3D]"
+            >
+              View
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       {/* Draggable & Dismissible Floating Cart Pill */}
       {totalCount > 0 && !hideFloatingBar && !pillDismissed && (
         <motion.div
           drag
           dragMomentum={false}
+          initial={{ scale: 0.85, opacity: 0 }}
+          animate={{ scale: 1, opacity: 1 }}
           onDragStart={() => {
             draggedRef.current = true;
           }}
