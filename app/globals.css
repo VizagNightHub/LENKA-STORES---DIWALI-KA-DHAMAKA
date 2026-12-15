@@ -844,3 +844,116 @@ MIT License, Copyright (c) dovatgabriel (Gabriel)
     animation-timing-function: ease-in;
   }
 }
+
+/*
+From Uiverse.io by vnuny - https://uiverse.io/vnuny/moody-swan-60
+MIT License, Copyright (c) vnuny (Diaa)
+*/
+.lenka-search-container {
+  position: relative;
+  box-sizing: border-box;
+  width: fit-content;
+}
+
+.lenka-search-mainbox {
+  box-sizing: border-box;
+  position: relative;
+  width: 230px;
+  height: 44px;
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: center;
+  justify-content: center;
+  border-radius: 160px;
+  background-color: rgb(0, 0, 0);
+  border: 1px solid #472847;
+  transition: all 0.3s ease;
+}
+
+@media (max-width: 639px) {
+  .lenka-search-mainbox {
+    width: 185px;
+    height: 40px;
+  }
+}
+
+.lenka-search-checkbox:focus {
+  border: none;
+  outline: none;
+}
+
+.lenka-search-checkbox:checked {
+  right: 8px;
+}
+
+.lenka-search-checkbox:checked ~ .lenka-search-mainbox {
+  width: 44px;
+}
+
+@media (max-width: 639px) {
+  .lenka-search-checkbox:checked ~ .lenka-search-mainbox {
+    width: 40px;
+  }
+}
+
+.lenka-search-checkbox:checked ~ .lenka-search-mainbox .lenka-search-input {
+  width: 0;
+  height: 0px;
+  padding-left: 0;
+}
+
+.lenka-search-checkbox:checked ~ .lenka-search-mainbox .lenka-search-icon-container {
+  padding-right: 6px;
+}
+
+.lenka-search-checkbox {
+  box-sizing: border-box;
+  width: 30px;
+  height: 30px;
+  position: absolute;
+  right: 12px;
+  top: 7px;
+  z-index: 9;
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+.lenka-search-input {
+  box-sizing: border-box;
+  height: 100%;
+  width: 170px;
+  background-color: transparent;
+  border: none;
+  outline: none;
+  padding-bottom: 2px;
+  padding-left: 12px;
+  font-size: 0.9em;
+  color: white;
+  transition: all 0.3s ease;
+  font-family: inherit;
+}
+
+@media (max-width: 639px) {
+  .lenka-search-input {
+    width: 130px;
+    font-size: 0.85em;
+  }
+}
+
+.lenka-search-input::placeholder {
+  color: rgba(255, 255, 255, 0.776);
+}
+
+.lenka-search-icon-container {
+  box-sizing: border-box;
+  padding-top: 3px;
+  width: fit-content;
+  transition: all 0.3s ease;
+}
+
+.lenka-search-icon {
+  box-sizing: border-box;
+  fill: white;
+  font-size: 1.15em;
+}
