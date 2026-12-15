@@ -3,7 +3,7 @@
 import { usePathname } from "next/navigation";
 import { PushpinTearFooter } from "@/components/ui/pushpin-tear-footer";
 
-const FOOTER_PATHS = ["/", "/about", "/contact", "/privacy", "/terms"];
+const FOOTER_PATHS = ["/", "/contact", "/privacy", "/terms"];
 
 export const ConditionalFooter = () => {
   const pathname = usePathname() || "/";
