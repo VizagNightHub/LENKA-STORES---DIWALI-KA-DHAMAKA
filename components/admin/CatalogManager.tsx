@@ -16,6 +16,9 @@ import {
   AlertTriangle,
   BarChart3,
   BookOpen,
+  Eye,
+  EyeOff,
+  FolderPlus,
   MessageSquare,
   Pencil,
   Plus,
@@ -49,11 +52,45 @@ interface LiveProduct {
   showOnShelf?: boolean;
 }
 
-const DEFAULT_CATEGORIES = [
-  { slug: "diwali-ka-dhamaka", label: "Diwali Ka Dhamaka" },
-  { slug: "fashion-wear", label: "Fashion Wear" },
-  { slug: "electronics", label: "Electronics" },
-  { slug: "new-launch", label: "New Launch" },
+interface CategoryItem {
+  slug: string;
+  label: string;
+  href: string;
+  active: boolean;
+  icon?: string;
+  isDefault?: boolean;
+}
+
+const DEFAULT_CATEGORIES: CategoryItem[] = [
+  {
+    slug: "diwali-ka-dhamaka",
+    label: "Diwali Ka Dhamaka",
+    href: "/diwali-ka-dhamaka",
+    active: true,
+    isDefault: true,
+  },
+  {
+    slug: "fashion-wear",
+    label: "Fashion Wear",
+    href: "/fashion-wear",
+    active: true,
+    isDefault: true,
+  },
+  {
+    slug: "electronics",
+    label: "Electronics",
+    href: "/electronics",
+    active: true,
+    isDefault: true,
+  },
+  {
+    slug: "new-launch",
+    label: "New Launch",
+    href: "/new-launch",
+    active: true,
+    icon: "🤫",
+    isDefault: true,
+  },
 ];
 
 const QUICK_SIZES = ["XS", "S", "M", "L", "XL", "XXL", "Free Size"];
@@ -65,7 +102,7 @@ function compressPhoto(file: File): Promise<string> {
     reader.onload = () => {
       const img = new Image();
       img.onload = () => {
-        const maxW = 720;
+        const maxW = 640;
         const scale = Math.min(1, maxW / img.width);
         const canvas = document.createElement("canvas");
         canvas.width = img.width * scale;
@@ -73,7 +110,7 @@ function compressPhoto(file: File): Promise<string> {
         const ctx = canvas.getContext("2d");
         if (!ctx) return reject(new Error("Canvas error"));
         ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        resolve(canvas.toDataURL("image/jpeg", 0.72));
+        resolve(canvas.toDataURL("image/jpeg", 0.7));
       };
       img.onerror = reject;
       img.src = reader.result as string;
@@ -90,6 +127,16 @@ function getProductStock(p: LiveProduct): number {
 
 export const CatalogManager = () => {
   const [products, setProducts] = useState<LiveProduct[]>([]);
+  const [categoryDocs, setCategoryDocs] = useState<
+    Record<
+      string,
+      { title?: string; href?: string; active?: boolean; icon?: string }
+    >
+  >({});
+  const [newCatTitle, setNewCatTitle] = useState("");
+  const [newCatIcon, setNewCatIcon] = useState("");
+  const [catSaving, setCatSaving] = useState(false);
+
   const [editingId, setEditingId] = useState<string | null>(null);
   const [category, setCategory] = useState("diwali-ka-dhamaka");
   const [customCategoryName, setCustomCategoryName] = useState("");
@@ -125,19 +172,132 @@ export const CatalogManager = () => {
         }))
       );
     });
-    return () => unsub1();
+
+    const unsub2 = onSnapshot(collection(db, "categories"), (snap) => {
+      const map: Record<
+        string,
+        { title?: string; href?: string; active?: boolean; icon?: string }
+      > = {};
+      snap.docs.forEach((d) => {
+        const data = d.data() as {
+          slug?: string;
+          title?: string;
+          href?: string;
+          active?: boolean;
+          icon?: string;
+        };
+        const slug = (data.slug || d.id).replace(/^\//, "");
+        map[slug] = data;
+      });
+      setCategoryDocs(map);
+    });
+
+    return () => {
+      unsub1();
+      unsub2();
+    };
   }, []);
+
+  // Merge default categories + Firestore categories
+  const managedCategories: CategoryItem[] = (() => {
+    const map = new Map<string, CategoryItem>();
+    for (const def of DEFAULT_CATEGORIES) {
+      const override = categoryDocs[def.slug];
+      map.set(def.slug, {
+        ...def,
+        label: override?.title || def.label,
+        active: override?.active !== false,
+        icon: override?.icon ?? def.icon,
+      });
+    }
+    for (const [slug, docData] of Object.entries(categoryDocs)) {
+      if (!map.has(slug)) {
+        map.set(slug, {
+          slug,
+          label:
+            docData.title ||
+            slug.replace(/-/g, " ").replace(/\b\w/g, (m) => m.toUpperCase()),
+          href: docData.href || `/shop?cat=${slug}`,
+          active: docData.active !== false,
+          icon: docData.icon,
+          isDefault: false,
+        });
+      }
+    }
+    return Array.from(map.values());
+  })();
 
   const allCategorySlugs = Array.from(
     new Set([
-      ...DEFAULT_CATEGORIES.map((c) => c.slug),
+      ...managedCategories.map((c) => c.slug),
       ...products.map((p) => p.category).filter(Boolean),
     ])
   );
 
   const getCategoryLabel = (slug: string) =>
-    DEFAULT_CATEGORIES.find((c) => c.slug === slug)?.label ||
+    managedCategories.find((c) => c.slug === slug)?.label ||
     slug.replace(/-/g, " ").replace(/\b\w/g, (m) => m.toUpperCase());
+
+  const clearCatCache = () => {
+    try {
+      sessionStorage.removeItem("lenka_categories_config");
+    } catch {
+      // Ignore storage error
+    }
+  };
+
+  const handleToggleCategory = async (cat: CategoryItem) => {
+    await setDoc(
+      doc(db, "categories", cat.slug),
+      {
+        slug: cat.slug,
+        title: cat.label,
+        href: cat.href,
+        icon: cat.icon || null,
+        active: !cat.active,
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true }
+    );
+    clearCatCache();
+  };
+
+  const handleAddCategory = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const title = newCatTitle.trim();
+    if (!title) return;
+    const slug =
+      title
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-|-$/g, "") || "custom-category";
+
+    setCatSaving(true);
+    try {
+      await setDoc(
+        doc(db, "categories", slug),
+        {
+          slug,
+          title,
+          href: `/shop?cat=${slug}`,
+          icon: newCatIcon.trim() || null,
+          active: true,
+          createdAt: serverTimestamp(),
+        },
+        { merge: true }
+      );
+      clearCatCache();
+      setNewCatTitle("");
+      setNewCatIcon("");
+    } finally {
+      setCatSaving(false);
+    }
+  };
+
+  const handleDeleteCustomCategory = async (slug: string) => {
+    await deleteDoc(doc(db, "categories", slug));
+    clearCatCache();
+  };
 
   const resetForm = () => {
     setEditingId(null);
@@ -160,8 +320,8 @@ export const CatalogManager = () => {
 
   const startEdit = (p: LiveProduct) => {
     setEditingId(p.id);
-    const isDefault = DEFAULT_CATEGORIES.some((c) => c.slug === p.category);
-    if (isDefault) {
+    const isKnown = managedCategories.some((c) => c.slug === p.category);
+    if (isKnown) {
       setCategory(p.category);
       setCustomCategoryName("");
     } else {
@@ -353,7 +513,107 @@ export const CatalogManager = () => {
       : products.filter((p) => p.category === listFilter);
 
   return (
-    <div className="mt-6 space-y-10">
+    <div className="mt-6 space-y-8">
+      {/* Storefront Categories Visibility (ON/OFF) & Add New Category */}
+      <div className="rounded-2xl border border-white/10 bg-zinc-900/80 p-5 sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h2 className="flex items-center gap-2 text-base font-bold text-white">
+              <FolderPlus className="h-5 w-5 text-[#FFD54A]" />
+              Storefront Categories (Show / Hide &amp; Add New)
+            </h2>
+            <p className="text-xs text-zinc-400">
+              Turn any category OFF to hide it from the main website &amp; Shop page. Turn ON to show it again.
+            </p>
+          </div>
+        </div>
+
+        {/* Category ON/OFF Grid */}
+        <div className="mt-4 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+          {managedCategories.map((cat) => (
+            <div
+              key={cat.slug}
+              className={`flex items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 transition ${
+                cat.active
+                  ? "border-emerald-500/30 bg-emerald-950/20"
+                  : "border-red-500/30 bg-red-950/20 opacity-75"
+              }`}
+            >
+              <div className="min-w-0">
+                <p className="truncate text-xs font-bold text-white">
+                  {cat.icon ? `${cat.icon} ` : ""}
+                  {cat.label}
+                </p>
+                <p className="truncate text-[10px] text-zinc-400">/{cat.slug}</p>
+              </div>
+
+              <div className="flex shrink-0 items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => handleToggleCategory(cat)}
+                  className={`inline-flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-bold transition ${
+                    cat.active
+                      ? "bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30"
+                      : "bg-red-500/20 text-red-300 hover:bg-red-500/30"
+                  }`}
+                >
+                  {cat.active ? (
+                    <>
+                      <Eye className="h-3 w-3" /> ON
+                    </>
+                  ) : (
+                    <>
+                      <EyeOff className="h-3 w-3" /> OFF
+                    </>
+                  )}
+                </button>
+
+                {!cat.isDefault && (
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteCustomCategory(cat.slug)}
+                    title="Delete custom category"
+                    className="cursor-pointer rounded-lg border border-red-500/20 bg-red-500/10 p-1 text-red-400 hover:bg-red-500/20"
+                  >
+                    <Trash2 className="h-3 w-3" />
+                  </button>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+
+        {/* Add New Category Bar */}
+        <form
+          onSubmit={handleAddCategory}
+          className="mt-4 flex flex-wrap items-center gap-2 border-t border-white/10 pt-4"
+        >
+          <input
+            type="text"
+            placeholder="New Category Name (e.g. Gift Hampers)"
+            value={newCatTitle}
+            onChange={(e) => setNewCatTitle(e.target.value)}
+            required
+            className="min-w-[200px] flex-1 rounded-xl border border-white/15 bg-black/50 px-3.5 py-2 text-xs text-white outline-none focus:border-[#FFD54A]"
+          />
+          <input
+            type="text"
+            placeholder="Emoji / Symbol (optional e.g. 🎁)"
+            value={newCatIcon}
+            onChange={(e) => setNewCatIcon(e.target.value)}
+            className="w-44 rounded-xl border border-white/15 bg-black/50 px-3.5 py-2 text-xs text-white outline-none focus:border-[#FFD54A]"
+          />
+          <button
+            type="submit"
+            disabled={catSaving}
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#FFD54A] px-4 py-2 text-xs font-bold text-black hover:bg-[#ffdf70] disabled:opacity-50"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            {catSaving ? "Adding..." : "Add Category"}
+          </button>
+        </form>
+      </div>
+
       {/* Digital Display + Interactive Stock Graph + Restock Advisor */}
       <div className="rounded-2xl border border-white/10 bg-zinc-900/80 p-5 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
@@ -508,9 +768,9 @@ export const CatalogManager = () => {
             }}
             className="w-full rounded-xl border border-white/15 bg-black/50 px-4 py-3 text-sm text-white outline-none focus:border-[#FFD54A]"
           >
-            {DEFAULT_CATEGORIES.map((c) => (
+            {managedCategories.map((c) => (
               <option key={c.slug} value={c.slug} className="bg-zinc-900">
-                {c.label}
+                {c.label} {!c.active ? "(Hidden)" : ""}
               </option>
             ))}
             <option value="__custom__" className="bg-zinc-900">
