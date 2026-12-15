@@ -83,9 +83,9 @@ export const PrismaHero = () => {
 
   return (
     <section className="w-full bg-[#101316] p-2 sm:p-3">
-      {/* Top Bar: ABOVE the Video, High z-index so Search/Profile/Menu always work */}
+      {/* Top Bar: ABOVE the Video */}
       <header className="relative z-40 flex items-center justify-between gap-2 px-1 py-2 sm:px-3">
-        <Link href="/" aria-label="LENKA STORE Home" className="shrink-0">
+        <Link href="/" aria-label="LENKA STORES Home" className="shrink-0">
           <LenkaLogo compact />
         </Link>
 
@@ -111,7 +111,7 @@ export const PrismaHero = () => {
         </div>
       </header>
 
-      {/* P1: Clean Video Hero (Zero Overlays Blocking Video) */}
+      {/* P1: Clean Video Hero */}
       <div className="relative z-10 mt-1.5 aspect-video max-h-[58vh] w-full overflow-hidden rounded-2xl border border-[#2E1A2E] bg-[#101316] shadow-[0_10px_32px_rgba(0,0,0,0.45)] md:rounded-[2rem]">
         <video
           autoPlay
@@ -125,15 +125,15 @@ export const PrismaHero = () => {
         </video>
       </div>
 
-      {/* Brand Title & CTA: BELOW the Video, Clean Dark Slate */}
+      {/* Brand Title & CTA: BELOW the Video */}
       <div className="relative z-10 px-2 pb-2 pt-3 sm:px-4 md:pt-4">
         <div className="grid grid-cols-12 items-center gap-3 sm:gap-4">
           <div className="col-span-12 lg:col-span-8">
             <h1
-              className="font-medium leading-[0.9] tracking-[-0.06em] text-[10.5vw] sm:text-[8.5vw] md:text-[6.5vw] lg:text-[5.2vw]"
+              className="font-medium leading-[0.9] tracking-[-0.06em] text-[10vw] sm:text-[8vw] md:text-[6.2vw] lg:text-[5vw]"
               style={{ color: "#F8F6FA" }}
             >
-              <WordsPullUp text="LENKA STORE" showAsterisk />
+              <WordsPullUp text="LENKA STORES" showAsterisk />
             </h1>
           </div>
 
@@ -144,7 +144,7 @@ export const PrismaHero = () => {
               transition={{ duration: 0.6, delay: 0.2 }}
               className="text-xs font-medium tracking-wide text-[#D8CEE0] sm:text-sm md:text-base"
             >
-              Lenka Stores Diwali Ka Dhamaka
+              Official Store · Lenka Ventures
             </motion.p>
 
             <motion.button
@@ -218,7 +218,7 @@ export const PrismaHero = () => {
                   </Link>
                 ) : (
                   <span className="text-[11px] font-semibold uppercase tracking-widest text-[#D8CEE0]">
-                    LENKA STORE FEATURED
+                    LENKA STORES FEATURED
                   </span>
                 )}
 
