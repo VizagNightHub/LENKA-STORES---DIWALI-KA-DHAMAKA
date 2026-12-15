@@ -16,7 +16,6 @@ import {
   Calendar,
   CheckCircle2,
   Package,
-  Search,
   Truck,
   XCircle,
 } from "lucide-react";
@@ -26,7 +25,9 @@ import {
   CancellableOrder,
   CancelOrderModal,
 } from "@/components/orders/CancelOrderModal";
+import { DeliveryTruckAnimation } from "@/components/ui/DeliveryTruckAnimation";
 import { LenkaLogo } from "@/components/ui/LenkaLogo";
+import { TruckTrackLoader } from "@/components/ui/TruckTrackLoader";
 import { auth, db } from "@/lib/firebase";
 
 interface TrackedOrder {
@@ -64,6 +65,22 @@ function getStepIndex(status?: string) {
   if (status === "DISPATCHED") return 1;
   if (status === "CONFIRMED") return 0;
   return -1;
+}
+
+function getTruckCaption(status?: string) {
+  if (status === "COMPLETED" || status === "DELIVERED") {
+    return "Delivery Completed!";
+  }
+  if (status === "IN_TRANSIT" || status === "OUT_FOR_DELIVERY") {
+    return "Out for Delivery — On the way to you!";
+  }
+  if (status === "DISPATCHED") {
+    return "Dispatched from Warehouse";
+  }
+  if (status === "CONFIRMED") {
+    return "Order Confirmed — Preparing Dispatch";
+  }
+  return "Payment Received — Verifying UTR";
 }
 
 export default function TrackOrderPage() {
@@ -272,17 +289,17 @@ export default function TrackOrderPage() {
             <button
               type="submit"
               disabled={loading}
-              className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-full border border-[#472847] bg-[#2B0B3D] py-3 text-sm font-bold text-[#F8F6FA] transition hover:bg-[#3B1254] disabled:opacity-50"
+              className="btn-shimmer inline-flex w-full cursor-pointer items-center justify-center gap-2.5 rounded-full border border-[#472847] bg-[#2B0B3D] py-2.5 text-sm font-bold text-[#F8F6FA] transition hover:bg-[#3B1254] disabled:opacity-50"
             >
-              <Search className="h-4 w-4" />
-              {loading ? "Checking Order..." : "Track Order"}
+              <TruckTrackLoader compact />
+              <span>{loading ? "Checking Order..." : "Track Order"}</span>
             </button>
           </form>
         )}
 
-        {loading && results.length === 0 && (
-          <div className="mt-6 rounded-2xl border border-[#472847] bg-[#2E1A2E] p-6 text-center text-sm text-[#C4B8CC]">
-            Loading your live orders...
+        {loading && (
+          <div className="mt-6">
+            <DeliveryTruckAnimation caption="Fetching your live order details..." />
           </div>
         )}
 
@@ -321,6 +338,12 @@ export default function TrackOrderPage() {
                     ₹{Number(order.totalAmount || 0).toLocaleString("en-IN")}
                   </span>
                 </div>
+
+                {!isCancelled && (
+                  <div className="mt-4">
+                    <DeliveryTruckAnimation caption={getTruckCaption(order.status)} />
+                  </div>
+                )}
 
                 {isCancelled ? (
                   <div className="mt-4 space-y-1 rounded-xl border border-rose-500/30 bg-rose-950/30 p-3 text-xs text-rose-300">
@@ -391,7 +414,7 @@ export default function TrackOrderPage() {
                   <div className="mt-4 space-y-1 border-t border-[#472847] pt-3 text-xs text-[#C4B8CC]">
                     {order.items.map((it, i) => (
                       <p key={i}>
-                        • {it.name}
+                        - {it.name}
                         {it.variant ? ` (${it.variant})` : ""} ×{" "}
                         {it.quantity ?? it.qty ?? 1}
                       </p>
