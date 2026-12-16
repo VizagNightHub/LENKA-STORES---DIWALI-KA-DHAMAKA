@@ -16,13 +16,14 @@ import {
   Tag,
   Users,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { AdminStats } from "@/components/admin/AdminStats";
 import { AdsManager } from "@/components/admin/AdsManager";
 import { CatalogManager } from "@/components/admin/CatalogManager";
 import { CouponsAndCharges } from "@/components/admin/CouponsAndCharges";
 import { CustomersManager } from "@/components/admin/CustomersManager";
 import { FeedbackManager } from "@/components/admin/FeedbackManager";
+import MagicBento, { type MagicBentoItem } from "@/components/admin/MagicBento";
 import { OrderRecord, OrdersManager } from "@/components/admin/OrdersManager";
 import { auth, db } from "@/lib/firebase";
 
@@ -36,6 +37,7 @@ export default function AdminDashboardPage() {
     "orders" | "products" | "ads" | "coupons" | "customers" | "feedback"
   >("orders");
   const [orders, setOrders] = useState<OrderRecord[]>([]);
+  const [showBento, setShowBento] = useState(true);
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (u) => {
@@ -76,6 +78,85 @@ export default function AdminDashboardPage() {
       setAuthError("Invalid admin credentials.");
     }
   };
+
+  const paidOrders = orders.filter(
+    (o) =>
+      o.status === "CONFIRMED" ||
+      o.status === "DISPATCHED" ||
+      o.status === "IN_TRANSIT" ||
+      o.status === "COMPLETED"
+  );
+  const completedOrders = orders.filter((o) => o.status === "COMPLETED");
+  const pendingOrders = orders.filter(
+    (o) => !o.status || o.status === "PENDING_VERIFICATION"
+  );
+  const collectedCash = paidOrders.reduce(
+    (sum, o) => sum + (Number(o.totalAmount) || 0),
+    0
+  );
+  const pendingCash = pendingOrders.reduce(
+    (sum, o) => sum + (Number(o.totalAmount) || 0),
+    0
+  );
+
+  const bentoItems: MagicBentoItem[] = useMemo(
+    () => [
+      {
+        id: "analytics",
+        title: "Store Analytics",
+        description: `${orders.length} orders · ₹${collectedCash.toLocaleString("en-IN")} collected`,
+        visual: "analytics",
+        onClick: () => setTab("orders"),
+      },
+      {
+        id: "cashflow",
+        title: "Weekly Revenue",
+        description: `${paidOrders.length} paid · ₹${pendingCash.toLocaleString("en-IN")} pending`,
+        visual: "dashboard",
+        onClick: () => setTab("orders"),
+      },
+      {
+        id: "operations",
+        title: "Catalog & Promos",
+        description: "Manage products, stock variants, categories & pricing",
+        visual: "collaboration",
+        colSpan: 2,
+        rowSpan: 2,
+        onClick: () => setTab("products"),
+      },
+      {
+        id: "pipeline",
+        title: "Order Fulfillment",
+        description: `${pendingOrders.length} awaiting UTR verify · ${completedOrders.length} completed`,
+        visual: "automation",
+        colSpan: 2,
+        rowSpan: 2,
+        onClick: () => setTab("orders"),
+      },
+      {
+        id: "integrations",
+        title: "Ads & Coupons",
+        description: "Hero banners, promo codes & delivery charges",
+        visual: "integration",
+        onClick: () => setTab("ads"),
+      },
+      {
+        id: "security",
+        title: "Customers & Reviews",
+        description: "Customer directory, profiles & store feedback",
+        visual: "security",
+        onClick: () => setTab("customers"),
+      },
+    ],
+    [
+      orders.length,
+      collectedCash,
+      paidOrders.length,
+      pendingCash,
+      pendingOrders.length,
+      completedOrders.length,
+    ]
+  );
 
   if (authLoading) {
     return (
@@ -124,26 +205,6 @@ export default function AdminDashboardPage() {
     );
   }
 
-  const paidOrders = orders.filter(
-    (o) =>
-      o.status === "CONFIRMED" ||
-      o.status === "DISPATCHED" ||
-      o.status === "IN_TRANSIT" ||
-      o.status === "COMPLETED"
-  );
-  const completedOrders = orders.filter((o) => o.status === "COMPLETED");
-  const pendingOrders = orders.filter(
-    (o) => !o.status || o.status === "PENDING_VERIFICATION"
-  );
-  const collectedCash = paidOrders.reduce(
-    (sum, o) => sum + (Number(o.totalAmount) || 0),
-    0
-  );
-  const pendingCash = pendingOrders.reduce(
-    (sum, o) => sum + (Number(o.totalAmount) || 0),
-    0
-  );
-
   return (
     <div className="min-h-screen bg-[#09090b] px-4 py-8 text-white sm:px-8">
       <div className="mx-auto max-w-6xl">
@@ -156,6 +217,13 @@ export default function AdminDashboardPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShowBento((v) => !v)}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-white/15 bg-zinc-900 px-4 py-2 text-xs font-semibold text-zinc-300 transition hover:bg-zinc-800"
+            >
+              {showBento ? "Hide Bento" : "Show Bento"}
+            </button>
             <button
               onClick={() => setTab("orders")}
               className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold transition ${
@@ -231,6 +299,28 @@ export default function AdminDashboardPage() {
             </button>
           </div>
         </div>
+
+        {showBento && (
+          <div className="mt-6">
+            <MagicBento
+              items={bentoItems}
+              columns={4}
+              rowHeight={200}
+              gap={12}
+              radius={20}
+              enableBorderGlow
+              enableSpotlight
+              spotlightRadius={300}
+              clickEffect
+              enableStars={false}
+              particleCount={24}
+              enableTilt={false}
+              enableMagnetism={false}
+              textAutoHide
+              intro
+            />
+          </div>
+        )}
 
         <AdminStats
           showOrderStats={tab === "orders"}
