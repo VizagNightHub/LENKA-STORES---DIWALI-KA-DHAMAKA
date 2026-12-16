@@ -305,7 +305,7 @@ const Stage = ({
         t: event.timeStamp,
       });
       if (pointers.size === 2 && s.zoom) {
-        const [a, b] = [...pointers.values()];
+        const [a, b] = Array.from(pointers.values());
         pinchStart = Math.hypot(a.x - b.x, a.y - b.y);
         zoomStart = motion.zoomGoal;
         motion.dragging = false;
@@ -342,7 +342,7 @@ const Stage = ({
         last.y = event.clientY;
         last.t = event.timeStamp;
         if (pointers.size === 2 && s.zoom && pinchStart > 0) {
-          const [a, b] = [...pointers.values()];
+          const [a, b] = Array.from(pointers.values());
           const distance = Math.hypot(a.x - b.x, a.y - b.y);
           motion.zoomGoal = THREE.MathUtils.clamp(
             (zoomStart * distance) / pinchStart,
