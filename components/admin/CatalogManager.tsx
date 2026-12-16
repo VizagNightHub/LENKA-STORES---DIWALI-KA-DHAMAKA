@@ -13,7 +13,6 @@ import {
   setDoc,
   updateDoc,
 } from "firebase/firestore";
-import { getDownloadURL, ref, uploadBytesResumable } from "firebase/storage";
 import {
   AlertTriangle,
   BarChart3,
@@ -32,7 +31,10 @@ import {
 import { useEffect, useState } from "react";
 import { ProductReviewsModal } from "@/components/product/ProductReviewsModal";
 import { SUBCATEGORIES } from "@/data/subcategories";
-import { db, storage } from "@/lib/firebase";
+import { db } from "@/lib/firebase";
+
+const CLOUDINARY_CLOUD_NAME = "vn9omrij";
+const CLOUDINARY_UPLOAD_PRESET = "lenka_3d_models";
 
 interface VariantOption {
   label: string;
@@ -481,45 +483,57 @@ export const CatalogManager = () => {
       return;
     }
 
-    if (file.size > 25 * 1024 * 1024) {
-      setModelUploadError("3D file must be under 25 MB for fast mobile loading.");
+    if (file.size > 10 * 1024 * 1024) {
+      setModelUploadError(
+        "3D file must be under 10 MB (Cloudinary free limit). Compress .glb at gltf.report or paste a /models/... URL."
+      );
       return;
     }
 
     setModelUploading(true);
     setModelUploadPct(0);
 
-    const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
-    const storageRef = ref(storage, `models/${Date.now()}-${safeName}`);
-    const task = uploadBytesResumable(storageRef, file);
+    const formData = new FormData();
+    formData.append("file", file);
+    formData.append("upload_preset", CLOUDINARY_UPLOAD_PRESET);
 
-    task.on(
-      "state_changed",
-      (snapshot) => {
-        const pct = Math.round(
-          (snapshot.bytesTransferred / Math.max(snapshot.totalBytes, 1)) * 100
-        );
-        setModelUploadPct(pct);
-      },
-      (err) => {
-        setModelUploading(false);
-        setModelUploadError(
-          `Upload failed (${err.message}). Enable Firebase Storage or paste a /models/... URL below.`
-        );
-      },
-      async () => {
-        try {
-          const url = await getDownloadURL(task.snapshot.ref);
-          setModel3dUrl(url);
-        } catch (err) {
-          setModelUploadError(
-            err instanceof Error ? err.message : "Could not get 3D file URL."
-          );
-        } finally {
-          setModelUploading(false);
-        }
-      }
+    const xhr = new XMLHttpRequest();
+    xhr.open(
+      "POST",
+      `https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD_NAME}/raw/upload`
     );
+
+    xhr.upload.onprogress = (ev) => {
+      if (ev.lengthComputable) {
+        setModelUploadPct(Math.round((ev.loaded / ev.total) * 100));
+      }
+    };
+
+    xhr.onload = () => {
+      setModelUploading(false);
+      try {
+        const res = JSON.parse(xhr.responseText) as {
+          secure_url?: string;
+          error?: { message?: string };
+        };
+        if (xhr.status >= 200 && xhr.status < 300 && res.secure_url) {
+          setModel3dUrl(res.secure_url);
+        } else {
+          setModelUploadError(
+            res.error?.message || "Cloudinary upload failed. Try again."
+          );
+        }
+      } catch {
+        setModelUploadError("Invalid response from Cloudinary.");
+      }
+    };
+
+    xhr.onerror = () => {
+      setModelUploading(false);
+      setModelUploadError("Network error while uploading 3D model.");
+    };
+
+    xhr.send(formData);
   };
 
   const handleSaveProduct = async (e: React.FormEvent) => {
@@ -1134,7 +1148,7 @@ export const CatalogManager = () => {
             </div>
           )}
 
-          {/* 3D Model (.glb / .gltf / .fbx / .obj) Upload */}
+          {/* 3D Model (.glb / .gltf / .fbx / .obj) Upload via Cloudinary */}
           <div className="space-y-2 rounded-xl border border-purple-500/30 bg-black/40 p-3.5">
             <div className="flex items-center justify-between">
               <p className="flex items-center gap-1.5 text-xs font-semibold text-purple-300">
@@ -1185,7 +1199,7 @@ export const CatalogManager = () => {
 
             <input
               type="text"
-              placeholder="Or paste .glb URL (e.g. /models/shoe.glb)"
+              placeholder="3D Model URL (auto-filled after upload or paste /models/...)"
               value={model3dUrl}
               onChange={(e) => setModel3dUrl(e.target.value)}
               className="w-full rounded-lg border border-white/10 bg-zinc-900/90 px-3 py-1.5 text-xs text-white outline-none focus:border-purple-400"
