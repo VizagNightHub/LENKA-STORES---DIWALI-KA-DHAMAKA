@@ -4,13 +4,16 @@ import { NewtonsCradleLoader } from "@/components/ui/NewtonsCradleLoader";
 import { collection, doc, getDoc, getDocs, orderBy, query } from "firebase/firestore";
 import {
   ArrowLeft,
+  Box,
   Check,
   ShieldCheck,
   ShoppingBag,
   Star,
   Truck,
+  X,
   Zap,
 } from "lucide-react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -22,6 +25,15 @@ import { ShareProductButton } from "@/components/product/ShareProductButton";
 import { FavoriteButton } from "@/components/ui/FavoriteButton";
 import { LenkaLogo } from "@/components/ui/LenkaLogo";
 import { db } from "@/lib/firebase";
+
+const ModelViewer = dynamic(() => import("@/components/ui/ModelViewer"), {
+  ssr: false,
+  loading: () => (
+    <div className="flex h-full w-full items-center justify-center text-xs text-[#C4B8CC]">
+      Loading 3D Model...
+    </div>
+  ),
+});
 
 interface VariantOption {
   label: string;
@@ -39,6 +51,7 @@ interface ProductDetail {
   mrp?: number;
   badge?: string;
   images?: string[];
+  model3dUrl?: string;
   items?: string[];
   variants?: VariantOption[];
 }
@@ -61,6 +74,7 @@ export default function ProductDetailPage() {
   const [loading, setLoading] = useState(true);
   const [selectedVariant, setSelectedVariant] = useState<string>("");
   const [showReviewsModal, setShowReviewsModal] = useState(false);
+  const [show3DModal, setShow3DModal] = useState(false);
 
   const loadReviews = async (pid: string) => {
     try {
@@ -222,6 +236,16 @@ export default function ProductDetailPage() {
                 <span className="absolute left-3 top-3 rounded-full border border-[#472847] bg-[#2B0B3D] px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-[#F8F6FA]">
                   {product.badge}
                 </span>
+              )}
+              {product.model3dUrl && (
+                <button
+                  type="button"
+                  onClick={() => setShow3DModal(true)}
+                  className="btn-shimmer absolute bottom-3 right-3 inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[#C4B8CC]/70 bg-[#2B0B3D]/95 px-3.5 py-1.5 text-xs font-bold text-[#F8F6FA] shadow-[0_6px_20px_rgba(0,0,0,0.6)] backdrop-blur-md transition hover:bg-[#3B1254]"
+                >
+                  <Box className="h-3.5 w-3.5" />
+                  3D View (360°)
+                </button>
               )}
             </div>
           </div>
@@ -411,6 +435,68 @@ export default function ProductDetailPage() {
           )}
         </section>
       </div>
+
+      {/* Half-Screen 3D Model Viewer Popup */}
+      {show3DModal && product.model3dUrl && (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 backdrop-blur-sm sm:items-center sm:p-4"
+          onClick={() => setShow3DModal(false)}
+        >
+          <div
+            className="w-full max-w-2xl rounded-t-3xl border-2 border-[#472847] bg-[#101316] p-4 shadow-[0_-12px_40px_rgba(43,11,61,0.5)] sm:rounded-3xl sm:p-6"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-3 border-b border-[#472847] pb-3">
+              <div>
+                <p className="text-[11px] font-bold uppercase tracking-wider text-[#C4B8CC]">
+                  Interactive 3D View
+                </p>
+                <h3 className="text-base font-bold text-[#F8F6FA] sm:text-lg">
+                  {product.name}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShow3DModal(false)}
+                aria-label="Close 3D Viewer"
+                className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border border-[#472847] bg-[#2E1A2E] text-[#F8F6FA] hover:bg-[#3B1254]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="mt-3 h-[55vh] max-h-[460px] min-h-[320px] w-full overflow-hidden rounded-2xl border border-[#472847] bg-[#2E1A2E]/35">
+              <ModelViewer
+                url={product.model3dUrl}
+                width="100%"
+                height="100%"
+                environment="studio"
+                autoRotate
+                environmentIntensity={1}
+                exposure={1}
+                intro="rise"
+                autoRotateSpeed={0.4}
+                autoRotateDelay={2}
+                dragRotate
+                turntable={false}
+                zoom
+                hoverTilt={0.15}
+                float={0.3}
+                shadow
+                shadowOpacity={0.45}
+                fit={0.8}
+                startAngle={-35}
+                tilt={12}
+                resetOnDoubleClick
+              />
+            </div>
+
+            <p className="mt-2.5 text-center text-[11px] text-[#C4B8CC]">
+              Drag to rotate 360° • Pinch to zoom • Double-tap to reset
+            </p>
+          </div>
+        </div>
+      )}
 
       {showReviewsModal && (
         <ProductReviewsModal
