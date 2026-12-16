@@ -8,6 +8,8 @@
     "start": "next start"
   },
   "dependencies": {
+    "@hugeicons/core-free-icons": "^4.5.0",
+    "@hugeicons/react": "^1.1.11",
     "firebase": "^10.14.1",
     "framer-motion": "^11.11.0",
     "lucide-react": "^0.454.0",
