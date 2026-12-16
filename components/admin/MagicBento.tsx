@@ -21,9 +21,7 @@ import {
   useMemo,
   useRef,
   useState,
-} from "react";
-
-import "./MagicBento.css";
+} from "react"
 
 const useIsomorphicLayoutEffect =
   typeof window === "undefined" ? useEffect : useLayoutEffect;
