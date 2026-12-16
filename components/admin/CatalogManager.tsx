@@ -3,6 +3,7 @@
 import {
   addDoc,
   collection,
+  deleteDoc,
   deleteField,
   doc,
   onSnapshot,
@@ -11,12 +12,13 @@ import {
   serverTimestamp,
   setDoc,
   updateDoc,
-  deleteDoc,
 } from "firebase/firestore";
+import { getDownloadURL, ref, uploadBytesResumable } from "firebase/storage";
 import {
   AlertTriangle,
   BarChart3,
   BookOpen,
+  Box,
   Eye,
   EyeOff,
   FolderPlus,
@@ -30,7 +32,7 @@ import {
 import { useEffect, useState } from "react";
 import { ProductReviewsModal } from "@/components/product/ProductReviewsModal";
 import { SUBCATEGORIES } from "@/data/subcategories";
-import { db } from "@/lib/firebase";
+import { db, storage } from "@/lib/firebase";
 
 interface VariantOption {
   label: string;
@@ -49,6 +51,7 @@ interface LiveProduct {
   itemCount?: string;
   items?: string[];
   images: string[];
+  model3dUrl?: string | null;
   variants?: VariantOption[];
   showOnShelf?: boolean;
 }
@@ -156,6 +159,10 @@ export const CatalogManager = () => {
   const [itemCount, setItemCount] = useState("");
   const [itemsText, setItemsText] = useState("");
   const [images, setImages] = useState<string[]>([]);
+  const [model3dUrl, setModel3dUrl] = useState("");
+  const [modelUploading, setModelUploading] = useState(false);
+  const [modelUploadPct, setModelUploadPct] = useState(0);
+  const [modelUploadError, setModelUploadError] = useState("");
   const [variants, setVariants] = useState<VariantOption[]>([]);
   const [showOnShelf, setShowOnShelf] = useState(false);
   const [customVariantLabel, setCustomVariantLabel] = useState("");
@@ -253,7 +260,6 @@ export const CatalogManager = () => {
     setCatError("");
     const nextActive = !cat.active;
 
-    // Optimistic update so button responds immediately
     setCategoryDocs((prev) => ({
       ...prev,
       [cat.slug]: {
@@ -364,6 +370,10 @@ export const CatalogManager = () => {
     setItemCount("");
     setItemsText("");
     setImages([]);
+    setModel3dUrl("");
+    setModelUploading(false);
+    setModelUploadPct(0);
+    setModelUploadError("");
     setVariants([]);
     setShowOnShelf(false);
     setCustomVariantLabel("");
@@ -389,6 +399,8 @@ export const CatalogManager = () => {
     setItemCount(p.itemCount || "");
     setItemsText(Array.isArray(p.items) ? p.items.join("\n") : "");
     setImages(Array.isArray(p.images) ? p.images : []);
+    setModel3dUrl(p.model3dUrl || "");
+    setModelUploadError("");
     setVariants(Array.isArray(p.variants) ? p.variants : []);
     setShowOnShelf(Boolean(p.showOnShelf));
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -458,9 +470,61 @@ export const CatalogManager = () => {
     setImages((prev) => [...prev, ...compressed].slice(0, 4));
   };
 
+  const handleModelUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setModelUploadError("");
+
+    const ext = file.name.split(".").pop()?.toLowerCase() || "";
+    if (!["glb", "gltf", "fbx", "obj"].includes(ext)) {
+      setModelUploadError("Please upload a .glb, .gltf, .fbx, or .obj file.");
+      return;
+    }
+
+    if (file.size > 25 * 1024 * 1024) {
+      setModelUploadError("3D file must be under 25 MB for fast mobile loading.");
+      return;
+    }
+
+    setModelUploading(true);
+    setModelUploadPct(0);
+
+    const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+    const storageRef = ref(storage, `models/${Date.now()}-${safeName}`);
+    const task = uploadBytesResumable(storageRef, file);
+
+    task.on(
+      "state_changed",
+      (snapshot) => {
+        const pct = Math.round(
+          (snapshot.bytesTransferred / Math.max(snapshot.totalBytes, 1)) * 100
+        );
+        setModelUploadPct(pct);
+      },
+      (err) => {
+        setModelUploading(false);
+        setModelUploadError(
+          `Upload failed (${err.message}). Enable Firebase Storage or paste a /models/... URL below.`
+        );
+      },
+      async () => {
+        try {
+          const url = await getDownloadURL(task.snapshot.ref);
+          setModel3dUrl(url);
+        } catch (err) {
+          setModelUploadError(
+            err instanceof Error ? err.message : "Could not get 3D file URL."
+          );
+        } finally {
+          setModelUploading(false);
+        }
+      }
+    );
+  };
+
   const handleSaveProduct = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim() || !price) return;
+    if (!name.trim() || !price || modelUploading) return;
 
     const finalCategory =
       category === "__custom__"
@@ -489,6 +553,7 @@ export const CatalogManager = () => {
       items: parsedItems.length > 0 ? parsedItems : null,
       variants: variants.length > 0 ? variants : [],
       images: images.length > 0 ? images : ["/images/new-launch.png"],
+      model3dUrl: model3dUrl.trim() || null,
       showOnShelf,
     };
 
@@ -1069,6 +1134,64 @@ export const CatalogManager = () => {
             </div>
           )}
 
+          {/* 3D Model (.glb / .gltf / .fbx / .obj) Upload */}
+          <div className="space-y-2 rounded-xl border border-purple-500/30 bg-black/40 p-3.5">
+            <div className="flex items-center justify-between">
+              <p className="flex items-center gap-1.5 text-xs font-semibold text-purple-300">
+                <Box className="h-4 w-4" />
+                3D Model (.glb / .fbx / .obj — Optional)
+              </p>
+              {model3dUrl && (
+                <button
+                  type="button"
+                  onClick={() => setModel3dUrl("")}
+                  className="inline-flex cursor-pointer items-center gap-1 text-[11px] text-red-400 hover:underline"
+                >
+                  <X className="h-3 w-3" /> Remove
+                </button>
+              )}
+            </div>
+
+            <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-purple-400/35 bg-black/40 px-4 py-2.5 text-xs text-zinc-200 hover:border-purple-400">
+              <Upload className="h-4 w-4 text-purple-300" />
+              <span>
+                {modelUploading
+                  ? `Uploading 3D Model... ${modelUploadPct}%`
+                  : model3dUrl
+                  ? "Replace 3D Model File (.glb)"
+                  : "Upload 3D Model File (.glb, .fbx, .obj)"}
+              </span>
+              <input
+                type="file"
+                accept=".glb,.gltf,.fbx,.obj"
+                onChange={handleModelUpload}
+                disabled={modelUploading}
+                className="hidden"
+              />
+            </label>
+
+            {modelUploading && (
+              <div className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-800">
+                <div
+                  className="h-full rounded-full bg-purple-400 transition-all"
+                  style={{ width: `${modelUploadPct}%` }}
+                />
+              </div>
+            )}
+
+            {modelUploadError && (
+              <p className="text-[11px] text-red-400">{modelUploadError}</p>
+            )}
+
+            <input
+              type="text"
+              placeholder="Or paste .glb URL (e.g. /models/shoe.glb)"
+              value={model3dUrl}
+              onChange={(e) => setModel3dUrl(e.target.value)}
+              className="w-full rounded-lg border border-white/10 bg-zinc-900/90 px-3 py-1.5 text-xs text-white outline-none focus:border-purple-400"
+            />
+          </div>
+
           {/* 3D Bookshelf Toggle */}
           <label className="flex cursor-pointer items-center justify-between rounded-xl border border-[#FFD54A]/30 bg-black/40 px-4 py-3 text-xs font-semibold text-white">
             <span className="flex items-center gap-2">
@@ -1085,12 +1208,14 @@ export const CatalogManager = () => {
 
           <button
             type="submit"
-            disabled={saving}
+            disabled={saving || modelUploading}
             className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#FFD54A] py-3 text-sm font-bold text-black hover:bg-[#ffdf70] disabled:opacity-50"
           >
             <Plus className="h-4 w-4" />
             {saving
               ? "Saving..."
+              : modelUploading
+              ? `Uploading 3D (${modelUploadPct}%)...`
               : editingId
               ? "Update Product"
               : "Publish Product Live"}
@@ -1153,6 +1278,11 @@ export const CatalogManager = () => {
                       {p.showOnShelf && (
                         <span className="rounded-full bg-emerald-500/20 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
                           3D Shelf
+                        </span>
+                      )}
+                      {p.model3dUrl && (
+                        <span className="rounded-full bg-purple-500/20 px-2 py-0.5 text-[10px] font-bold text-purple-200">
+                          3D Model
                         </span>
                       )}
                       {hasLowStock && (
