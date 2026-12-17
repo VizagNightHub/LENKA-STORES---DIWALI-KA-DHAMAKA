@@ -1,325 +1,220 @@
 "use client";
 
-import { motion } from "framer-motion";
+import React from "react";
 import { ArrowRight } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { LightRays } from "@/components/ui/LightRays";
-import { SpecularButton } from "@/components/ui/SpecularButton";
-
-interface BeamPath {
-  id: string;
-  d: string;
-  delay: number;
-}
-
-interface BrandNode {
-  id: string;
-  label: string;
-  image: string;
-  surface: "dark" | "light";
-  isSecret?: boolean;
-}
-
-const LEFT_NODES: BrandNode[] = [
-  {
-    id: "lenka-stores",
-    label: "Lenka Stores",
-    image: "/images/lenka-stores.png",
-    surface: "dark",
-  },
-  {
-    id: "lenka-solar-soon",
-    label: "Coming Soon",
-    image: "",
-    surface: "dark",
-    isSecret: true,
-  },
-];
-
-const RIGHT_NODES: BrandNode[] = [
-  {
-    id: "lenka-capital",
-    label: "Lenka Capital",
-    image: "/images/lenka-capital.png",
-    surface: "light",
-  },
-  {
-    id: "lenka-ascend",
-    label: "Lenka Ascend",
-    image: "/images/lenka-ascend.png",
-    surface: "light",
-  },
-  {
-    id: "lenka-design-studios",
-    label: "Lenka Design Studios",
-    image: "/images/lenka-design-studios.png",
-    surface: "light",
-  },
-];
-
-const MARQUEE_LOGOS: { name: string; image: string; dark?: boolean }[] = [
-  { name: "Lenka Ventures", image: "/images/lenka-ventures.png" },
-  { name: "Lenka Design Studios", image: "/images/lenka-design-studios.png" },
-  { name: "Lenka Stores", image: "/images/lenka-stores.png", dark: true },
-  { name: "Lenka Capital", image: "/images/lenka-capital.png" },
-  { name: "Lenka Ascend", image: "/images/lenka-ascend.png" },
-];
+import LightRays from "@/components/ui/LightRays";
+import SpecularButton from "@/components/ui/SpecularButton";
 
 interface AdminWelcomeProps {
-  onGetStarted: () => void;
+  onEnter: () => void;
+  userEmail?: string | null;
 }
 
-export const AdminWelcome = ({ onGetStarted }: AdminWelcomeProps) => {
-  const containerRef = useRef<HTMLDivElement | null>(null);
-  const centerRef = useRef<HTMLDivElement | null>(null);
-  const nodeRefs = useRef<Record<string, HTMLDivElement | null>>({});
-  const [paths, setPaths] = useState<BeamPath[]>([]);
-  const [svgSize, setSvgSize] = useState({ width: 0, height: 0 });
+interface BrandBanner {
+  name: string;
+  src: string;
+  bgClass: string;
+  paddingClass?: string;
+}
 
-  const setNodeRef = (id: string) => (el: HTMLDivElement | null) => {
-    nodeRefs.current[id] = el;
-  };
+const BRAND_LOGOS: BrandBanner[] = [
+  {
+    name: "Lenka Ventures",
+    src: "/images/lenka-ventures.png",
+    bgClass: "bg-white",
+    paddingClass: "px-5 py-2.5",
+  },
+  {
+    name: "Lenka Stores",
+    src: "/images/lenka-stores.png",
+    bgClass: "bg-[#121016] border border-[#472847]",
+    paddingClass: "px-5 py-2.5",
+  },
+  {
+    name: "Lenka Capital",
+    src: "/images/lenka-capital.png",
+    bgClass: "bg-white",
+    paddingClass: "px-5 py-2.5",
+  },
+  {
+    name: "Lenka Ascend",
+    src: "/images/lenka-ascend.png",
+    bgClass: "bg-white",
+    paddingClass: "px-5 py-2.5",
+  },
+  {
+    name: "Lenka Design Studios",
+    src: "/images/lenka-design-studios.png",
+    bgClass: "bg-white",
+    paddingClass: "px-5 py-2.5",
+  },
+];
 
-  const updatePaths = useCallback(() => {
-    const container = containerRef.current;
-    const center = centerRef.current;
-    if (!container || !center) return;
+// Double the set inside each half so ultrawide monitors never show an empty gap
+const MARQUEE_GROUP = BRAND_LOGOS.concat(BRAND_LOGOS);
+const WELCOME_TEXT = "WELCOME BACK LENKA's TEAM";
 
-    const cRect = container.getBoundingClientRect();
-    const centerRect = center.getBoundingClientRect();
-
-    const cx = centerRect.left - cRect.left + centerRect.width / 2;
-    const cy = centerRect.top - cRect.top + centerRect.height / 2;
-
-    const nextPaths: BeamPath[] = [];
-
-    LEFT_NODES.forEach((node, idx) => {
-      const el = nodeRefs.current[node.id];
-      if (!el) return;
-      const r = el.getBoundingClientRect();
-      const sx = r.left - cRect.left + r.width / 2;
-      const sy = r.top - cRect.top + r.height / 2;
-      const ctrlOffset = Math.max(48, Math.abs(cx - sx) * 0.5);
-      const d = `M ${sx} ${sy} C ${sx + ctrlOffset} ${sy}, ${
-        cx - ctrlOffset
-      } ${cy}, ${cx} ${cy}`;
-      nextPaths.push({ id: `beam-${node.id}`, d, delay: idx * 0.5 });
-    });
-
-    RIGHT_NODES.forEach((node, idx) => {
-      const el = nodeRefs.current[node.id];
-      if (!el) return;
-      const r = el.getBoundingClientRect();
-      const sx = r.left - cRect.left + r.width / 2;
-      const sy = r.top - cRect.top + r.height / 2;
-      const ctrlOffset = Math.max(48, Math.abs(sx - cx) * 0.5);
-      const d = `M ${sx} ${sy} C ${sx - ctrlOffset} ${sy}, ${
-        cx + ctrlOffset
-      } ${cy}, ${cx} ${cy}`;
-      nextPaths.push({ id: `beam-${node.id}`, d, delay: idx * 0.45 + 0.25 });
-    });
-
-    setSvgSize({ width: cRect.width, height: cRect.height });
-    setPaths(nextPaths);
-  }, []);
-
-  useEffect(() => {
-    updatePaths();
-    const timer = setTimeout(updatePaths, 160);
-    const observer = new ResizeObserver(() => updatePaths());
-    if (containerRef.current) observer.observe(containerRef.current);
-    window.addEventListener("resize", updatePaths);
-    return () => {
-      clearTimeout(timer);
-      observer.disconnect();
-      window.removeEventListener("resize", updatePaths);
-    };
-  }, [updatePaths]);
-
-  const cardSurface = (surface: "dark" | "light") =>
-    surface === "light"
-      ? "border-[#C4B8CC]/70 bg-white shadow-[0_10px_28px_rgba(0,0,0,0.45)]"
-      : "border-[#C4B8CC]/30 bg-[#101316]/90 shadow-[0_10px_28px_rgba(0,0,0,0.55)]";
+export function AdminWelcome({ onEnter, userEmail }: AdminWelcomeProps) {
+  const letters = WELCOME_TEXT.split("");
 
   return (
-    <div className="relative flex min-h-screen w-full flex-col justify-between overflow-hidden bg-[#101316] text-[#F8F6FA]">
-      {/* Full-Screen Live LightRays Background */}
-      <div className="pointer-events-none fixed inset-0 z-0">
+    <div className="relative min-h-screen w-full overflow-x-hidden bg-[#0E0D13] text-[#F8F6FA] flex flex-col">
+      {/* Full-Screen Animated Light Rays */}
+      <div className="fixed inset-0 z-0 pointer-events-none">
         <LightRays
           raysOrigin="top-center"
           raysColor="#C084FC"
-          raysSpeed={0.9}
-          lightSpread={0.75}
-          rayLength={3.2}
-          glow={0.85}
-          haze={0.3}
-          atmosphere={0.9}
-          intensity={1.15}
+          raysSpeed={1}
+          lightSpread={0.65}
+          rayLength={3}
+          glow={0.65}
+          haze={0.28}
           followMouse
-          mouseInfluence={0.18}
-          cursorShadow
-          clickPulse
-          opacity={0.78}
+          mouseInfluence={0.12}
         />
       </div>
 
-      {/* Main Content (Full-Width Edge-to-Edge) */}
-      <div className="relative z-10 flex w-full flex-1 flex-col justify-between gap-6 px-4 py-8 sm:px-8 lg:px-14">
-        {/* Top Welcome Headline */}
-        <motion.div
-          initial={{ opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.45 }}
-          className="text-center"
-        >
-          <p className="text-[11px] font-bold uppercase tracking-[0.28em] text-[#FFD54A]">
+      {/* Main Content */}
+      <div className="relative z-10 flex-1 w-full flex flex-col justify-between px-4 sm:px-8 lg:px-12 py-6 sm:py-8 gap-6">
+        {/* Top Heading */}
+        <header className="text-center flex flex-col items-center gap-2 pt-1">
+          <span className="text-[11px] sm:text-xs font-semibold uppercase tracking-[0.28em] text-[#FFD54A]/90">
             Lenka Ventures • Private Operations
-          </p>
-          <h1 className="mt-2 text-3xl font-extrabold tracking-tight text-[#F8F6FA] sm:text-5xl">
-            WELCOME BACK LENKA&apos;s TEAM
+          </span>
+          <h1 className="text-3xl sm:text-4xl lg:text-5xl font-black tracking-tight text-[#F8F6FA] drop-shadow-[0_0_24px_rgba(192,132,252,0.35)]">
+            LENKA STORES ADMIN PANEL
           </h1>
-          <p className="mt-2 text-xs text-[#D8CEE0] sm:text-sm">
+          <p className="text-xs sm:text-sm text-[#D8CEE0]/85 max-w-xl">
             Unified command hub for your brands, live orders, 3D catalog &amp; ads.
+            {userEmail ? (
+              <span className="block sm:inline sm:ml-2 text-[#FFD54A]/90 font-medium">
+                • {userEmail}
+              </span>
+            ) : null}
           </p>
-        </motion.div>
+        </header>
 
-        {/* Full-Width Glassmorphic Ecosystem Beam */}
-        <section className="relative w-full overflow-hidden rounded-3xl border border-[#C4B8CC]/25 bg-[#2E1A2E]/35 px-4 py-10 shadow-[0_24px_60px_rgba(0,0,0,0.45)] backdrop-blur-md sm:px-12 sm:py-12">
-          <div className="mb-6 text-center">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.24em] text-[#C4B8CC]">
+        {/* Center Ecosystem Beam (Natural Rectangular Banners) */}
+        <section className="w-full max-w-[1550px] mx-auto rounded-3xl border border-[#472847]/80 bg-[#18121E]/65 backdrop-blur-md px-4 sm:px-8 lg:px-12 py-7 sm:py-10 shadow-[0_24px_80px_rgba(0,0,0,0.5)]">
+          <div className="text-center mb-6 sm:mb-8">
+            <p className="text-[10px] sm:text-[11px] uppercase tracking-[0.25em] text-[#C4B8CC]/80 font-semibold">
               Lenka Ventures Ecosystem
             </p>
-            <h2 className="mt-1 text-lg font-bold text-[#F8F6FA] sm:text-2xl">
+            <h2 className="text-lg sm:text-2xl font-bold text-[#F8F6FA] mt-1">
               Unified Brands Powered by One Vision
             </h2>
           </div>
 
-          <div
-            ref={containerRef}
-            className="relative mx-auto flex w-full max-w-[1550px] items-center justify-between gap-4 py-3 sm:gap-12 md:gap-20"
-          >
-            {/* Dynamic SVG Beams */}
+          <div className="relative grid grid-cols-1 lg:grid-cols-[1fr_auto_1fr] items-center gap-8 lg:gap-6">
+            {/* Decorative SVG Beams on Desktop */}
             <svg
-              width={svgSize.width}
-              height={svgSize.height}
-              viewBox={`0 0 ${Math.max(svgSize.width, 1)} ${Math.max(
-                svgSize.height,
-                1
-              )}`}
-              fill="none"
-              className="pointer-events-none absolute inset-0 z-0 h-full w-full"
               aria-hidden="true"
+              className="hidden lg:block pointer-events-none absolute inset-0 w-full h-full z-0"
+              viewBox="0 0 1200 320"
+              preserveAspectRatio="none"
             >
               <defs>
-                <linearGradient
-                  id="adminBeamGrad"
-                  x1="0%"
-                  y1="0%"
-                  x2="100%"
-                  y2="0%"
-                >
-                  <stop offset="0%" stopColor="#9333EA" stopOpacity="0" />
-                  <stop offset="50%" stopColor="#E879F9" stopOpacity="1" />
-                  <stop offset="100%" stopColor="#FFD54A" stopOpacity="0" />
+                <linearGradient id="lenkaBeamGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                  <stop offset="0%" stopColor="#A855F7" stopOpacity="0.2" />
+                  <stop offset="50%" stopColor="#E9D5FF" stopOpacity="0.95" />
+                  <stop offset="100%" stopColor="#A855F7" stopOpacity="0.2" />
                 </linearGradient>
               </defs>
-
-              {paths.map((beam) => (
-                <g key={beam.id}>
-                  <path
-                    d={beam.d}
-                    stroke="#C4B8CC"
-                    strokeWidth="2"
-                    strokeOpacity="0.28"
-                  />
-                  <motion.path
-                    d={beam.d}
-                    stroke="url(#adminBeamGrad)"
-                    strokeWidth="2.8"
-                    strokeLinecap="round"
-                    strokeDasharray="60 280"
-                    initial={{ strokeDashoffset: 340, opacity: 0.95 }}
-                    animate={{ strokeDashoffset: 0 }}
-                    transition={{
-                      duration: 2.3,
-                      repeat: Infinity,
-                      ease: "linear",
-                      delay: beam.delay,
-                    }}
-                  />
-                </g>
-              ))}
+              {/* Left Connections */}
+              <path
+                d="M 270 105 C 390 105, 420 160, 510 160"
+                fill="none"
+                stroke="url(#lenkaBeamGrad)"
+                strokeWidth="1.6"
+              />
+              <path
+                d="M 270 215 C 390 215, 420 160, 510 160"
+                fill="none"
+                stroke="url(#lenkaBeamGrad)"
+                strokeWidth="1.6"
+              />
+              {/* Right Connections */}
+              <path
+                d="M 690 160 C 780 160, 810 58, 930 58"
+                fill="none"
+                stroke="url(#lenkaBeamGrad)"
+                strokeWidth="1.6"
+              />
+              <path
+                d="M 690 160 C 780 160, 810 160, 930 160"
+                fill="none"
+                stroke="url(#lenkaBeamGrad)"
+                strokeWidth="1.6"
+              />
+              <path
+                d="M 690 160 C 780 160, 810 262, 930 262"
+                fill="none"
+                stroke="url(#lenkaBeamGrad)"
+                strokeWidth="1.6"
+              />
             </svg>
 
-            {/* Left Brand Banners */}
-            <div className="relative z-10 flex flex-col items-center justify-center gap-8 sm:gap-10">
-              {LEFT_NODES.map((node) => (
-                <div key={node.id} className="flex flex-col items-center">
-                  <div
-                    ref={setNodeRef(node.id)}
-                    className={`flex h-16 w-32 items-center justify-center overflow-hidden rounded-2xl border-2 px-3 py-2 transition-transform duration-300 hover:scale-105 sm:h-20 sm:w-48 lg:w-56 ${cardSurface(
-                      node.surface
-                    )}`}
-                  >
-                    {node.isSecret ? (
-                      <div className="flex items-center gap-2 text-center">
-                        <span className="text-xl font-extrabold text-[#F8F6FA] sm:text-2xl">
-                          ?
-                        </span>
-                        <span className="text-xs font-bold tracking-[0.18em] text-[#C4B8CC] sm:text-sm">
-                          LSE
-                        </span>
-                      </div>
-                    ) : (
-                      <img
-                        src={node.image}
-                        alt={node.label}
-                        className="max-h-full max-w-full object-contain"
-                      />
-                    )}
-                  </div>
-                  <span className="mt-2 rounded-full border border-[#472847] bg-[#101316]/85 px-3 py-0.5 text-[10px] font-semibold text-[#D8CEE0] sm:text-xs">
-                    {node.label}
+            {/* Left Column */}
+            <div className="relative z-10 flex flex-col items-center lg:items-end justify-center gap-6">
+              <div className="flex flex-col items-center gap-2">
+                <div className="w-48 sm:w-56 h-20 rounded-2xl bg-[#121016] border border-[#472847] px-4 py-2.5 flex items-center justify-center shadow-[0_10px_30px_rgba(0,0,0,0.45)] hover:border-[#C084FC]/60 transition-colors">
+                  <img
+                    src="/images/lenka-stores.png"
+                    alt="Lenka Stores"
+                    className="max-h-full max-w-full object-contain"
+                  />
+                </div>
+                <span className="text-[11px] font-semibold text-[#D8CEE0]">
+                  Lenka Stores
+                </span>
+              </div>
+
+              <div className="flex flex-col items-center gap-2">
+                <div className="w-48 sm:w-56 h-20 rounded-2xl bg-[#121016]/90 border border-[#472847] border-dashed px-4 py-2.5 flex flex-col items-center justify-center shadow-[0_10px_30px_rgba(0,0,0,0.35)]">
+                  <span className="text-sm font-bold tracking-wider text-[#F8F6FA]">
+                    ? LSE
                   </span>
                 </div>
-              ))}
+                <span className="text-[11px] font-semibold text-[#C4B8CC]/80">
+                  Coming Soon
+                </span>
+              </div>
             </div>
 
-            {/* Center Hub: Lenka Ventures Banner */}
-            <div className="relative z-10 flex flex-col items-center justify-center">
-              <div
-                ref={centerRef}
-                className="flex h-22 w-40 items-center justify-center overflow-hidden rounded-2xl border-2 border-[#C4B8CC]/90 bg-white px-5 py-3 shadow-[0_0_55px_rgba(192,132,252,0.5)] transition-transform duration-300 hover:scale-105 sm:h-28 sm:w-64 lg:h-32 lg:w-72"
-              >
+            {/* Center Hub */}
+            <div className="relative z-10 flex flex-col items-center justify-center gap-3 px-2">
+              <div className="w-60 sm:w-72 h-28 sm:h-32 rounded-3xl bg-white px-6 py-4 flex items-center justify-center shadow-[0_0_50px_rgba(192,132,252,0.55)] ring-2 ring-[#E9D5FF]/60">
                 <img
                   src="/images/lenka-ventures.png"
                   alt="Lenka Ventures"
                   className="max-h-full max-w-full object-contain"
                 />
               </div>
-              <span className="mt-3 rounded-full border border-[#C4B8CC]/40 bg-[#101316]/90 px-4 py-1 text-[10px] font-bold uppercase tracking-[0.18em] text-[#F8F6FA] sm:text-xs">
-                Lenka Ventures
+              <span className="px-4 py-1 rounded-full bg-[#121016]/90 border border-[#472847] text-[11px] font-bold tracking-[0.2em] text-[#F8F6FA]">
+                LENKA VENTURES
               </span>
             </div>
 
-            {/* Right Brand Banners */}
-            <div className="relative z-10 flex flex-col items-center justify-center gap-6 sm:gap-8">
-              {RIGHT_NODES.map((node) => (
-                <div key={node.id} className="flex flex-col items-center">
-                  <div
-                    ref={setNodeRef(node.id)}
-                    className={`flex h-16 w-32 items-center justify-center overflow-hidden rounded-2xl border-2 px-3 py-2 transition-transform duration-300 hover:scale-105 sm:h-20 sm:w-48 lg:w-56 ${cardSurface(
-                      node.surface
-                    )}`}
-                  >
+            {/* Right Column */}
+            <div className="relative z-10 flex flex-col items-center lg:items-start justify-center gap-5">
+              {[
+                { name: "Lenka Capital", src: "/images/lenka-capital.png" },
+                { name: "Lenka Ascend", src: "/images/lenka-ascend.png" },
+                {
+                  name: "Lenka Design Studios",
+                  src: "/images/lenka-design-studios.png",
+                },
+              ].map((brand) => (
+                <div key={brand.name} className="flex flex-col items-center gap-1.5">
+                  <div className="w-48 sm:w-56 h-20 rounded-2xl bg-white px-4 py-2.5 flex items-center justify-center shadow-[0_10px_30px_rgba(0,0,0,0.4)] hover:scale-[1.03] transition-transform">
                     <img
-                      src={node.image}
-                      alt={node.label}
+                      src={brand.src}
+                      alt={brand.name}
                       className="max-h-full max-w-full object-contain"
                     />
                   </div>
-                  <span className="mt-2 rounded-full border border-[#472847] bg-[#101316]/85 px-3 py-0.5 text-center text-[10px] font-semibold text-[#D8CEE0] sm:text-xs">
-                    {node.label}
+                  <span className="text-[11px] font-semibold text-[#D8CEE0]">
+                    {brand.name}
                   </span>
                 </div>
               ))}
@@ -327,63 +222,100 @@ export const AdminWelcome = ({ onGetStarted }: AdminWelcomeProps) => {
           </div>
         </section>
 
-        {/* Bottom Full-Width Ecosystem Marquee + SpecularButton */}
-        <div className="space-y-6">
-          <div className="w-full overflow-hidden rounded-2xl border border-[#C4B8CC]/20 bg-[#2E1A2E]/30 py-4 backdrop-blur-md">
-            <p className="mb-3 text-center text-[10px] font-bold uppercase tracking-[0.24em] text-[#C4B8CC]">
-              Lenka Ventures Ecosystem • Powered by One Vision
-            </p>
-            <div className="relative overflow-hidden">
-              <div className="lenka-eco-track gap-5 px-4">
-                {[...MARQUEE_LOGOS, ...MARQUEE_LOGOS, ...MARQUEE_LOGOS].map(
-                  (brand, idx) => (
-                    <div
-                      key={`${brand.name}-${idx}`}
-                      className={`flex h-12 w-36 shrink-0 items-center justify-center rounded-xl border px-3 py-1.5 shadow-md sm:h-14 sm:w-44 ${
-                        brand.dark
-                          ? "border-[#472847] bg-[#101316]"
-                          : "border-white/25 bg-white"
-                      }`}
-                    >
-                      <img
-                        src={brand.image}
-                        alt={brand.name}
-                        className="max-h-full max-w-full object-contain"
-                      />
-                    </div>
-                  )
-                )}
+        {/* Animated Letter-by-Letter Welcome Banner (Fills Middle Space) */}
+        <div className="w-full text-center py-2 sm:py-3">
+          <h2
+            aria-label={WELCOME_TEXT}
+            className="text-2xl sm:text-4xl lg:text-5xl font-black tracking-[0.06em] sm:tracking-[0.1em] select-none [perspective:600px]"
+          >
+            {letters.map((char, idx) => (
+              <span
+                key={idx}
+                className={`lenka-letter-build ${
+                  char === " "
+                    ? "w-2 sm:w-4"
+                    : idx >= 13
+                    ? "text-[#FFD54A] drop-shadow-[0_0_18px_rgba(255,213,74,0.45)]"
+                    : "text-[#F8F6FA] drop-shadow-[0_0_18px_rgba(192,132,252,0.45)]"
+                }`}
+                style={{ animationDelay: `${idx * 55}ms` }}
+              >
+                {char === " " ? "\u00A0" : char}
+              </span>
+            ))}
+          </h2>
+        </div>
+
+        {/* Seamless Full-Width Larger Logo Marquee */}
+        <div className="w-full rounded-2xl border border-[#472847]/70 bg-[#18121E]/60 backdrop-blur-md py-4 sm:py-5 overflow-hidden">
+          <p className="text-center text-[10px] sm:text-[11px] uppercase tracking-[0.25em] text-[#C4B8CC]/80 font-semibold mb-3.5">
+            Lenka Ventures Ecosystem • Powered by One Vision
+          </p>
+
+          <div className="lenka-eco-marquee-mask">
+            <div className="lenka-eco-marquee-track">
+              {/* Group 1 */}
+              <div className="lenka-eco-marquee-group">
+                {MARQUEE_GROUP.map((brand, idx) => (
+                  <div
+                    key={`g1-${brand.name}-${idx}`}
+                    className={`h-16 sm:h-20 w-44 sm:w-52 shrink-0 rounded-2xl ${brand.bgClass} ${brand.paddingClass ?? "px-4 py-2"} flex items-center justify-center shadow-[0_6px_20px_rgba(0,0,0,0.35)]`}
+                  >
+                    <img
+                      src={brand.src}
+                      alt={brand.name}
+                      className="max-h-full max-w-full object-contain"
+                    />
+                  </div>
+                ))}
+              </div>
+
+              {/* Group 2 (Exact Duplicate for Zero-Gap Loop) */}
+              <div className="lenka-eco-marquee-group" aria-hidden="true">
+                {MARQUEE_GROUP.map((brand, idx) => (
+                  <div
+                    key={`g2-${brand.name}-${idx}`}
+                    className={`h-16 sm:h-20 w-44 sm:w-52 shrink-0 rounded-2xl ${brand.bgClass} ${brand.paddingClass ?? "px-4 py-2"} flex items-center justify-center shadow-[0_6px_20px_rgba(0,0,0,0.35)]`}
+                  >
+                    <img
+                      src={brand.src}
+                      alt=""
+                      className="max-h-full max-w-full object-contain"
+                    />
+                  </div>
+                ))}
               </div>
             </div>
           </div>
+        </div>
 
-          <div className="flex justify-center">
-            <SpecularButton
-              size="lg"
-              radius={18}
-              tint="#2B0B3D"
-              tintOpacity={0.7}
-              textColor="#F8F6FA"
-              lineColor="#FFD54A"
-              baseColor="#472847"
-              intensity={1.1}
-              idleIntensity={0.48}
-              shineSize={12}
-              shineFade={36}
-              thickness={1.4}
-              glow={1.2}
-              followMouse
-              proximity={260}
-              onClick={onGetStarted}
-            >
-              <span>Get Started</span>
-              <ArrowRight className="h-4 w-4" />
-            </SpecularButton>
-          </div>
+        {/* Bottom CTA Button */}
+        <div className="flex justify-center pb-2">
+          <SpecularButton
+            size="lg"
+            radius={18}
+            tint="#ffffff"
+            tintOpacity={0.06}
+            textColor="#f5f5f5"
+            lineColor="#e9d5ff"
+            baseColor="#472847"
+            intensity={1}
+            idleIntensity={0.4}
+            shineSize={10}
+            shineFade={34}
+            thickness={1.25}
+            glow={1}
+            followMouse
+            proximity={250}
+            onClick={onEnter}
+          >
+            <span className="inline-flex items-center gap-2 font-semibold tracking-wide">
+              Get Started
+              <ArrowRight className="w-4 h-4" />
+            </span>
+          </SpecularButton>
         </div>
       </div>
     </div>
   );
-};
-
-export default AdminWelcome;
+}
