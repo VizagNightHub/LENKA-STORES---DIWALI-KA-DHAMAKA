@@ -14,18 +14,9 @@ import {
   query,
   setDoc,
 } from "firebase/firestore";
-import {
-  Eye,
-  EyeOff,
-  LogOut,
-  Megaphone,
-  MessageSquare,
-  PackageCheck,
-  ShoppingBag,
-  Tag,
-  Users,
-} from "lucide-react";
+import { Eye, EyeOff, Menu } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { AdminSidebar, type AdminTab } from "@/components/admin/AdminSidebar";
 import { AdminStats } from "@/components/admin/AdminStats";
 import { AdsManager } from "@/components/admin/AdsManager";
 import { CatalogManager } from "@/components/admin/CatalogManager";
@@ -53,6 +44,33 @@ const DEFAULT_CATEGORIES: Record<string, CategoryEntry> = {
   "new-launch": { name: "New Launch", slug: "new-launch", active: true },
 };
 
+const TAB_TITLES: Record<AdminTab, { title: string; subtitle: string }> = {
+  orders: {
+    title: "Orders & Fulfillment",
+    subtitle: "Verify UTR payments, pack orders, and track delivery status.",
+  },
+  products: {
+    title: "Products & 3D Catalog",
+    subtitle: "Add products, upload 3D (.glb) models, manage stock & categories.",
+  },
+  ads: {
+    title: "Website Ads & Banners",
+    subtitle: "Launch main banners, sliders, tickers, popups & video ads.",
+  },
+  coupons: {
+    title: "Coupons & Charges",
+    subtitle: "Create discount codes and adjust delivery/platform charges.",
+  },
+  customers: {
+    title: "Registered Customers",
+    subtitle: "View live customer profiles and order history.",
+  },
+  feedback: {
+    title: "Customer Feedback",
+    subtitle: "Read store feedback, ratings, and shopper messages.",
+  },
+};
+
 function toMs(val: unknown): number {
   if (!val) return 0;
   if (typeof val === "number") return val;
@@ -70,11 +88,10 @@ export default function AdminDashboardPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [authError, setAuthError] = useState("");
-  const [tab, setTab] = useState<
-    "orders" | "products" | "ads" | "coupons" | "customers" | "feedback"
-  >("orders");
+  const [tab, setTab] = useState<AdminTab>("orders");
   const [orders, setOrders] = useState<OrderRecord[]>([]);
   const [showBento, setShowBento] = useState(true);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   // Live store counts
   const [productsStats, setProductsStats] = useState({
@@ -128,7 +145,10 @@ export default function AdminDashboardPage() {
         };
         if (data.active === false) hidden++;
         if (Array.isArray(data.variants) && data.variants.length > 0) {
-          const sum = data.variants.reduce((s, v) => s + (Number(v.stock) || 0), 0);
+          const sum = data.variants.reduce(
+            (s, v) => s + (Number(v.stock) || 0),
+            0
+          );
           if (sum <= 0) outOfStock++;
         } else if (typeof data.stock === "number" && data.stock <= 0) {
           outOfStock++;
@@ -137,16 +157,19 @@ export default function AdminDashboardPage() {
       setProductsStats({ total: snap.size, hidden, outOfStock });
     });
 
-    const unsubCategories = onSnapshot(doc(db, "stats", "categories"), (snap) => {
-      if (snap.exists()) {
-        const items = snap.data()?.items as
-          | Record<string, CategoryEntry>
-          | undefined;
-        if (items && Object.keys(items).length > 0) {
-          setCategoriesMap({ ...DEFAULT_CATEGORIES, ...items });
+    const unsubCategories = onSnapshot(
+      doc(db, "stats", "categories"),
+      (snap) => {
+        if (snap.exists()) {
+          const items = snap.data()?.items as
+            | Record<string, CategoryEntry>
+            | undefined;
+          if (items && Object.keys(items).length > 0) {
+            setCategoriesMap({ ...DEFAULT_CATEGORIES, ...items });
+          }
         }
       }
-    });
+    );
 
     const unsubAds = onSnapshot(collection(db, "ads"), (snap) => {
       const active = snap.docs.filter((d) => d.data()?.active !== false).length;
@@ -362,7 +385,7 @@ export default function AdminDashboardPage() {
                   key={key}
                   className="flex items-center justify-between rounded-xl border border-[#472847] bg-[#101316]/75 px-3 py-2"
                 >
-                  <div className="flex items-center gap-2 min-w-0">
+                  <div className="flex min-w-0 items-center gap-2">
                     {isOn ? (
                       <Eye className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
                     ) : (
@@ -378,8 +401,8 @@ export default function AdminDashboardPage() {
                     onClick={(e) => toggleCategory(e, key, entry)}
                     className={`cursor-pointer rounded-full px-2.5 py-0.5 text-[10px] font-bold transition ${
                       isOn
-                        ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"
-                        : "bg-zinc-800 text-zinc-400 border border-zinc-700"
+                        ? "border border-emerald-500/40 bg-emerald-500/20 text-emerald-300"
+                        : "border border-zinc-700 bg-zinc-800 text-zinc-400"
                     }`}
                   >
                     {togglingCat === key ? "..." : isOn ? "LIVE ON" : "HIDDEN"}
@@ -403,22 +426,22 @@ export default function AdminDashboardPage() {
               {
                 label: "Pending UTR Verification",
                 count: pendingOrders.length,
-                tone: "text-[#FFD54A] border-[#FFD54A]/30 bg-[#FFD54A]/10",
+                tone: "border-[#FFD54A]/30 bg-[#FFD54A]/10 text-[#FFD54A]",
               },
               {
                 label: "Confirmed & Packing",
                 count: confirmedCount,
-                tone: "text-sky-300 border-sky-400/30 bg-sky-400/10",
+                tone: "border-sky-400/30 bg-sky-400/10 text-sky-300",
               },
               {
                 label: "Dispatched / In Transit",
                 count: transitCount,
-                tone: "text-purple-300 border-purple-400/30 bg-purple-400/10",
+                tone: "border-purple-400/30 bg-purple-400/10 text-purple-300",
               },
               {
                 label: "Completed Delivered",
                 count: completedOrders.length,
-                tone: "text-emerald-300 border-emerald-400/30 bg-emerald-400/10",
+                tone: "border-emerald-400/30 bg-emerald-400/10 text-emerald-300",
               },
             ].map((row) => (
               <div
@@ -519,7 +542,7 @@ export default function AdminDashboardPage() {
 
   if (authLoading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#09090b] text-white">
+      <div className="flex min-h-screen items-center justify-center bg-[#101316] text-[#F8F6FA]">
         Loading...
       </div>
     );
@@ -527,10 +550,10 @@ export default function AdminDashboardPage() {
 
   if (!user) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#09090b] px-4 text-white">
+      <div className="flex min-h-screen items-center justify-center bg-[#101316] px-4 text-[#F8F6FA]">
         <form
           onSubmit={handleLogin}
-          className="w-full max-w-sm space-y-4 rounded-2xl border border-white/10 bg-zinc-900/80 p-6"
+          className="w-full max-w-sm space-y-4 rounded-3xl border border-[#472847] bg-[#2E1A2E]/50 p-6 shadow-2xl backdrop-blur-xl"
         >
           <p className="text-xs font-semibold uppercase tracking-widest text-[#FFD54A]">
             Private Operations
@@ -543,7 +566,7 @@ export default function AdminDashboardPage() {
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             required
-            className="w-full rounded-xl border border-white/15 bg-black/50 px-4 py-3 text-sm outline-none focus:border-[#FFD54A]"
+            className="w-full rounded-xl border border-[#472847] bg-[#101316]/80 px-4 py-3 text-sm outline-none focus:border-[#FFD54A]"
           />
           <input
             type="password"
@@ -551,7 +574,7 @@ export default function AdminDashboardPage() {
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             required
-            className="w-full rounded-xl border border-white/15 bg-black/50 px-4 py-3 text-sm outline-none focus:border-[#FFD54A]"
+            className="w-full rounded-xl border border-[#472847] bg-[#101316]/80 px-4 py-3 text-sm outline-none focus:border-[#FFD54A]"
           />
           <button
             type="submit"
@@ -564,138 +587,103 @@ export default function AdminDashboardPage() {
     );
   }
 
-  return (
-    <div className="min-h-screen bg-[#09090b] px-4 py-8 text-white sm:px-8">
-      <div className="mx-auto max-w-6xl">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-widest text-[#FFD54A]">
-              Private Operations
-            </p>
-            <h1 className="text-2xl font-bold tracking-tight">LENKA D-27 Admin</h1>
-          </div>
+  const currentHeader = TAB_TITLES[tab];
 
-          <div className="flex flex-wrap items-center gap-2">
+  return (
+    <div className="min-h-screen bg-[#101316] text-[#F8F6FA]">
+      {/* Left Modern Sidebar */}
+      <AdminSidebar
+        activeTab={tab}
+        onSelectTab={setTab}
+        counts={{
+          orders: orders.length,
+          pendingOrders: pendingOrders.length,
+          products: productsStats.total,
+          ads: adsCount.active,
+          coupons: couponsCount.active,
+          customers: customersCount,
+          feedback: feedbackCount,
+        }}
+        showBento={showBento}
+        onToggleBento={() => setShowBento((v) => !v)}
+        onSignOut={() => signOut(auth)}
+        mobileOpen={mobileMenuOpen}
+        onCloseMobile={() => setMobileMenuOpen(false)}
+        adminEmail={user.email}
+      />
+
+      {/* Right Main Area */}
+      <div className="lg:pl-64">
+        {/* Compact Top Bar (Mobile Menu + Current Section Title) */}
+        <header className="sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-[#472847] bg-[#101316]/90 px-4 py-3.5 backdrop-blur-xl sm:px-8">
+          <div className="flex min-w-0 items-center gap-3">
             <button
               type="button"
-              onClick={() => setShowBento((v) => !v)}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-white/15 bg-zinc-900 px-4 py-2 text-xs font-semibold text-zinc-300 transition hover:bg-zinc-800"
+              onClick={() => setMobileMenuOpen(true)}
+              aria-label="Open menu"
+              className="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-[#472847] bg-[#2E1A2E] text-[#F8F6FA] lg:hidden"
             >
-              {showBento ? "Hide Bento" : "Show Bento"}
+              <Menu className="h-4 w-4" />
             </button>
-            <button
-              onClick={() => setTab("orders")}
-              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold transition ${
-                tab === "orders"
-                  ? "bg-[#FFD54A] text-black"
-                  : "border border-white/15 bg-zinc-900 text-zinc-300 hover:bg-zinc-800"
-              }`}
-            >
-              <ShoppingBag className="h-3.5 w-3.5" />
-              Orders ({orders.length})
-            </button>
-            <button
-              onClick={() => setTab("products")}
-              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold transition ${
-                tab === "products"
-                  ? "bg-[#FFD54A] text-black"
-                  : "border border-white/15 bg-zinc-900 text-zinc-300 hover:bg-zinc-800"
-              }`}
-            >
-              <PackageCheck className="h-3.5 w-3.5" />
-              Products ({productsStats.total})
-            </button>
-            <button
-              onClick={() => setTab("ads")}
-              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold transition ${
-                tab === "ads"
-                  ? "bg-[#FFD54A] text-black"
-                  : "border border-white/15 bg-zinc-900 text-zinc-300 hover:bg-zinc-800"
-              }`}
-            >
-              <Megaphone className="h-3.5 w-3.5" />
-              Ads ({adsCount.active})
-            </button>
-            <button
-              onClick={() => setTab("coupons")}
-              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold transition ${
-                tab === "coupons"
-                  ? "bg-[#FFD54A] text-black"
-                  : "border border-white/15 bg-zinc-900 text-zinc-300 hover:bg-zinc-800"
-              }`}
-            >
-              <Tag className="h-3.5 w-3.5" />
-              Coupons ({couponsCount.active})
-            </button>
-            <button
-              onClick={() => setTab("customers")}
-              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold transition ${
-                tab === "customers"
-                  ? "bg-[#FFD54A] text-black"
-                  : "border border-white/15 bg-zinc-900 text-zinc-300 hover:bg-zinc-800"
-              }`}
-            >
-              <Users className="h-3.5 w-3.5" />
-              Customers ({customersCount})
-            </button>
-            <button
-              onClick={() => setTab("feedback")}
-              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold transition ${
-                tab === "feedback"
-                  ? "bg-[#FFD54A] text-black"
-                  : "border border-white/15 bg-zinc-900 text-zinc-300 hover:bg-zinc-800"
-              }`}
-            >
-              <MessageSquare className="h-3.5 w-3.5" />
-              Feedback ({feedbackCount})
-            </button>
-            <button
-              onClick={() => signOut(auth)}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-white/15 bg-zinc-900 px-4 py-2 text-xs font-semibold text-zinc-300 hover:bg-zinc-800"
-            >
-              <LogOut className="h-3.5 w-3.5" />
-              Sign Out
-            </button>
+            <div className="min-w-0">
+              <h2 className="truncate text-base font-bold tracking-tight text-[#F8F6FA] sm:text-lg">
+                {currentHeader.title}
+              </h2>
+              <p className="hidden truncate text-xs text-[#C4B8CC] sm:block">
+                {currentHeader.subtitle}
+              </p>
+            </div>
           </div>
-        </div>
 
-        {showBento && (
-          <div className="mt-6">
-            <MagicBento
-              items={bentoItems}
-              columns={4}
-              rowHeight={195}
-              gap={12}
-              radius={20}
-              enableBorderGlow
-              enableSpotlight
-              spotlightRadius={300}
-              clickEffect
-              enableStars={false}
-              particleCount={24}
-              enableTilt={false}
-              enableMagnetism={false}
-              textAutoHide
-              intro
-            />
-          </div>
-        )}
+          <span className="shrink-0 rounded-full border border-emerald-500/35 bg-emerald-500/10 px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-emerald-300">
+            ● Live Sync
+          </span>
+        </header>
 
-        <AdminStats
-          showOrderStats={tab === "orders"}
-          totalOrders={orders.length}
-          paidCount={paidOrders.length}
-          completedCount={completedOrders.length}
-          collectedCash={collectedCash}
-          pendingCash={pendingCash}
-        />
+        <main className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-8">
+          {/* Fixed Top MagicBento Overview Grid */}
+          {showBento && (
+            <section>
+              <MagicBento
+                items={bentoItems}
+                columns={4}
+                rowHeight={195}
+                gap={12}
+                radius={20}
+                enableBorderGlow
+                enableSpotlight
+                spotlightRadius={300}
+                clickEffect
+                enableStars={false}
+                particleCount={24}
+                enableTilt={false}
+                enableMagnetism={false}
+                textAutoHide
+                intro
+              />
+            </section>
+          )}
 
-        {tab === "orders" && <OrdersManager orders={orders} />}
-        {tab === "products" && <CatalogManager />}
-        {tab === "ads" && <AdsManager />}
-        {tab === "coupons" && <CouponsAndCharges />}
-        {tab === "customers" && <CustomersManager />}
-        {tab === "feedback" && <FeedbackManager />}
+          {/* Live Admin Stats Strip */}
+          <AdminStats
+            showOrderStats={tab === "orders"}
+            totalOrders={orders.length}
+            paidCount={paidOrders.length}
+            completedCount={completedOrders.length}
+            collectedCash={collectedCash}
+            pendingCash={pendingCash}
+          />
+
+          {/* Active Sidebar Section Content */}
+          <section className="pb-12">
+            {tab === "orders" && <OrdersManager orders={orders} />}
+            {tab === "products" && <CatalogManager />}
+            {tab === "ads" && <AdsManager />}
+            {tab === "coupons" && <CouponsAndCharges />}
+            {tab === "customers" && <CustomersManager />}
+            {tab === "feedback" && <FeedbackManager />}
+          </section>
+        </main>
       </div>
     </div>
   );
