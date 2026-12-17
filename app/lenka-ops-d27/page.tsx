@@ -26,6 +26,7 @@ import { FeedbackManager } from "@/components/admin/FeedbackManager";
 import MagicBento, { type MagicBentoItem } from "@/components/admin/MagicBento";
 import { OrderRecord, OrdersManager } from "@/components/admin/OrdersManager";
 import { auth, db } from "@/lib/firebase";
+import { AdminWelcome } from "@/components/admin/AdminWelcome";
 
 interface CategoryEntry {
   name?: string;
@@ -92,6 +93,7 @@ export default function AdminDashboardPage() {
   const [orders, setOrders] = useState<OrderRecord[]>([]);
   const [showBento, setShowBento] = useState(true);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [enteredDashboard, setEnteredDashboard] = useState(false);
 
   // Live store counts
   const [productsStats, setProductsStats] = useState({
@@ -588,6 +590,9 @@ export default function AdminDashboardPage() {
   }
 
   const currentHeader = TAB_TITLES[tab];
+  if (!enteredDashboard) {
+  return <AdminWelcome onGetStarted={() => setEnteredDashboard(true)} />;
+}
 
   return (
     <div className="min-h-screen bg-[#101316] text-[#F8F6FA]">
@@ -606,7 +611,10 @@ export default function AdminDashboardPage() {
         }}
         showBento={showBento}
         onToggleBento={() => setShowBento((v) => !v)}
-        onSignOut={() => signOut(auth)}
+        onSignOut={() => {
+  setEnteredDashboard(false);
+  signOut(auth);
+}}
         mobileOpen={mobileMenuOpen}
         onCloseMobile={() => setMobileMenuOpen(false)}
         adminEmail={user.email}
