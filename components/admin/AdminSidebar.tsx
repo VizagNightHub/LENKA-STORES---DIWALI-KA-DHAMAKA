@@ -126,7 +126,7 @@ export const AdminSidebar = ({
               Private Ops
             </p>
             <h1 className="text-sm font-bold tracking-tight text-[#F8F6FA]">
-              LENKA D-27
+              LENKA STORES
             </h1>
           </div>
         </div>
