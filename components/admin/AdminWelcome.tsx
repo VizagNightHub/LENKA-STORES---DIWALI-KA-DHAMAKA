@@ -142,7 +142,7 @@ export const AdminWelcome = ({ onGetStarted }: AdminWelcomeProps) => {
 
   return (
     <div className="flex min-h-screen w-full flex-col justify-between bg-[#101316] px-4 py-8 text-[#F8F6FA] sm:px-8 lg:px-12">
-      <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col justify-center gap-8">
+      <div className="mx-auto flex w-full w-full flex-1 flex-col justify-center gap-8">
         {/* Top Welcome Headline */}
         <motion.div
           initial={{ opacity: 0, y: 12 }}
@@ -174,7 +174,7 @@ export const AdminWelcome = ({ onGetStarted }: AdminWelcomeProps) => {
 
           <div
             ref={containerRef}
-            className="relative mx-auto flex w-full max-w-5xl items-center justify-between gap-4 py-2 sm:gap-10 md:gap-16"
+            className="relative mx-auto flex w-full w-full max-w-[1600px] items-center justify-between gap-4 py-2 sm:gap-10 md:gap-16"
           >
             {/* Dynamic SVG Beams */}
             <svg
