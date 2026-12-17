@@ -591,7 +591,7 @@ export default function AdminDashboardPage() {
 
   const currentHeader = TAB_TITLES[tab];
   if (!enteredDashboard) {
-  return <AdminWelcome onGetStarted={() => setEnteredDashboard(true)} />;
+  return <AdminWelcome onEnter={() => setEnteredDashboard(true)} />;
 }
 
   return (
