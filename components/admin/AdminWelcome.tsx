@@ -6,7 +6,8 @@ import LightRays from "@/components/ui/LightRays";
 import SpecularButton from "@/components/ui/SpecularButton";
 
 interface AdminWelcomeProps {
-  onEnter: () => void;
+  onEnter?: () => void;
+  onGetStarted?: () => void;
   userEmail?: string | null;
 }
 
@@ -54,34 +55,54 @@ const BRAND_LOGOS: BrandBanner[] = [
 const MARQUEE_GROUP = BRAND_LOGOS.concat(BRAND_LOGOS);
 const WELCOME_TEXT = "WELCOME BACK LENKA's TEAM";
 
-export function AdminWelcome({ onEnter, userEmail }: AdminWelcomeProps) {
+const BEAM_PATHS = [
+  { d: "M 270 105 C 390 105, 420 160, 510 160", dur: "2.8s", begin: "0s" },
+  { d: "M 270 215 C 390 215, 420 160, 510 160", dur: "3.2s", begin: "0.7s" },
+  { d: "M 690 160 C 780 160, 810 58, 930 58", dur: "2.6s", begin: "0.3s" },
+  { d: "M 690 160 C 780 160, 810 160, 930 160", dur: "2.4s", begin: "1.1s" },
+  { d: "M 690 160 C 780 160, 810 262, 930 262", dur: "3.0s", begin: "0.5s" },
+];
+
+export function AdminWelcome({
+  onEnter,
+  onGetStarted,
+  userEmail,
+}: AdminWelcomeProps) {
   const letters = WELCOME_TEXT.split("");
+  const handleStart = onEnter || onGetStarted || (() => {});
 
   return (
     <div className="relative min-h-screen w-full overflow-x-hidden bg-[#0E0D13] text-[#F8F6FA] flex flex-col">
-      {/* Full-Screen Animated Light Rays */}
-      <div className="fixed inset-0 z-0 pointer-events-none">
+      {/* Full-Screen Animated Light Rays (Always above base background) */}
+      <div
+        className="fixed inset-0 w-screen h-screen pointer-events-none"
+        style={{ zIndex: 1 }}
+      >
         <LightRays
           raysOrigin="top-center"
           raysColor="#C084FC"
           raysSpeed={1}
           lightSpread={0.65}
           rayLength={3}
-          glow={0.65}
+          glow={0.75}
           haze={0.28}
+          intensity={1.15}
           followMouse
           mouseInfluence={0.12}
         />
       </div>
 
       {/* Main Content */}
-      <div className="relative z-10 flex-1 w-full flex flex-col justify-between px-4 sm:px-8 lg:px-12 py-6 sm:py-8 gap-6">
+      <div
+        className="relative flex-1 w-full flex flex-col justify-between px-4 sm:px-8 lg:px-12 py-6 sm:py-8 gap-6"
+        style={{ zIndex: 10 }}
+      >
         {/* Top Heading */}
         <header className="text-center flex flex-col items-center gap-2 pt-1">
           <span className="text-[11px] sm:text-xs font-semibold uppercase tracking-[0.28em] text-[#FFD54A]/90">
             Lenka Ventures • Private Operations
           </span>
-          <h1 className="text-3xl sm:text-4xl lg:text-5xl font-black tracking-tight text-[#F8F6FA] drop-shadow-[0_0_24px_rgba(192,132,252,0.35)]">
+          <h1 className="text-3xl sm:text-4xl lg:text-5xl font-black tracking-tight text-[#F8F6FA] drop-shadow-[0_0_24px_rgba(192,132,252,0.45)]">
             LENKA STORES ADMIN PANEL
           </h1>
           <p className="text-xs sm:text-sm text-[#D8CEE0]/85 max-w-xl">
@@ -94,8 +115,8 @@ export function AdminWelcome({ onEnter, userEmail }: AdminWelcomeProps) {
           </p>
         </header>
 
-        {/* Center Ecosystem Beam (Natural Rectangular Banners) */}
-        <section className="w-full max-w-[1550px] mx-auto rounded-3xl border border-[#472847]/80 bg-[#18121E]/65 backdrop-blur-md px-4 sm:px-8 lg:px-12 py-7 sm:py-10 shadow-[0_24px_80px_rgba(0,0,0,0.5)]">
+        {/* Center Ecosystem Beam (Natural Rectangular Banners + Animated Beams) */}
+        <section className="w-full max-w-[1550px] mx-auto rounded-3xl border border-[#472847]/80 bg-[#18121E]/55 backdrop-blur-md px-4 sm:px-8 lg:px-12 py-7 sm:py-10 shadow-[0_24px_80px_rgba(0,0,0,0.45)]">
           <div className="text-center mb-6 sm:mb-8">
             <p className="text-[10px] sm:text-[11px] uppercase tracking-[0.25em] text-[#C4B8CC]/80 font-semibold">
               Lenka Ventures Ecosystem
@@ -106,7 +127,7 @@ export function AdminWelcome({ onEnter, userEmail }: AdminWelcomeProps) {
           </div>
 
           <div className="relative grid grid-cols-1 lg:grid-cols-[1fr_auto_1fr] items-center gap-8 lg:gap-6">
-            {/* Decorative SVG Beams on Desktop */}
+            {/* Decorative SVG Beams with Animated Pulses on Desktop */}
             <svg
               aria-hidden="true"
               className="hidden lg:block pointer-events-none absolute inset-0 w-full h-full z-0"
@@ -114,44 +135,43 @@ export function AdminWelcome({ onEnter, userEmail }: AdminWelcomeProps) {
               preserveAspectRatio="none"
             >
               <defs>
-                <linearGradient id="lenkaBeamGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-                  <stop offset="0%" stopColor="#A855F7" stopOpacity="0.2" />
-                  <stop offset="50%" stopColor="#E9D5FF" stopOpacity="0.95" />
-                  <stop offset="100%" stopColor="#A855F7" stopOpacity="0.2" />
+                <linearGradient id="lenkaBeamPulse" x1="0%" y1="0%" x2="100%" y2="0%">
+                  <stop offset="0%" stopColor="#A855F7" stopOpacity="0" />
+                  <stop offset="50%" stopColor="#F3E8FF" stopOpacity="1" />
+                  <stop offset="100%" stopColor="#C084FC" stopOpacity="0" />
                 </linearGradient>
               </defs>
-              {/* Left Connections */}
-              <path
-                d="M 270 105 C 390 105, 420 160, 510 160"
-                fill="none"
-                stroke="url(#lenkaBeamGrad)"
-                strokeWidth="1.6"
-              />
-              <path
-                d="M 270 215 C 390 215, 420 160, 510 160"
-                fill="none"
-                stroke="url(#lenkaBeamGrad)"
-                strokeWidth="1.6"
-              />
-              {/* Right Connections */}
-              <path
-                d="M 690 160 C 780 160, 810 58, 930 58"
-                fill="none"
-                stroke="url(#lenkaBeamGrad)"
-                strokeWidth="1.6"
-              />
-              <path
-                d="M 690 160 C 780 160, 810 160, 930 160"
-                fill="none"
-                stroke="url(#lenkaBeamGrad)"
-                strokeWidth="1.6"
-              />
-              <path
-                d="M 690 160 C 780 160, 810 262, 930 262"
-                fill="none"
-                stroke="url(#lenkaBeamGrad)"
-                strokeWidth="1.6"
-              />
+
+              {BEAM_PATHS.map((beam, i) => (
+                <g key={i}>
+                  {/* Base line */}
+                  <path
+                    d={beam.d}
+                    fill="none"
+                    stroke="#A855F7"
+                    strokeOpacity="0.28"
+                    strokeWidth="1.6"
+                  />
+                  {/* Moving glowing pulse */}
+                  <path
+                    d={beam.d}
+                    fill="none"
+                    stroke="url(#lenkaBeamPulse)"
+                    strokeWidth="2.6"
+                    strokeLinecap="round"
+                    strokeDasharray="60 280"
+                  >
+                    <animate
+                      attributeName="stroke-dashoffset"
+                      from="340"
+                      to="0"
+                      dur={beam.dur}
+                      begin={beam.begin}
+                      repeatCount="indefinite"
+                    />
+                  </path>
+                </g>
+              ))}
             </svg>
 
             {/* Left Column */}
@@ -247,7 +267,7 @@ export function AdminWelcome({ onEnter, userEmail }: AdminWelcomeProps) {
         </div>
 
         {/* Seamless Full-Width Larger Logo Marquee */}
-        <div className="w-full rounded-2xl border border-[#472847]/70 bg-[#18121E]/60 backdrop-blur-md py-4 sm:py-5 overflow-hidden">
+        <div className="w-full rounded-2xl border border-[#472847]/70 bg-[#18121E]/55 backdrop-blur-md py-4 sm:py-5 overflow-hidden">
           <p className="text-center text-[10px] sm:text-[11px] uppercase tracking-[0.25em] text-[#C4B8CC]/80 font-semibold mb-3.5">
             Lenka Ventures Ecosystem • Powered by One Vision
           </p>
@@ -307,7 +327,7 @@ export function AdminWelcome({ onEnter, userEmail }: AdminWelcomeProps) {
             glow={1}
             followMouse
             proximity={250}
-            onClick={onEnter}
+            onClick={handleStart}
           >
             <span className="inline-flex items-center gap-2 font-semibold tracking-wide">
               Get Started
