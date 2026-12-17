@@ -640,7 +640,7 @@ export default function AdminDashboardPage() {
           </span>
         </header>
 
-        <main className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-8">
+        <main className="w-full space-y-6 px-4 py-6 sm:px-6 lg:px-8">
           {/* Fixed Top MagicBento Overview Grid */}
           {showBento && (
             <section>
