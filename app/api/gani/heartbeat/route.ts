@@ -12,19 +12,24 @@ interface HeartbeatStatus {
   lowStockCount: number;
 }
 
-async function sendTelegramMessage(text: string): Promise<boolean> {
-  const token = process.env.TELEGRAM_BOT_TOKEN;
-  const chatId = process.env.TELEGRAM_BOSS_CHAT_ID;
-  if (!token || !chatId) return false;
+async function sendBossAlert(title: string, message: string): Promise<boolean> {
+  const topic = process.env.GANI_NTFY_TOPIC;
+  if (!topic) return false;
 
-  const res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+  const clickUrl =
+    process.env.NEXT_PUBLIC_SITE_URL
+      ? `${process.env.NEXT_PUBLIC_SITE_URL.replace(/\/$/, "")}/lenka-ops-d27`
+      : "https://lenka-stores-diwali-ka-dhamaka.vercel.app/lenka-ops-d27";
+
+  const res = await fetch(`https://ntfy.sh/${encodeURIComponent(topic)}`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      chat_id: chatId,
-      text,
-      parse_mode: "HTML",
-    }),
+    headers: {
+      Title: title,
+      Priority: "high",
+      Tags: "robot,bell",
+      Click: clickUrl,
+    },
+    body: message,
   });
   return res.ok;
 }
@@ -81,20 +86,21 @@ export async function POST(req: Request) {
     const upcoming = getUpcomingFestivals(new Date(), 35);
     const festLine =
       upcoming.length > 0
-        ? `\n🎉 <b>Upcoming (${upcoming[0].daysAway}d):</b> ${upcoming[0].name}`
+        ? `\nUpcoming (${upcoming[0].daysAway}d): ${upcoming[0].name}`
         : "";
 
     const msg =
-      `🤖 <b>GANI Check-In (${ist.formattedTime} IST)</b>\n\n` +
-      `Boss ${GANI_CONFIG.bossName}, meeru last <b>${Math.floor(
+      `Boss ${GANI_CONFIG.bossName}, last ${Math.floor(
         hoursSinceSeen
-      )} hrs</b> nunchi Admin Panel check cheyaledhu.\n` +
-      `• Pending UTRs: <b>${pendingUtr}</b>\n` +
-      `• Low Stock (&lt;3): <b>${lowStock}</b>` +
+      )} hrs nunchi Admin Panel check cheyaledhu.\n` +
+      `Pending UTRs: ${pendingUtr} | Low Stock (<3): ${lowStock}` +
       festLine +
-      `\n\nFree ga unnappudu oka sari open cheyandi Boss!`;
+      `\nTap chesi dashboard open cheyandi.`;
 
-    const sent = await sendTelegramMessage(msg);
+    const sent = await sendBossAlert(
+      `GANI Check-In (${ist.formattedTime} IST)`,
+      msg
+    );
 
     return NextResponse.json({
       sent,
