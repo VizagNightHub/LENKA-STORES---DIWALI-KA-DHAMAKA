@@ -1,5 +1,6 @@
 "use client";
 
+import { GaniAssistant } from "@/components/gani/GaniAssistant";
 import {
   onAuthStateChanged,
   signInWithEmailAndPassword,
