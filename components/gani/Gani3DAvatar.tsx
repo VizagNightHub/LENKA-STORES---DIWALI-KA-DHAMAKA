@@ -2,19 +2,21 @@
 
 import React, { Component, Suspense, useEffect, useRef } from "react";
 import { Canvas, useFrame } from "@react-three/fiber";
-import { Environment, Float, OrbitControls, useGLTF, useTexture } from "@react-three/drei";
-import { SRGBColorSpace } from "three";
-import type { Group, Mesh, MeshStandardMaterial } from "three";
+import { Environment, OrbitControls, useGLTF, useTexture } from "@react-three/drei";
+import { Box3, SRGBColorSpace, Vector3 } from "three";
+import type { Bone, Group, Mesh, MeshStandardMaterial, SkinnedMesh } from "three";
 
-// Paste your Cloudinary URLs here!
-const GANI_HEAD_COLOR_URL = "https://res.cloudinary.com/vn9omrij/image/upload/v1797598467/Code_Generated_Image_1.jpg";
-const GANI_BODY_COLOR_URL = "https://res.cloudinary.com/vn9omrij/image/upload/v1797598467/Code_Generated_Image.jpg";
+// Fixed Head & Body URLs (swapped from previous screenshot!)
+const GANI_HEAD_COLOR_URL =
+  "https://res.cloudinary.com/vn9omrij/image/upload/v1797598467/Code_Generated_Image.jpg";
+const GANI_BODY_COLOR_URL =
+  "https://res.cloudinary.com/vn9omrij/image/upload/v1797598467/Code_Generated_Image_1.jpg";
 
 interface Gani3DAvatarProps {
-  modelUrl?: string;
+  modelUrl: string;
   isSpeaking?: boolean;
   isListening?: boolean;
-  hasAlerts?: boolean;
+  isBossVerified?: boolean;
   onTapBody?: () => void;
 }
 
@@ -35,24 +37,61 @@ class ModelErrorBoundary extends Component<
   }
 }
 
-function TexturedGlbBody({
+interface RigRefs {
+  head?: Bone;
+  neck?: Bone;
+  spine?: Bone;
+  leftArm?: Bone;
+  rightArm?: Bone;
+  leftForeArm?: Bone;
+  rightForeArm?: Bone;
+  baseRot: Map<Bone, { x: number; y: number; z: number }>;
+}
+
+interface MorphTargetRef {
+  mesh: Mesh | SkinnedMesh;
+  index: number;
+  kind: "mouth" | "smile" | "frown" | "blink";
+}
+
+function LivingPoBody({
   url,
-  headTexUrl,
-  bodyTexUrl,
   isSpeaking,
   isListening,
+  isBossVerified,
 }: {
   url: string;
-  headTexUrl: string;
-  bodyTexUrl: string;
   isSpeaking?: boolean;
   isListening?: boolean;
+  isBossVerified?: boolean;
 }) {
   const gltf = useGLTF(url);
-  const [headTex, bodyTex] = useTexture([headTexUrl, bodyTexUrl]);
-  const groupRef = useRef<Group>(null);
+  const [headTex, bodyTex] = useTexture([
+    GANI_HEAD_COLOR_URL,
+    GANI_BODY_COLOR_URL,
+  ]);
+  const rootRef = useRef<Group>(null);
+  const rigRef = useRef<RigRefs>({ baseRot: new Map() });
+  const morphsRef = useRef<MorphTargetRef[]>([]);
+  const scaleRef = useRef(1);
+  const yOffsetRef = useRef(0);
+  const mouseRef = useRef({ x: 0, y: 0 });
 
+  // Track pointer across the full window so GANI looks at Boss
   useEffect(() => {
+    const onMove = (e: PointerEvent) => {
+      mouseRef.current.x = (e.clientX / Math.max(window.innerWidth, 1)) * 2 - 1;
+      mouseRef.current.y = (e.clientY / Math.max(window.innerHeight, 1)) * 2 - 1;
+    };
+    window.addEventListener("pointermove", onMove, { passive: true });
+    return () => window.removeEventListener("pointermove", onMove);
+  }, []);
+
+  // Auto-fit scale, apply crisp textures, discover bones & facial morph targets
+  useEffect(() => {
+    const scene = gltf.scene;
+
+    // 1. Configure textures
     headTex.flipY = false;
     headTex.colorSpace = SRGBColorSpace;
     headTex.needsUpdate = true;
@@ -61,145 +100,201 @@ function TexturedGlbBody({
     bodyTex.colorSpace = SRGBColorSpace;
     bodyTex.needsUpdate = true;
 
-    gltf.scene.traverse((obj) => {
+    // 2. Auto-scale model so Po fills viewport big & centered
+    const box = new Box3().setFromObject(scene);
+    const size = new Vector3();
+    const center = new Vector3();
+    box.getSize(size);
+    box.getCenter(center);
+
+    const maxDim = Math.max(size.x, size.y, size.z, 0.001);
+    const targetHeight = 2.65;
+    const computedScale = targetHeight / maxDim;
+    scaleRef.current = computedScale;
+    yOffsetRef.current = -center.y * computedScale;
+
+    scene.position.set(
+      -center.x * computedScale,
+      yOffsetRef.current,
+      -center.z * computedScale
+    );
+    scene.scale.setScalar(computedScale);
+
+    // 3. Scan meshes, materials, bones & facial morph targets
+    const rig: RigRefs = { baseRot: new Map() };
+    const foundMorphs: MorphTargetRef[] = [];
+
+    const saveBone = (b: Bone) => {
+      if (!rig.baseRot.has(b)) {
+        rig.baseRot.set(b, {
+          x: b.rotation.x,
+          y: b.rotation.y,
+          z: b.rotation.z,
+        });
+      }
+    };
+
+    scene.traverse((obj) => {
+      const asBone = obj as Bone;
+      if (asBone.isBone) {
+        const n = (asBone.name || "").toLowerCase();
+        if (!rig.head && n.includes("head") && !n.includes("end") && !n.includes("top")) {
+          rig.head = asBone;
+          saveBone(asBone);
+        } else if (!rig.neck && n.includes("neck")) {
+          rig.neck = asBone;
+          saveBone(asBone);
+        } else if (!rig.spine && (n.includes("spine_02") || n.includes("spine2") || n.includes("spine_01") || n === "spine")) {
+          rig.spine = asBone;
+          saveBone(asBone);
+        } else if (!rig.leftArm && (n.includes("upperarm_l") || n.includes("leftarm") || n.includes("l_upperarm"))) {
+          rig.leftArm = asBone;
+          saveBone(asBone);
+        } else if (!rig.rightArm && (n.includes("upperarm_r") || n.includes("rightarm") || n.includes("r_upperarm"))) {
+          rig.rightArm = asBone;
+          saveBone(asBone);
+        } else if (!rig.leftForeArm && (n.includes("lowerarm_l") || n.includes("leftforearm") || n.includes("l_forearm"))) {
+          rig.leftForeArm = asBone;
+          saveBone(asBone);
+        } else if (!rig.rightForeArm && (n.includes("lowerarm_r") || n.includes("rightforearm") || n.includes("r_forearm"))) {
+          rig.rightForeArm = asBone;
+          saveBone(asBone);
+        }
+      }
+
       const mesh = obj as Mesh;
       if (!mesh.isMesh) return;
-      const mat = mesh.material as MeshStandardMaterial | undefined;
-      if (!mat) return;
-      const label = `${mesh.name || ""} ${mat.name || ""}`.toLowerCase();
-      if (label.includes("head") || label.includes("face") || label.includes("eye")) {
-        mat.map = headTex;
-      } else {
-        mat.map = bodyTex;
+
+      // Apply head vs body texture
+      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      for (let m = 0; m < mats.length; m++) {
+        const mat = mats[m] as MeshStandardMaterial | undefined;
+        if (!mat) continue;
+        const label = `${mesh.name || ""} ${mat.name || ""}`.toLowerCase();
+        const isHead =
+          label.includes("head") ||
+          label.includes("face") ||
+          label.includes("eye") ||
+          label.includes("mouth") ||
+          label.includes("teeth") ||
+          label.includes("jaw");
+        mat.map = isHead ? headTex : bodyTex;
+        mat.roughness = 0.65;
+        mat.metalness = 0.08;
+        mat.needsUpdate = true;
       }
-      mat.needsUpdate = true;
+
+      // Discover facial expression & lip-sync morph targets
+      if (mesh.morphTargetDictionary && mesh.morphTargetInfluences) {
+        const keys = Object.keys(mesh.morphTargetDictionary);
+        for (let i = 0; i < keys.length; i++) {
+          const key = keys[i];
+          const low = key.toLowerCase();
+          const idx = mesh.morphTargetDictionary[key];
+          if (low.includes("jaw") || low.includes("mouthopen") || low.includes("open") || low.includes("aa") || low.includes("oh")) {
+            foundMorphs.push({ mesh, index: idx, kind: "mouth" });
+          } else if (low.includes("smile") || low.includes("happy") || low.includes("joy")) {
+            foundMorphs.push({ mesh, index: idx, kind: "smile" });
+          } else if (low.includes("frown") || low.includes("angry") || low.includes("serious") || low.includes("sad")) {
+            foundMorphs.push({ mesh, index: idx, kind: "frown" });
+          } else if (low.includes("blink") || low.includes("eyeclose") || low.includes("eyesclose")) {
+            foundMorphs.push({ mesh, index: idx, kind: "blink" });
+          }
+        }
+      }
     });
+
+    rigRef.current = rig;
+    morphsRef.current = foundMorphs;
   }, [gltf, headTex, bodyTex]);
 
   useFrame((state) => {
-    if (!groupRef.current) return;
     const t = state.clock.getElapsedTime();
-    const bounce = isSpeaking ? Math.sin(t * 14) * 0.045 : Math.sin(t * 2) * 0.02;
-    groupRef.current.position.y = -1.1 + bounce;
-    const baseScale = isListening ? 1.04 : 1;
-    const talkScale = isSpeaking ? 1 + Math.sin(t * 12) * 0.025 : baseScale;
-    groupRef.current.scale.setScalar(talkScale);
+    const rig = rigRef.current;
+
+    // 1. Living breathing float on root group
+    if (rootRef.current) {
+      rootRef.current.position.y =
+        Math.sin(t * 2.1) * 0.06 + (isSpeaking ? Math.sin(t * 10) * 0.02 : 0);
+      rootRef.current.rotation.y =
+        Math.sin(t * 0.55) * 0.14 + mouseRef.current.x * 0.18;
+    }
+
+    // 2. Head looks toward Boss cursor
+    if (rig.head) {
+      const b = rig.baseRot.get(rig.head);
+      if (b) {
+        const nod = isSpeaking ? Math.sin(t * 7.5) * 0.08 : Math.sin(t * 1.4) * 0.03;
+        rig.head.rotation.y = b.y + mouseRef.current.x * 0.25;
+        rig.head.rotation.x = b.x + mouseRef.current.y * 0.14 + nod;
+      }
+    }
+
+    // 3. Spine breathing sway
+    if (rig.spine) {
+      const b = rig.baseRot.get(rig.spine);
+      if (b) {
+        rig.spine.rotation.x = b.x + Math.sin(t * 2.1) * 0.035;
+        rig.spine.rotation.z = b.z + Math.sin(t * 0.9) * 0.025;
+      }
+    }
+
+    // 4. Arm & Hand Gestures (Active while speaking or listening!)
+    if (rig.rightArm) {
+      const b = rig.baseRot.get(rig.rightArm);
+      if (b) {
+        const wave = isSpeaking
+          ? Math.sin(t * 5.2) * 0.28
+          : isListening
+          ? 0.15
+          : Math.sin(t * 1.5) * 0.06;
+        rig.rightArm.rotation.z = b.z - wave;
+      }
+    }
+    if (rig.leftArm) {
+      const b = rig.baseRot.get(rig.leftArm);
+      if (b) {
+        const wave = isSpeaking
+          ? Math.cos(t * 4.6) * 0.22
+          : Math.sin(t * 1.5 + 1) * 0.05;
+        rig.leftArm.rotation.z = b.z + wave;
+      }
+    }
+    if (rig.rightForeArm && isSpeaking) {
+      const b = rig.baseRot.get(rig.rightForeArm);
+      if (b) {
+        rig.rightForeArm.rotation.x = b.x + Math.sin(t * 6.5) * 0.22;
+      }
+    }
+
+    // 5. Real Facial Expressions, Lip-Sync & Blink
+    const blinkWave = Math.sin(t * 0.95);
+    const blinkVal = blinkWave > 0.98 ? 1 : 0;
+    const talkVal = isSpeaking
+      ? Math.max(0, (Math.sin(t * 19) * 0.5 + 0.5) * 0.85)
+      : 0;
+
+    const morphs = morphsRef.current;
+    for (let i = 0; i < morphs.length; i++) {
+      const entry = morphs[i];
+      const inf = entry.mesh.morphTargetInfluences;
+      if (!inf) continue;
+      if (entry.kind === "mouth") {
+        inf[entry.index] = talkVal;
+      } else if (entry.kind === "smile") {
+        inf[entry.index] = isBossVerified ? 0.72 : 0.0;
+      } else if (entry.kind === "frown") {
+        inf[entry.index] = isBossVerified ? 0.0 : 0.45;
+      } else if (entry.kind === "blink") {
+        inf[entry.index] = blinkVal;
+      }
+    }
   });
 
   return (
-    <group ref={groupRef}>
+    <group ref={rootRef}>
       <primitive object={gltf.scene} />
     </group>
-  );
-}
-
-function PlainGlbBody({
-  url,
-  isSpeaking,
-  isListening,
-}: {
-  url: string;
-  isSpeaking?: boolean;
-  isListening?: boolean;
-}) {
-  const gltf = useGLTF(url);
-  const groupRef = useRef<Group>(null);
-
-  useFrame((state) => {
-    if (!groupRef.current) return;
-    const t = state.clock.getElapsedTime();
-    const bounce = isSpeaking ? Math.sin(t * 14) * 0.045 : Math.sin(t * 2) * 0.02;
-    groupRef.current.position.y = -1.1 + bounce;
-    const baseScale = isListening ? 1.04 : 1;
-    const talkScale = isSpeaking ? 1 + Math.sin(t * 12) * 0.025 : baseScale;
-    groupRef.current.scale.setScalar(talkScale);
-  });
-
-  return (
-    <group ref={groupRef}>
-      <primitive object={gltf.scene} />
-    </group>
-  );
-}
-
-function HoloFallbackBody({
-  isSpeaking,
-  isListening,
-  hasAlerts,
-}: {
-  isSpeaking?: boolean;
-  isListening?: boolean;
-  hasAlerts?: boolean;
-}) {
-  const coreRef = useRef<Mesh>(null);
-  const ring1Ref = useRef<Mesh>(null);
-  const ring2Ref = useRef<Mesh>(null);
-
-  const color = hasAlerts
-    ? "#FFD54A"
-    : isListening
-    ? "#38BDF8"
-    : isSpeaking
-    ? "#E879F9"
-    : "#C084FC";
-
-  useFrame((state) => {
-    const t = state.clock.getElapsedTime();
-    if (coreRef.current) {
-      coreRef.current.rotation.y = t * 0.65;
-      coreRef.current.rotation.x = Math.sin(t * 0.5) * 0.25;
-      const pulse = isSpeaking
-        ? 1 + Math.sin(t * 16) * 0.12
-        : isListening
-        ? 1.08 + Math.sin(t * 6) * 0.06
-        : 1 + Math.sin(t * 2.2) * 0.04;
-      coreRef.current.scale.setScalar(pulse);
-    }
-    if (ring1Ref.current) {
-      ring1Ref.current.rotation.z = t * 0.8;
-      ring1Ref.current.rotation.x = Math.PI / 2.6;
-    }
-    if (ring2Ref.current) {
-      ring2Ref.current.rotation.z = -t * 0.55;
-      ring2Ref.current.rotation.y = Math.PI / 3;
-    }
-  });
-
-  return (
-    <Float speed={2.2} rotationIntensity={0.4} floatIntensity={0.6}>
-      <group>
-        <mesh ref={coreRef}>
-          <icosahedronGeometry args={[0.72, 1]} />
-          <meshStandardMaterial
-            color={color}
-            emissive={color}
-            emissiveIntensity={isSpeaking ? 1.8 : 0.9}
-            roughness={0.18}
-            metalness={0.85}
-          />
-        </mesh>
-        <mesh ref={ring1Ref}>
-          <torusGeometry args={[1.08, 0.032, 16, 64]} />
-          <meshStandardMaterial
-            color="#F3E8FF"
-            emissive={color}
-            emissiveIntensity={1.2}
-            metalness={0.9}
-            roughness={0.15}
-          />
-        </mesh>
-        <mesh ref={ring2Ref}>
-          <torusGeometry args={[1.32, 0.02, 16, 64]} />
-          <meshStandardMaterial
-            color={color}
-            emissive={color}
-            emissiveIntensity={0.8}
-            transparent
-            opacity={0.75}
-          />
-        </mesh>
-      </group>
-    </Float>
   );
 }
 
@@ -207,21 +302,9 @@ export default function Gani3DAvatar({
   modelUrl,
   isSpeaking,
   isListening,
-  hasAlerts,
+  isBossVerified,
   onTapBody,
 }: Gani3DAvatarProps) {
-  const fallbackNode = (
-    <HoloFallbackBody
-      isSpeaking={isSpeaking}
-      isListening={isListening}
-      hasAlerts={hasAlerts}
-    />
-  );
-
-  const hasCustomTextures = Boolean(
-    modelUrl && GANI_HEAD_COLOR_URL && GANI_BODY_COLOR_URL
-  );
-
   return (
     <div
       className="relative w-full h-full cursor-grab active:cursor-grabbing select-none"
@@ -229,49 +312,34 @@ export default function Gani3DAvatar({
       onDoubleClick={onTapBody}
     >
       <Canvas
-        camera={{ position: [0, 0.2, 3.7], fov: 42 }}
+        camera={{ position: [0, 0.15, 4.1], fov: 38 }}
         gl={{ alpha: true, antialias: true }}
       >
-        <ambientLight intensity={0.9} />
-        <directionalLight position={[4, 6, 5]} intensity={1.6} color="#FFFFFF" />
+        <ambientLight intensity={1.15} />
+        <directionalLight position={[4, 6, 6]} intensity={1.85} color="#FFFFFF" />
         <pointLight
-          position={[-3, 2, 3]}
-          intensity={1.4}
-          color={hasAlerts ? "#FFD54A" : "#C084FC"}
+          position={[-3, 2, 4]}
+          intensity={1.5}
+          color={isBossVerified ? "#C084FC" : "#FFD54A"}
         />
 
-        <Suspense fallback={fallbackNode}>
+        <Suspense fallback={null}>
           <Environment preset="city" />
-          {modelUrl ? (
-            <ModelErrorBoundary fallback={fallbackNode}>
-              {hasCustomTextures ? (
-                <TexturedGlbBody
-                  url={modelUrl}
-                  headTexUrl={GANI_HEAD_COLOR_URL}
-                  bodyTexUrl={GANI_BODY_COLOR_URL}
-                  isSpeaking={isSpeaking}
-                  isListening={isListening}
-                />
-              ) : (
-                <PlainGlbBody
-                  url={modelUrl}
-                  isSpeaking={isSpeaking}
-                  isListening={isListening}
-                />
-              )}
-            </ModelErrorBoundary>
-          ) : (
-            fallbackNode
-          )}
+          <ModelErrorBoundary fallback={null}>
+            <LivingPoBody
+              url={modelUrl}
+              isSpeaking={isSpeaking}
+              isListening={isListening}
+              isBossVerified={isBossVerified}
+            />
+          </ModelErrorBoundary>
         </Suspense>
 
         <OrbitControls
           enableZoom={false}
           enablePan={false}
-          autoRotate={!isSpeaking && !isListening}
-          autoRotateSpeed={1.2}
-          minPolarAngle={Math.PI / 4}
-          maxPolarAngle={(Math.PI * 3) / 4}
+          minPolarAngle={Math.PI / 3.2}
+          maxPolarAngle={(Math.PI * 2) / 3}
         />
       </Canvas>
     </div>
