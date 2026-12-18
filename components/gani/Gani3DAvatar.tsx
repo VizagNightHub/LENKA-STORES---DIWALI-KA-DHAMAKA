@@ -1,9 +1,14 @@
 "use client";
 
-import React, { Component, Suspense, useRef } from "react";
+import React, { Component, Suspense, useEffect, useRef } from "react";
 import { Canvas, useFrame } from "@react-three/fiber";
-import { Environment, Float, OrbitControls, useGLTF } from "@react-three/drei";
-import type { Group, Mesh } from "three";
+import { Environment, Float, OrbitControls, useGLTF, useTexture } from "@react-three/drei";
+import { SRGBColorSpace } from "three";
+import type { Group, Mesh, MeshStandardMaterial } from "three";
+
+// Paste your Cloudinary URLs here!
+const GANI_HEAD_COLOR_URL = "";
+const GANI_BODY_COLOR_URL = "";
 
 interface Gani3DAvatarProps {
   modelUrl?: string;
@@ -30,7 +35,65 @@ class ModelErrorBoundary extends Component<
   }
 }
 
-function GlbBody({
+function TexturedGlbBody({
+  url,
+  headTexUrl,
+  bodyTexUrl,
+  isSpeaking,
+  isListening,
+}: {
+  url: string;
+  headTexUrl: string;
+  bodyTexUrl: string;
+  isSpeaking?: boolean;
+  isListening?: boolean;
+}) {
+  const gltf = useGLTF(url);
+  const [headTex, bodyTex] = useTexture([headTexUrl, bodyTexUrl]);
+  const groupRef = useRef<Group>(null);
+
+  useEffect(() => {
+    headTex.flipY = false;
+    headTex.colorSpace = SRGBColorSpace;
+    headTex.needsUpdate = true;
+
+    bodyTex.flipY = false;
+    bodyTex.colorSpace = SRGBColorSpace;
+    bodyTex.needsUpdate = true;
+
+    gltf.scene.traverse((obj) => {
+      const mesh = obj as Mesh;
+      if (!mesh.isMesh) return;
+      const mat = mesh.material as MeshStandardMaterial | undefined;
+      if (!mat) return;
+      const label = `${mesh.name || ""} ${mat.name || ""}`.toLowerCase();
+      if (label.includes("head") || label.includes("face") || label.includes("eye")) {
+        mat.map = headTex;
+      } else {
+        mat.map = bodyTex;
+      }
+      mat.needsUpdate = true;
+    });
+  }, [gltf, headTex, bodyTex]);
+
+  useFrame((state) => {
+    if (!groupRef.current) return;
+    const t = state.clock.getElapsedTime();
+    const bounce = isSpeaking ? Math.sin(t * 14) * 0.045 : Math.sin(t * 2) * 0.02;
+    groupRef.current.position.y = -1.1 + bounce;
+    const baseScale = isListening ? 1.04 : 1;
+    const talkScale = isSpeaking ? 1 + Math.sin(t * 12) * 0.025 : baseScale;
+    groupRef.current.scale.setScalar(talkScale);
+  });
+
+  return (
+    <group ref={groupRef}>
+      <primitive object={gltf.scene} />
+    </group>
+  );
+}
+
+function PlainGlbBody({
   url,
   isSpeaking,
   isListening,
@@ -45,7 +108,6 @@ function GlbBody({
   useFrame((state) => {
     if (!groupRef.current) return;
     const t = state.clock.getElapsedTime();
-    // Subtle alive breathing + talking bounce
     const bounce = isSpeaking ? Math.sin(t * 14) * 0.045 : Math.sin(t * 2) * 0.02;
     groupRef.current.position.y = -1.1 + bounce;
     const baseScale = isListening ? 1.04 : 1;
@@ -106,20 +168,16 @@ function HoloFallbackBody({
   return (
     <Float speed={2.2} rotationIntensity={0.4} floatIntensity={0.6}>
       <group>
-        {/* Central Core */}
         <mesh ref={coreRef}>
           <icosahedronGeometry args={[0.72, 1]} />
           <meshStandardMaterial
             color={color}
             emissive={color}
             emissiveIntensity={isSpeaking ? 1.8 : 0.9}
-            wireframe={false}
             roughness={0.18}
             metalness={0.85}
           />
         </mesh>
-
-        {/* Outer Gyro Ring 1 */}
         <mesh ref={ring1Ref}>
           <torusGeometry args={[1.08, 0.032, 16, 64]} />
           <meshStandardMaterial
@@ -130,8 +188,6 @@ function HoloFallbackBody({
             roughness={0.15}
           />
         </mesh>
-
-        {/* Outer Gyro Ring 2 */}
         <mesh ref={ring2Ref}>
           <torusGeometry args={[1.32, 0.02, 16, 64]} />
           <meshStandardMaterial
@@ -162,6 +218,10 @@ export default function Gani3DAvatar({
     />
   );
 
+  const hasCustomTextures = Boolean(
+    modelUrl && GANI_HEAD_COLOR_URL && GANI_BODY_COLOR_URL
+  );
+
   return (
     <div
       className="relative w-full h-full cursor-grab active:cursor-grabbing select-none"
@@ -172,7 +232,7 @@ export default function Gani3DAvatar({
         camera={{ position: [0, 0.2, 3.7], fov: 42 }}
         gl={{ alpha: true, antialias: true }}
       >
-        <ambientLight intensity={0.85} />
+        <ambientLight intensity={0.9} />
         <directionalLight position={[4, 6, 5]} intensity={1.6} color="#FFFFFF" />
         <pointLight
           position={[-3, 2, 3]}
@@ -184,11 +244,21 @@ export default function Gani3DAvatar({
           <Environment preset="city" />
           {modelUrl ? (
             <ModelErrorBoundary fallback={fallbackNode}>
-              <GlbBody
-                url={modelUrl}
-                isSpeaking={isSpeaking}
-                isListening={isListening}
-              />
+              {hasCustomTextures ? (
+                <TexturedGlbBody
+                  url={modelUrl}
+                  headTexUrl={GANI_HEAD_COLOR_URL}
+                  bodyTexUrl={GANI_BODY_COLOR_URL}
+                  isSpeaking={isSpeaking}
+                  isListening={isListening}
+                />
+              ) : (
+                <PlainGlbBody
+                  url={modelUrl}
+                  isSpeaking={isSpeaking}
+                  isListening={isListening}
+                />
+              )}
             </ModelErrorBoundary>
           ) : (
             fallbackNode
