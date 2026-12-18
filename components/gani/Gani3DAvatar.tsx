@@ -7,8 +7,8 @@ import { SRGBColorSpace } from "three";
 import type { Group, Mesh, MeshStandardMaterial } from "three";
 
 // Paste your Cloudinary URLs here!
-const GANI_HEAD_COLOR_URL = "";
-const GANI_BODY_COLOR_URL = "";
+const GANI_HEAD_COLOR_URL = "https://res.cloudinary.com/vn9omrij/image/upload/v1797598467/Code_Generated_Image_1.jpg";
+const GANI_BODY_COLOR_URL = "https://res.cloudinary.com/vn9omrij/image/upload/v1797598467/Code_Generated_Image.jpg";
 
 interface Gani3DAvatarProps {
   modelUrl?: string;
