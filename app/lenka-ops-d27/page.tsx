@@ -694,6 +694,24 @@ export default function AdminDashboardPage() {
           </section>
         </main>
       </div>
+      <GaniAssistant
+        context={{
+          totalOrders: orders.length,
+          pendingUtrCount: orders.filter(
+            (o) => (o.status || "").toLowerCase().includes("pending")
+          ).length,
+          confirmedOrdersCount: orders.filter(
+            (o) => (o.status || "").toLowerCase().includes("confirmed")
+          ).length,
+          currentTab: tab,
+        }}
+        onNavigateTab={(target) => {
+          const validTabs = ["orders", "products", "ads", "coupons", "customers", "feedback"];
+          if (validTabs.includes(target)) {
+            setTab(target as AdminTab);
+          }
+        }}
+      />
     </div>
   );
 }
