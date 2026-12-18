@@ -39,7 +39,7 @@ const Gani3DAvatar = dynamic(() => import("@/components/gani/Gani3DAvatar"), {
 });
 
 // Paste your converted Po (gani.glb) Cloudinary URL here once uploaded!
-const GANI_3D_MODEL_URL = "";
+const GANI_3D_MODEL_URL = "/gani.glb";
 
 interface ChatMsg {
   role: "user" | "assistant";
