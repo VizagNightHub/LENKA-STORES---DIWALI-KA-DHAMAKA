@@ -33,7 +33,7 @@ import {
   startListeningOnce,
   stopGaniVoice,
 } from "@/lib/gani/voice";
-
+const GANI_3D_MODEL_URL = "https://res.cloudinary.com/vn9omrij/raw/upload/.../gani.glb";
 const Gani3DAvatar = dynamic(() => import("@/components/gani/Gani3DAvatar"), {
   ssr: false,
 });
