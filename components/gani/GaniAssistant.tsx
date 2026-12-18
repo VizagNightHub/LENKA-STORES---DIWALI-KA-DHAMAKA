@@ -33,7 +33,7 @@ import {
   startListeningOnce,
   stopGaniVoice,
 } from "@/lib/gani/voice";
-const GANI_3D_MODEL_URL = "https://res.cloudinary.com/vn9omrij/raw/upload/.../gani.glb";
+
 const Gani3DAvatar = dynamic(() => import("@/components/gani/Gani3DAvatar"), {
   ssr: false,
 });
@@ -73,8 +73,8 @@ function detectSpeechLang(text: string): "en-IN" | "te-IN" {
 }
 
 export function GaniAssistant({ context, onNavigateTab }: GaniAssistantProps) {
-  const [showStage, setShowStage] = useState(true); // Opens automatically on login!
-  const [showChat, setShowChat] = useState(false); // Optional chat board (voice is primary!)
+  const [showStage, setShowStage] = useState(true);
+  const [showChat, setShowChat] = useState(false);
   const [isBossVerified, setIsBossVerified] = useState(false);
   const [voiceEnabled, setVoiceEnabled] = useState(true);
   const [isListening, setIsListening] = useState(false);
@@ -155,7 +155,7 @@ export function GaniAssistant({ context, onNavigateTab }: GaniAssistantProps) {
     });
   };
 
-  // Auto-greet out loud on dashboard entry (audio unlocks right after Get Started click)
+  // Auto-greet out loud on dashboard entry
   useEffect(() => {
     if (greetedRef.current) return;
     greetedRef.current = true;
@@ -345,7 +345,7 @@ export function GaniAssistant({ context, onNavigateTab }: GaniAssistantProps) {
 
   return (
     <div className="fixed bottom-4 right-4 z-50 flex flex-col items-end gap-2.5 pointer-events-none">
-      {/* Optional Chat Drawer (Opens when Boss clicks Chat button or double-taps 3D body) */}
+      {/* Optional Chat Drawer */}
       {showChat && (
         <div className="pointer-events-auto w-[92vw] sm:w-[370px] max-h-[52vh] flex flex-col rounded-2xl border border-[#472847] bg-[#131018]/95 backdrop-blur-xl shadow-[0_24px_80px_rgba(0,0,0,0.65)] overflow-hidden text-[#F8F6FA]">
           <div className="flex items-center justify-between px-3.5 py-2.5 border-b border-[#472847]/80 bg-[#23152A]">
@@ -427,7 +427,6 @@ export function GaniAssistant({ context, onNavigateTab }: GaniAssistantProps) {
 
       {/* Floating 360° Interactive 3D GANI Stage */}
       <div className="pointer-events-auto relative w-[250px] sm:w-[270px] rounded-3xl border border-[#472847]/90 bg-[#140F1C]/80 backdrop-blur-xl shadow-[0_24px_70px_rgba(0,0,0,0.65)] overflow-hidden text-[#F8F6FA]">
-        {/* Top Mini Bar */}
         <div className="flex items-center justify-between px-3 pt-2.5 pb-1">
           <div className="flex items-center gap-1.5">
             {isBossVerified ? (
