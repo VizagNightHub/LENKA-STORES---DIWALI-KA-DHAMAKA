@@ -3,12 +3,16 @@
 import React, { Suspense, useEffect, useMemo, useRef } from "react";
 import { Canvas, useFrame } from "@react-three/fiber";
 import { Environment, OrbitControls, useFBX } from "@react-three/drei";
+import { FBXLoader } from "three/examples/jsm/loaders/FBXLoader.js";
 import * as THREE from "three";
 
 const HEAD_TEX_URL =
   "https://res.cloudinary.com/vn9omrij/image/upload/v1797598467/Code_Generated_Image.jpg";
 const BODY_TEX_URL =
   "https://res.cloudinary.com/vn9omrij/image/upload/v1797598467/Code_Generated_Image_1.jpg";
+
+// Start downloading stand-up FBX immediately on module load
+useFBX.preload("/gani-standup.fbx");
 
 export type GaniAnimMode = "standup" | "talk" | "roam";
 
@@ -17,6 +21,7 @@ interface Gani3DAvatarProps {
   isSpeaking?: boolean;
   facingYaw?: number;
   mouseLook?: { x: number; y: number };
+  onStandupReady?: () => void;
   onStandupComplete?: () => void;
   className?: string;
 }
@@ -72,7 +77,7 @@ function applyPoMaterials(
   });
 }
 
-function normalizeCharacter(root: THREE.Object3D, targetHeight = 1.92) {
+function normalizeCharacter(root: THREE.Object3D, targetHeight = 1.82) {
   root.scale.setScalar(1);
   root.position.set(0, 0, 0);
   root.updateMatrixWorld(true);
@@ -83,14 +88,13 @@ function normalizeCharacter(root: THREE.Object3D, targetHeight = 1.92) {
   box.getSize(size);
   box.getCenter(center);
 
-  // Measure using largest dimension so crouching frame never over-scales standing pose
-  const maxDim = Math.max(size.y, size.x * 1.15, 0.001);
+  const maxDim = Math.max(size.y, size.x * 1.1, 0.001);
   const scale = targetHeight / maxDim;
   root.scale.setScalar(scale);
 
   root.position.set(
     -center.x * scale,
-    -box.min.y * scale - targetHeight * 0.52,
+    -box.min.y * scale - targetHeight * 0.5,
     -center.z * scale
   );
   root.updateMatrixWorld(true);
@@ -101,12 +105,14 @@ function PoMixamoRig({
   isSpeaking,
   facingYaw = 0,
   mouseLook = { x: 0, y: 0 },
+  onStandupReady,
   onStandupComplete,
 }: {
   mode: GaniAnimMode;
   isSpeaking: boolean;
   facingYaw: number;
   mouseLook: { x: number; y: number };
+  onStandupReady?: () => void;
   onStandupComplete?: () => void;
 }) {
   const groupRef = useRef<THREE.Group>(null);
@@ -118,8 +124,8 @@ function PoMixamoRig({
     talk: THREE.AnimationAction | null;
   }>({ standup: null, talk: null });
 
+  // Only block on stand-up FBX so Po appears fast!
   const standupFbx = useFBX("/gani-standup.fbx");
-  const talkFbx = useFBX("/gani-talk.fbx");
 
   const { headTex, bodyTex } = useMemo(() => {
     const loader = new THREE.TextureLoader();
@@ -135,9 +141,8 @@ function PoMixamoRig({
 
   useEffect(() => {
     applyPoMaterials(standupFbx, headTex, bodyTex);
-    normalizeCharacter(standupFbx, 1.92);
+    normalizeCharacter(standupFbx, 1.82);
 
-    // Find head bone for subtle cursor-tracking look
     standupFbx.traverse((obj) => {
       if (!headBoneRef.current && /head/i.test(obj.name) && obj.type === "Bone") {
         headBoneRef.current = obj;
@@ -148,73 +153,79 @@ function PoMixamoRig({
     mixerRef.current = mixer;
 
     const standClip = standupFbx.animations[0] || null;
-    const talkClip = talkFbx.animations[0] || null;
-
     if (standClip) {
       const a = mixer.clipAction(standClip);
       a.setLoop(THREE.LoopOnce, 1);
       a.clampWhenFinished = true;
       actionsRef.current.standup = a;
+      a.reset().fadeIn(0.15).play();
+    } else if (!standupDoneRef.current) {
+      standupDoneRef.current = true;
+      onStandupComplete?.();
     }
 
-    if (talkClip) {
-      const t = mixer.clipAction(talkClip);
-      t.setLoop(THREE.LoopRepeat, Infinity);
-      actionsRef.current.talk = t;
-    }
+    onStandupReady?.();
 
-    const handleFinished = (e: THREE.Event & { action?: THREE.AnimationAction }) => {
+    // Load talk animation in background (non-blocking!)
+    let cancelled = false;
+    const fbxLoader = new FBXLoader();
+    fbxLoader.load(
+      "/gani-talk.fbx",
+      (talkObj) => {
+        if (cancelled || !mixerRef.current) return;
+        const talkClip = talkObj.animations?.[0];
+        if (!talkClip) return;
+        const t = mixerRef.current.clipAction(talkClip);
+        t.setLoop(THREE.LoopRepeat, Infinity);
+        actionsRef.current.talk = t;
+      },
+      undefined,
+      () => {
+        // Ignore silently if talk clip isn't loaded yet
+      }
+    );
+
+    const handleFinished = (
+      e: THREE.Event & { action?: THREE.AnimationAction }
+    ) => {
       if (
         e.action &&
         e.action === actionsRef.current.standup &&
         !standupDoneRef.current
       ) {
         standupDoneRef.current = true;
-        // Re-center once standing straight so feet & head stay perfectly framed
-        normalizeCharacter(standupFbx, 2.05);
+        normalizeCharacter(standupFbx, 1.9);
         onStandupComplete?.();
       }
     };
 
     mixer.addEventListener("finished", handleFinished);
 
-    if (actionsRef.current.standup) {
-      actionsRef.current.standup.reset().fadeIn(0.2).play();
-    } else if (!standupDoneRef.current) {
-      standupDoneRef.current = true;
-      onStandupComplete?.();
-    }
-
     return () => {
+      cancelled = true;
       mixer.removeEventListener("finished", handleFinished);
       mixer.stopAllAction();
       mixer.uncacheRoot(standupFbx);
     };
-  }, [standupFbx, talkFbx, headTex, bodyTex, onStandupComplete]);
+  }, [standupFbx, headTex, bodyTex, onStandupReady, onStandupComplete]);
 
   useEffect(() => {
     const { standup, talk } = actionsRef.current;
-    if (mode === "standup") {
-      if (standup && !standupDoneRef.current) {
-        talk?.fadeOut(0.25);
-        standup.reset().fadeIn(0.2).play();
-      }
-      return;
-    }
+    if (mode === "standup") return;
 
     if (mode === "talk" || isSpeaking) {
       if (talk) {
-        standup?.fadeOut(0.35);
-        talk.reset().fadeIn(0.35).play();
+        standup?.fadeOut(0.3);
+        talk.reset().fadeIn(0.3).play();
       }
       return;
     }
 
     if (talk && talk.isRunning()) {
-      talk.fadeOut(0.45);
+      talk.fadeOut(0.4);
     }
     if (standup && standupDoneRef.current) {
-      standup.fadeIn(0.35);
+      standup.fadeIn(0.3);
       standup.paused = false;
     }
   }, [mode, isSpeaking]);
@@ -233,8 +244,8 @@ function PoMixamoRig({
       0.06
     );
 
-    const bob = mode === "roam" ? Math.sin(t * 1.8) * 0.035 : 0;
-    const sway = mode === "roam" ? Math.sin(t * 1.05) * 0.025 : 0;
+    const bob = mode === "roam" ? Math.sin(t * 1.8) * 0.025 : 0;
+    const sway = mode === "roam" ? Math.sin(t * 1.05) * 0.02 : 0;
     groupRef.current.position.y = bob;
     groupRef.current.rotation.z = THREE.MathUtils.lerp(
       groupRef.current.rotation.z,
@@ -242,7 +253,6 @@ function PoMixamoRig({
       0.05
     );
 
-    // Subtle head nod toward Boss cursor
     if (headBoneRef.current && mode !== "standup") {
       headBoneRef.current.rotation.x = THREE.MathUtils.lerp(
         headBoneRef.current.rotation.x,
@@ -264,6 +274,7 @@ export default function Gani3DAvatar({
   isSpeaking = false,
   facingYaw = 0,
   mouseLook = { x: 0, y: 0 },
+  onStandupReady,
   onStandupComplete,
   className = "",
 }: Gani3DAvatarProps) {
@@ -272,19 +283,20 @@ export default function Gani3DAvatar({
       <Canvas
         shadows
         dpr={[1, 2]}
-        camera={{ position: [0, 0.1, 5.1], fov: 35 }}
+        // Tight close-up camera so Po fills 90% height with ZERO big empty gaps!
+        camera={{ position: [0, 0.05, 3.15], fov: 36 }}
         gl={{ alpha: true, antialias: true }}
       >
         <ambientLight intensity={0.95} />
         <directionalLight
           position={[3.5, 5, 4]}
-          intensity={1.6}
+          intensity={1.65}
           color="#FFF7E8"
           castShadow
         />
         <directionalLight
           position={[-3, 2, -2]}
-          intensity={0.7}
+          intensity={0.75}
           color="#C084FC"
         />
         <Suspense fallback={null}>
@@ -293,6 +305,7 @@ export default function Gani3DAvatar({
             isSpeaking={isSpeaking}
             facingYaw={facingYaw}
             mouseLook={mouseLook}
+            onStandupReady={onStandupReady}
             onStandupComplete={onStandupComplete}
           />
           <Environment preset="studio" />
