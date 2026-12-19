@@ -2,6 +2,8 @@
 
 import { GaniAssistant } from "@/components/gani/GaniAssistant";
 import { PaymentSheets } from "@/components/admin/PaymentSheets";
+import { FestivalCampaignKit } from "@/components/admin/FestivalCampaignKit";
+import { ProfitAndPackingSlip } from "@/components/admin/ProfitAndPackingSlip";
 import {
   onAuthStateChanged,
   signInWithEmailAndPassword,
@@ -722,11 +724,20 @@ export default function AdminDashboardPage() {
             {tab === "orders" && (
               <>
                 <PaymentSheets orders={orders as never[]} />
+                <ProfitAndPackingSlip orders={orders as never[]} />
                 <OrdersManager orders={orders} />
               </>
             )}
             {tab === "products" && <CatalogManager />}
-            {tab === "ads" && <AdsManager />}
+            {tab === "ads" && (
+              <>
+                <FestivalCampaignKit
+                  onOpenAds={() => setTab("ads")}
+                  onOpenCoupons={() => setTab("coupons")}
+                />
+                <AdsManager />
+              </>
+            )}
             {tab === "coupons" && <CouponsAndCharges />}
             {tab === "customers" && <CustomersManager />}
             {tab === "feedback" && <FeedbackManager />}
