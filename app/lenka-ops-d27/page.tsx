@@ -16,7 +16,7 @@ import {
   query,
   setDoc,
 } from "firebase/firestore";
-import { Eye, EyeOff, Menu } from "lucide-react";
+import { Eye, EyeOff, Menu, Moon, Sun } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { AdminSidebar, type AdminTab } from "@/components/admin/AdminSidebar";
 import { AdminStats } from "@/components/admin/AdminStats";
@@ -87,6 +87,7 @@ function toMs(val: unknown): number {
 
 export default function AdminDashboardPage() {
   const [user, setUser] = useState<User | null>(null);
+  const [darkMode, setDarkMode] = useState(false);
   const [authLoading, setAuthLoading] = useState(true);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -109,6 +110,28 @@ export default function AdminDashboardPage() {
   const [couponsCount, setCouponsCount] = useState({ total: 0, active: 0 });
   const [customersCount, setCustomersCount] = useState(0);
   const [feedbackCount, setFeedbackCount] = useState(0);
+
+  // Remember Boss's Light / Dark choice
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem("lenka_admin_theme");
+      if (saved === "dark") setDarkMode(true);
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
+  const toggleTheme = () => {
+    setDarkMode((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem("lenka_admin_theme", next ? "dark" : "light");
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
+  };
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (u) => {
@@ -311,7 +334,7 @@ export default function AdminDashboardPage() {
               <span className="text-xl font-bold text-[#111827]">
                 ₹{collectedCash.toLocaleString("en-IN")}
               </span>
-              <span className="rounded-full border border-[#E5E7EB] bg-[#F9FAFB] px-2 py-0.5 text-[10px] font-semibold text-[#6B7280]">
+              <span className="rounded-full border border-[#1F2937] bg-[#F9FAFB] px-2 py-0.5 text-[10px] font-semibold text-[#374151]">
                 LIVE
               </span>
             </div>
@@ -359,7 +382,7 @@ export default function AdminDashboardPage() {
                   >
                     <div
                       className={`w-full rounded-t ${
-                        day.amount > 0 ? "bg-[#2563EB]" : "bg-[#E5E7EB]"
+                        day.amount > 0 ? "bg-[#2563EB]" : "bg-[#D1D5DB]"
                       }`}
                       style={{ height: `${pct}%` }}
                     />
@@ -385,7 +408,7 @@ export default function AdminDashboardPage() {
               return (
                 <div
                   key={key}
-                  className="flex items-center justify-between rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] px-3 py-2"
+                  className="flex items-center justify-between rounded-xl border border-[#1F2937] bg-[#F9FAFB] px-3 py-2"
                 >
                   <div className="flex min-w-0 items-center gap-2">
                     {isOn ? (
@@ -403,8 +426,8 @@ export default function AdminDashboardPage() {
                     onClick={(e) => toggleCategory(e, key, entry)}
                     className={`cursor-pointer rounded-full px-2.5 py-0.5 text-[10px] font-bold transition ${
                       isOn
-                        ? "border border-[#BBF7D0] bg-[#DCFCE7] text-[#16A34A]"
-                        : "border border-[#E5E7EB] bg-[#F3F4F6] text-[#6B7280]"
+                        ? "border border-[#16A34A]/40 bg-[#DCFCE7] text-[#16A34A]"
+                        : "border border-[#9CA3AF] bg-[#F3F4F6] text-[#4B5563]"
                     }`}
                   >
                     {togglingCat === key ? "..." : isOn ? "LIVE ON" : "HIDDEN"}
@@ -428,29 +451,29 @@ export default function AdminDashboardPage() {
               {
                 label: "Pending UTR Verification",
                 count: pendingOrders.length,
-                tone: "border-[#FDE68A] bg-[#FEF3C7] text-[#D97706]",
+                tone: "border-[#D97706]/50 bg-[#FEF3C7] text-[#B45309]",
               },
               {
                 label: "Confirmed & Packing",
                 count: confirmedCount,
-                tone: "border-[#BFDBFE] bg-[#EFF6FF] text-[#2563EB]",
+                tone: "border-[#2563EB]/50 bg-[#EFF6FF] text-[#1D4ED8]",
               },
               {
                 label: "Dispatched / In Transit",
                 count: transitCount,
-                tone: "border-[#DDD6FE] bg-[#F5F3FF] text-[#7C3AED]",
+                tone: "border-[#7C3AED]/50 bg-[#F5F3FF] text-[#6D28D9]",
               },
               {
                 label: "Completed Delivered",
                 count: completedOrders.length,
-                tone: "border-[#BBF7D0] bg-[#DCFCE7] text-[#16A34A]",
+                tone: "border-[#16A34A]/50 bg-[#DCFCE7] text-[#15803D]",
               },
             ].map((row) => (
               <div
                 key={row.label}
-                className="flex items-center justify-between rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] px-3 py-2"
+                className="flex items-center justify-between rounded-xl border border-[#1F2937] bg-[#F9FAFB] px-3 py-2"
               >
-                <span className="text-xs font-medium text-[#374151]">
+                <span className="text-xs font-medium text-[#1F2937]">
                   {row.label}
                 </span>
                 <span
@@ -470,25 +493,25 @@ export default function AdminDashboardPage() {
         description: `${productsStats.hidden} hidden · ${productsStats.outOfStock} out of stock`,
         visual: (
           <div className="grid grid-cols-2 gap-2 text-xs">
-            <div className="rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] p-2">
+            <div className="rounded-xl border border-[#1F2937] bg-[#F9FAFB] p-2">
               <p className="text-[10px] text-[#6B7280]">Products</p>
               <p className="text-base font-bold text-[#111827]">
                 {productsStats.total}
               </p>
             </div>
-            <div className="rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] p-2">
+            <div className="rounded-xl border border-[#1F2937] bg-[#F9FAFB] p-2">
               <p className="text-[10px] text-[#6B7280]">Hidden</p>
               <p className="text-base font-bold text-[#D97706]">
                 {productsStats.hidden}
               </p>
             </div>
-            <div className="rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] p-2">
+            <div className="rounded-xl border border-[#1F2937] bg-[#F9FAFB] p-2">
               <p className="text-[10px] text-[#6B7280]">Active Ads</p>
               <p className="text-base font-bold text-[#111827]">
                 {adsCount.active}/{adsCount.total}
               </p>
             </div>
-            <div className="rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] p-2">
+            <div className="rounded-xl border border-[#1F2937] bg-[#F9FAFB] p-2">
               <p className="text-[10px] text-[#6B7280]">Coupons</p>
               <p className="text-base font-bold text-[#111827]">
                 {couponsCount.active}/{couponsCount.total}
@@ -504,13 +527,13 @@ export default function AdminDashboardPage() {
         description: "Live registered users & store reviews",
         visual: (
           <div className="grid grid-cols-2 gap-2 text-xs">
-            <div className="rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] p-2.5">
+            <div className="rounded-xl border border-[#1F2937] bg-[#F9FAFB] p-2.5">
               <p className="text-[10px] text-[#6B7280]">Customers</p>
               <p className="mt-0.5 text-lg font-bold text-[#111827]">
                 {customersCount}
               </p>
             </div>
-            <div className="rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] p-2.5">
+            <div className="rounded-xl border border-[#1F2937] bg-[#F9FAFB] p-2.5">
               <p className="text-[10px] text-[#6B7280]">Feedback</p>
               <p className="mt-0.5 text-lg font-bold text-[#111827]">
                 {feedbackCount}
@@ -544,7 +567,7 @@ export default function AdminDashboardPage() {
 
   if (authLoading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#F6F7F9] text-[#111827]">
+      <div className="flex min-h-screen items-center justify-center bg-[#ECEEF2] text-[#111827]">
         Loading...
       </div>
     );
@@ -552,10 +575,10 @@ export default function AdminDashboardPage() {
 
   if (!user) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#F6F7F9] px-4 text-[#111827]">
+      <div className="flex min-h-screen items-center justify-center bg-[#ECEEF2] px-4 text-[#111827]">
         <form
           onSubmit={handleLogin}
-          className="w-full max-w-sm space-y-4 rounded-2xl border border-[#E5E7EB] bg-white p-6 shadow-sm"
+          className="w-full max-w-sm space-y-4 rounded-2xl border-2 border-[#1F2937] bg-white p-6 shadow-sm"
         >
           <p className="text-xs font-semibold uppercase tracking-widest text-[#2563EB]">
             Private Operations
@@ -570,7 +593,7 @@ export default function AdminDashboardPage() {
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             required
-            className="w-full rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] px-4 py-3 text-sm text-[#111827] outline-none focus:border-[#2563EB]"
+            className="w-full rounded-xl border border-[#1F2937] bg-[#F9FAFB] px-4 py-3 text-sm text-[#111827] outline-none focus:border-[#2563EB]"
           />
           <input
             type="password"
@@ -578,11 +601,11 @@ export default function AdminDashboardPage() {
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             required
-            className="w-full rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] px-4 py-3 text-sm text-[#111827] outline-none focus:border-[#2563EB]"
+            className="w-full rounded-xl border border-[#1F2937] bg-[#F9FAFB] px-4 py-3 text-sm text-[#111827] outline-none focus:border-[#2563EB]"
           />
           <button
             type="submit"
-            className="w-full cursor-pointer rounded-xl bg-[#2563EB] py-3 text-sm font-semibold text-white hover:bg-[#1D4ED8]"
+            className="w-full cursor-pointer rounded-xl bg-[#111827] py-3 text-sm font-semibold text-white hover:bg-[#1F2937]"
           >
             Sign In
           </button>
@@ -597,7 +620,13 @@ export default function AdminDashboardPage() {
   }
 
   return (
-    <div className="lenka-admin-light min-h-screen bg-[#F6F7F9] text-[#111827]">
+    <div
+      className={`${
+        darkMode
+          ? "lenka-admin-dark bg-[#0B0D10] text-[#F3F4F6]"
+          : "lenka-admin-light bg-[#ECEEF2] text-[#111827]"
+      } min-h-screen transition-colors duration-200`}
+    >
       <AdminSidebar
         activeTab={tab}
         onSelectTab={setTab}
@@ -622,13 +651,13 @@ export default function AdminDashboardPage() {
       />
 
       <div className="lg:pl-64">
-        <header className="sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-[#E5E7EB] bg-white/95 px-4 py-3.5 backdrop-blur-xl sm:px-8">
+        <header className="sticky top-0 z-20 flex items-center justify-between gap-3 border-b-2 border-[#1F2937] bg-white/95 px-4 py-3.5 backdrop-blur-xl sm:px-8">
           <div className="flex min-w-0 items-center gap-3">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
               aria-label="Open menu"
-              className="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-[#E5E7EB] bg-white text-[#111827] lg:hidden"
+              className="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-[#1F2937] bg-white text-[#111827] lg:hidden"
             >
               <Menu className="h-4 w-4" />
             </button>
@@ -642,9 +671,19 @@ export default function AdminDashboardPage() {
             </div>
           </div>
 
-          <span className="shrink-0 rounded-full border border-[#BBF7D0] bg-[#DCFCE7] px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-[#16A34A]">
-            ● Live Sync
-          </span>
+          <div className="flex shrink-0 items-center gap-2">
+            <button
+              type="button"
+              onClick={toggleTheme}
+              className="flex cursor-pointer items-center gap-1.5 rounded-full border border-[#1F2937] bg-white px-3 py-1 text-[11px] font-semibold text-[#111827] transition hover:bg-[#F3F4F6]"
+            >
+              {darkMode ? <Sun size={13} /> : <Moon size={13} />}
+              {darkMode ? "Light" : "Dark"}
+            </button>
+            <span className="shrink-0 rounded-full border border-[#16A34A]/50 bg-[#DCFCE7] px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-[#16A34A]">
+              ● Live Sync
+            </span>
+          </div>
         </header>
 
         <main className="w-full space-y-6 px-4 py-6 sm:px-6 lg:px-8">
