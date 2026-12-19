@@ -75,13 +75,14 @@ function detectLocalNavigation(text: string): string | null {
   const wantsNav =
     low.includes("open") ||
     low.includes("go to") ||
+    low.includes("check") ||
     low.includes("veldam") ||
     low.includes("vellu") ||
     low.includes("chupinchu") ||
     low.includes("show") ||
     low.includes("page");
   if (!wantsNav) return null;
-  if (low.includes("ad")) return "ads";
+  if (low.includes("ad") && !low.includes("upload") && !low.includes("add")) return "ads";
   if (low.includes("order")) return "orders";
   if (low.includes("product") || low.includes("catalog") || low.includes("stock")) return "products";
   if (low.includes("coupon") || low.includes("offer") || low.includes("charge")) return "coupons";
@@ -89,16 +90,6 @@ function detectLocalNavigation(text: string): string | null {
   if (low.includes("feedback") || low.includes("review")) return "feedback";
   return null;
 }
-
-// Full-screen autonomous roaming waypoints (percent of screen!)
-const ROAM_SPOTS = [
-  { leftPct: 78, topPct: 52 },
-  { leftPct: 55, topPct: 54 },
-  { leftPct: 26, topPct: 50 },
-  { leftPct: 72, topPct: 22 },
-  { leftPct: 38, topPct: 26 },
-  { leftPct: 68, topPct: 54 },
-];
 
 export function GaniAssistant({ context, onNavigateTab }: GaniAssistantProps) {
   const [showStage, setShowStage] = useState(true);
@@ -110,7 +101,8 @@ export function GaniAssistant({ context, onNavigateTab }: GaniAssistantProps) {
   const [isLoading, setIsLoading] = useState(false);
   const [input, setInput] = useState("");
   const [reminders, setReminders] = useState<ReminderDoc[]>([]);
-  const [pos, setPos] = useState({ leftPct: 108, topPct: 50 }); // Starts off-screen right!
+  const [entered, setEntered] = useState(false);
+  const [glidingLeft, setGlidingLeft] = useState(false);
   const [lastSpokenLine, setLastSpokenLine] = useState(
     "Hey Mister! Nenu GANI. Mee name cheppandi!"
   );
@@ -125,27 +117,14 @@ export function GaniAssistant({ context, onNavigateTab }: GaniAssistantProps) {
   const stopListenRef = useRef<(() => void) | null>(null);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const greetedRef = useRef(false);
-  const spotIdxRef = useRef(0);
 
-  // Smooth entry from right side on mount
+  // Smooth executive entry from right edge
   useEffect(() => {
-    const enterTimer = setTimeout(() => {
-      setPos(ROAM_SPOTS[0]);
-    }, 150);
+    const enterTimer = setTimeout(() => setEntered(true), 120);
     return () => clearTimeout(enterTimer);
   }, []);
 
-  // Autonomous full-screen patrolling (runs with own mind!)
-  useEffect(() => {
-    if (!showStage || showChat) return undefined;
-    const timer = setInterval(() => {
-      spotIdxRef.current = (spotIdxRef.current + 1) % ROAM_SPOTS.length;
-      setPos(ROAM_SPOTS[spotIdxRef.current]);
-    }, 6500);
-    return () => clearInterval(timer);
-  }, [showStage, showChat]);
-
-  // Reset 3-hour inactivity timer
+  // Reset 3-hour inactivity tracker
   useEffect(() => {
     try {
       setDoc(
@@ -208,7 +187,7 @@ export function GaniAssistant({ context, onNavigateTab }: GaniAssistantProps) {
     greetedRef.current = true;
     const timer = setTimeout(() => {
       say("Hey Mister! Nenu GANI. Mee name cheppandi!");
-    }, 800);
+    }, 750);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -227,8 +206,9 @@ export function GaniAssistant({ context, onNavigateTab }: GaniAssistantProps) {
 
   const navigateWithGlide = (tab: string) => {
     if (!onNavigateTab) return;
-    setPos({ leftPct: 22, topPct: 44 }); // Glide near sidebar!
+    setGlidingLeft(true);
     onNavigateTab(tab);
+    setTimeout(() => setGlidingLeft(false), 1800);
   };
 
   const sendMessage = async (rawText: string) => {
@@ -238,7 +218,6 @@ export function GaniAssistant({ context, onNavigateTab }: GaniAssistantProps) {
     setMessages((prev) => [...prev, { role: "user", content: text }]);
     setInput("");
 
-    // Boss Verification Gate
     if (!isBossVerified) {
       if (isBossMatch(text)) {
         setIsBossVerified(true);
@@ -257,7 +236,6 @@ export function GaniAssistant({ context, onNavigateTab }: GaniAssistantProps) {
       return;
     }
 
-    // Instant 0ms Local Navigation Command (Never fails even if AI is busy!)
     const localTab = detectLocalNavigation(text);
     if (localTab) {
       navigateWithGlide(localTab);
@@ -270,7 +248,6 @@ export function GaniAssistant({ context, onNavigateTab }: GaniAssistantProps) {
       return;
     }
 
-    // Call GANI 24/7 Cloud Brain (with Live Internet Search Knowledge!)
     setIsLoading(true);
     try {
       const mergedContext: GaniDashboardContext = {
@@ -410,9 +387,9 @@ export function GaniAssistant({ context, onNavigateTab }: GaniAssistantProps) {
 
   return (
     <>
-      {/* Optional Chat Drawer (Fixed bottom-right when opened) */}
+      {/* Optional Chat Drawer (Neatly beside GANI, never collides!) */}
       {showChat && (
-        <div className="fixed bottom-4 right-4 z-[60] w-[92vw] sm:w-[370px] max-h-[60vh] flex flex-col rounded-2xl border border-[#472847] bg-[#131018]/95 backdrop-blur-xl shadow-[0_24px_80px_rgba(0,0,0,0.7)] overflow-hidden text-[#F8F6FA]">
+        <div className="fixed bottom-4 right-[270px] z-[60] hidden sm:flex w-[360px] max-h-[58vh] flex-col rounded-2xl border border-[#472847] bg-[#131018]/95 backdrop-blur-xl shadow-[0_24px_80px_rgba(0,0,0,0.7)] overflow-hidden text-[#F8F6FA]">
           <div className="flex items-center justify-between px-3.5 py-2.5 border-b border-[#472847]/80 bg-[#23152A]">
             <span className="text-xs font-bold tracking-wide text-[#F3E8FF]">
               GANI Transcript &amp; Live Chat
@@ -474,7 +451,7 @@ export function GaniAssistant({ context, onNavigateTab }: GaniAssistantProps) {
               onChange={(e) => setInput(e.target.value)}
               placeholder={
                 isBossVerified
-                  ? "Ask GANI anything (store or world)..."
+                  ? "Ask GANI anything..."
                   : "Boss name (Lenka Vardhan Sai)..."
               }
               className="flex-1 bg-[#1A1423] border border-[#472847] focus:border-[#C084FC] outline-none rounded-xl px-3 py-2 text-xs text-[#F8F6FA] placeholder:text-[#C4B8CC]/50"
@@ -490,40 +467,45 @@ export function GaniAssistant({ context, onNavigateTab }: GaniAssistantProps) {
         </div>
       )}
 
-      {/* FULL-SCREEN AUTONOMOUS ROAMING 3D GANI */}
+      {/* Executive Anchored Full-Body 3D GANI (Fixed height, NEVER shrinks or overlaps!) */}
       <div
-        className="fixed z-50 flex flex-col items-center pointer-events-none transition-all duration-[3500ms] ease-in-out"
+        className="fixed bottom-3 z-50 flex flex-col items-center pointer-events-none transition-transform duration-[1100ms] ease-out"
         style={{
-          left: `${pos.leftPct}vw`,
-          top: `${pos.topPct}vh`,
-          transform: "translate(-50%, -25%)",
+          right: "16px",
+          transform: !entered
+            ? "translateX(360px)"
+            : glidingLeft
+            ? "translateX(-110px)"
+            : "translateX(0px)",
         }}
       >
-        {/* Floating Speech Bubble */}
-        <div className="pointer-events-auto max-w-[260px] mb-1 px-3 py-1.5 rounded-2xl border border-[#C084FC]/45 bg-[#150E1E]/85 backdrop-blur-lg shadow-[0_12px_40px_rgba(0,0,0,0.5)] text-[11px] leading-snug text-[#F3E8FF] text-center">
-          <div className="flex items-center justify-center gap-1 mb-0.5 text-[9px] font-bold uppercase tracking-wider text-[#FFD54A]">
-            {isBossVerified ? (
-              <>
-                <ShieldCheck className="w-3 h-3 text-emerald-400" />
-                <span className="text-emerald-300">GANI • Boss Verified</span>
-              </>
-            ) : (
-              <>
-                <Lock className="w-3 h-3" />
-                <span>GANI • Security Check</span>
-              </>
-            )}
+        {/* Clean Separated Speech Bubble (Above head, NEVER overlaps Po!) */}
+        {!showChat && (
+          <div className="pointer-events-auto shrink-0 w-[235px] mb-2 px-3 py-2 rounded-2xl border border-[#C084FC]/45 bg-[#150E1E]/90 backdrop-blur-lg shadow-[0_12px_32px_rgba(0,0,0,0.5)] text-[11px] leading-snug text-[#F3E8FF] text-center">
+            <div className="flex items-center justify-center gap-1 mb-0.5 text-[9px] font-bold uppercase tracking-wider text-[#FFD54A]">
+              {isBossVerified ? (
+                <>
+                  <ShieldCheck className="w-3 h-3 text-emerald-400" />
+                  <span className="text-emerald-300">GANI • Boss Verified</span>
+                </>
+              ) : (
+                <>
+                  <Lock className="w-3 h-3" />
+                  <span>GANI • Security Check</span>
+                </>
+              )}
+            </div>
+            <p className="line-clamp-3">
+              {isListening ? "Listening... cheppandi Boss!" : lastSpokenLine}
+            </p>
           </div>
-          <p className="line-clamp-2">
-            {isListening ? "Listening... cheppandi Boss!" : lastSpokenLine}
-          </p>
-        </div>
+        )}
 
-        {/* Borderless Full-Body 3D Po */}
-        <div className="pointer-events-auto relative w-[240px] sm:w-[290px] h-[270px] sm:h-[320px]">
+        {/* Fixed-Size Borderless 3D Body (Never shrinks!) */}
+        <div className="pointer-events-auto shrink-0 relative w-[240px] h-[270px]">
           <div
             aria-hidden="true"
-            className={`pointer-events-none absolute bottom-4 left-1/2 -translate-x-1/2 w-36 h-10 rounded-full blur-2xl opacity-60 transition-colors ${
+            className={`pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 w-36 h-10 rounded-full blur-2xl opacity-60 transition-colors ${
               isListening
                 ? "bg-sky-400"
                 : isSpeaking
@@ -542,8 +524,8 @@ export function GaniAssistant({ context, onNavigateTab }: GaniAssistantProps) {
           />
         </div>
 
-        {/* Slim Floating Controls Beneath Po */}
-        <div className="pointer-events-auto -mt-3 flex items-center gap-1 px-2 py-1 rounded-full border border-[#472847]/90 bg-[#140F1C]/90 backdrop-blur-xl shadow-[0_12px_35px_rgba(0,0,0,0.6)]">
+        {/* Slim Executive Control Pill */}
+        <div className="pointer-events-auto shrink-0 -mt-2 flex items-center gap-1 px-2 py-1 rounded-full border border-[#472847]/90 bg-[#140F1C]/92 backdrop-blur-xl shadow-[0_12px_35px_rgba(0,0,0,0.6)]">
           <button
             type="button"
             onClick={toggleMic}
