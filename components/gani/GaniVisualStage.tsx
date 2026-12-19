@@ -1,7 +1,7 @@
 "use client";
 
-import { Play, Sparkles, X } from "lucide-react";
-import React, { useState } from "react";
+import { Play, RefreshCw, Sparkles, X } from "lucide-react";
+import React, { useEffect, useState } from "react";
 
 export interface VisualCardItem {
   title: string;
@@ -17,11 +17,13 @@ interface GaniVisualStageProps {
   cards: VisualCardItem[];
 }
 
-function imageUrlForPrompt(prompt: string, index: number): string {
-  const clean = encodeURIComponent(prompt.trim() || "modern minimalist product");
-  return `https://image.pollinations.ai/prompt/${clean}?width=640&height=480&nologo=true&seed=${
-    101 + index * 37
-  }`;
+function buildImageSrc(card: VisualCardItem, index: number, retry: number): string {
+  const params = new URLSearchParams({
+    prompt: card.prompt.trim() || card.title,
+    title: card.title,
+    seed: String(200 + index * 53 + retry * 19),
+  });
+  return `/api/gani/image?${params.toString()}`;
 }
 
 export function GaniVisualStage({
@@ -36,6 +38,21 @@ export function GaniVisualStage({
     subtitle: string;
     url: string;
   } | null>(null);
+  const [tilt, setTilt] = useState({ x: 0, y: 0 });
+  const [retries, setRetries] = useState<Record<number, number>>({});
+  const [visibleCount, setVisibleCount] = useState(1);
+
+  // Stagger image requests so free image APIs don't rate-limit all 3 at once
+  useEffect(() => {
+    if (!open || cards.length === 0) return;
+    setVisibleCount(1);
+    const t1 = window.setTimeout(() => setVisibleCount(2), 1400);
+    const t2 = window.setTimeout(() => setVisibleCount(3), 2800);
+    return () => {
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+    };
+  }, [open, cards]);
 
   if (!open) return null;
 
@@ -50,9 +67,16 @@ export function GaniVisualStage({
 
   const isActive = status !== "idle";
 
+  const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const nx = ((e.clientX - rect.left) / Math.max(rect.width, 1)) * 2 - 1;
+    const ny = ((e.clientY - rect.top) / Math.max(rect.height, 1)) * 2 - 1;
+    setTilt({ x: -ny * 7, y: nx * 10 });
+  };
+
   return (
     <>
-      <div className="fixed bottom-4 left-4 right-4 z-40 mx-auto max-w-4xl lg:left-[284px] lg:right-[360px] rounded-2xl border border-[var(--admin-border)] bg-[var(--admin-surface)]/98 shadow-[0_18px_50px_rgba(15,23,42,0.18)] backdrop-blur-xl overflow-hidden">
+      <div className="fixed top-[72px] left-4 right-4 z-40 mx-auto max-w-4xl lg:left-[284px] lg:right-[360px] overflow-hidden rounded-2xl border border-[var(--admin-border)] bg-[var(--admin-surface)]/98 shadow-[0_20px_50px_rgba(15,23,42,0.16)] backdrop-blur-xl">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-[var(--admin-border)] px-4 py-2.5">
           <div className="flex items-center gap-2">
@@ -74,27 +98,33 @@ export function GaniVisualStage({
           </button>
         </div>
 
-        {/* Body: Full-Body Presenter + Visual Cards */}
-        <div className="grid gap-4 p-4 md:grid-cols-[200px_1fr]">
-          {/* Full-Body GANI Presenter Slot */}
+        {/* Body */}
+        <div className="grid gap-4 p-4 md:grid-cols-[205px_1fr]">
+          {/* Full-Body Presenter with Interactive 3D Perspective Tilt */}
           <div className="flex flex-col items-center">
             <div
-              className={`relative h-[240px] w-full overflow-hidden rounded-xl border bg-[#F8FAFC] transition-all duration-500 ${
+              onMouseMove={handleMouseMove}
+              onMouseLeave={() => setTilt({ x: 0, y: 0 })}
+              className={`relative h-[245px] w-full overflow-hidden rounded-xl border bg-[#F8FAFC] transition-all duration-300 ${
                 isActive
-                  ? "border-[#4285F4] shadow-[0_0_24px_rgba(66,133,244,0.3)]"
+                  ? "border-[#4285F4] shadow-[0_0_24px_rgba(66,133,244,0.32)]"
                   : "border-[var(--admin-border)]"
               }`}
+              style={{ perspective: "900px" }}
             >
               <img
                 src="/images/gani-presenter.png"
                 alt="GANI Executive Presenter"
-                className={`h-full w-full object-cover object-top transition-transform duration-1000 ${
-                  isActive ? "scale-[1.03]" : "scale-100 animate-pulse"
-                }`}
+                className="h-full w-full object-cover object-top transition-transform duration-300 ease-out"
                 style={{
-                  animationDuration: isActive ? "1.8s" : "5s",
+                  transform: `rotateX(${tilt.x}deg) rotateY(${tilt.y}deg) scale(${
+                    isActive ? 1.04 : 1.01
+                  })`,
                 }}
               />
+              {isActive && (
+                <div className="pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-[#4285F4]/25 to-transparent" />
+              )}
             </div>
 
             {/* Live Waveform */}
@@ -103,10 +133,12 @@ export function GaniVisualStage({
                 <span
                   key={i}
                   className={`w-1 rounded-full bg-gradient-to-t from-[#4285F4] via-[#8B5CF6] to-[#06B6D4] transition-all ${
-                    isActive ? "animate-bounce" : "opacity-50"
+                    isActive ? "animate-bounce" : "opacity-45"
                   }`}
                   style={{
-                    height: isActive ? `${Math.max(6, Math.round(h * 18))}px` : "5px",
+                    height: isActive
+                      ? `${Math.max(6, Math.round(h * 18))}px`
+                      : "5px",
                     animationDelay: `${i * 90}ms`,
                     animationDuration: "0.7s",
                   }}
@@ -119,7 +151,7 @@ export function GaniVisualStage({
             </span>
           </div>
 
-          {/* Right Slot: Caption + Generated Product Visual Cards */}
+          {/* Caption + Staggered Product Visual Cards */}
           <div className="flex flex-col justify-between gap-3">
             <div className="rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface-2)] px-3.5 py-2.5 text-xs leading-relaxed text-[var(--admin-text)]">
               {caption.length > 220 ? `${caption.slice(0, 217)}...` : caption}
@@ -128,22 +160,43 @@ export function GaniVisualStage({
             {cards.length > 0 ? (
               <div className="grid gap-3 sm:grid-cols-3">
                 {cards.map((card, i) => {
-                  const url = imageUrlForPrompt(card.prompt, i);
+                  const retryNum = retries[i] || 0;
+                  const readyToLoad = i < visibleCount;
+                  const url = buildImageSrc(card, i, retryNum);
+
                   return (
                     <div
                       key={`${card.title}-${i}`}
                       className="group overflow-hidden rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface)] transition hover:border-[#4285F4]"
                     >
                       <div className="relative aspect-[4/3] w-full overflow-hidden bg-[var(--admin-surface-2)]">
-                        <img
-                          src={url}
-                          alt={card.title}
-                          loading="lazy"
-                          className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
-                        />
+                        {readyToLoad ? (
+                          <img
+                            src={url}
+                            alt={card.title}
+                            className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
+                          />
+                        ) : (
+                          <div className="flex h-full w-full items-center justify-center text-[10px] font-medium text-[var(--admin-muted)] animate-pulse">
+                            Generating visual...
+                          </div>
+                        )}
                         <span className="absolute left-2 top-2 rounded-full bg-black/65 px-2 py-0.5 text-[9px] font-semibold text-white">
                           Motion ready
                         </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setRetries((prev) => ({
+                              ...prev,
+                              [i]: (prev[i] || 0) + 1,
+                            }))
+                          }
+                          title="Regenerate image"
+                          className="absolute right-2 top-2 rounded-full bg-black/60 p-1 text-white opacity-85 transition hover:bg-black hover:opacity-100"
+                        >
+                          <RefreshCw className="h-3 w-3" />
+                        </button>
                       </div>
                       <div className="p-2.5">
                         <p className="truncate text-xs font-bold text-[var(--admin-text)]">
@@ -180,7 +233,7 @@ export function GaniVisualStage({
         </div>
       </div>
 
-      {/* Motion Reel Preview Modal (Instant Animated Product Reel) */}
+      {/* Motion Reel Preview Modal */}
       {motionCard && (
         <div
           className="fixed inset-0 z-[60] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
@@ -194,7 +247,7 @@ export function GaniVisualStage({
               <img
                 src={motionCard.url}
                 alt={motionCard.title}
-                className="h-full w-full object-cover animate-[pulse_6s_ease-in-out_infinite] scale-110 transition-transform duration-[4000ms]"
+                className="h-full w-full scale-110 object-cover animate-[pulse_6s_ease-in-out_infinite] transition-transform duration-[4000ms]"
               />
               <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-black/20" />
               <div className="absolute bottom-4 left-4 right-4 text-white">
