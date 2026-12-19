@@ -1,6 +1,7 @@
 "use client";
 
 import { GaniAssistant } from "@/components/gani/GaniAssistant";
+import { PaymentSheets } from "@/components/admin/PaymentSheets";
 import {
   onAuthStateChanged,
   signInWithEmailAndPassword,
@@ -96,7 +97,6 @@ export default function AdminDashboardPage() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [enteredDashboard, setEnteredDashboard] = useState(false);
 
-  // Live store counts
   const [productsStats, setProductsStats] = useState({
     total: 0,
     hidden: 0,
@@ -271,7 +271,6 @@ export default function AdminDashboardPage() {
     0
   );
 
-  // Real last 7 days revenue bars from Firestore orders
   const last7Days = useMemo(() => {
     const now = new Date();
     const days: { label: string; amount: number; count: number }[] = [];
@@ -309,23 +308,23 @@ export default function AdminDashboardPage() {
         visual: (
           <div className="flex h-full flex-col justify-between">
             <div className="flex items-baseline justify-between gap-2">
-              <span className="text-xl font-bold text-[#F8F6FA]">
+              <span className="text-xl font-bold text-[#111827]">
                 ₹{collectedCash.toLocaleString("en-IN")}
               </span>
-              <span className="rounded-full border border-[#472847] bg-[#101316]/80 px-2 py-0.5 text-[10px] font-semibold text-[#C4B8CC]">
+              <span className="rounded-full border border-[#E5E7EB] bg-[#F9FAFB] px-2 py-0.5 text-[10px] font-semibold text-[#6B7280]">
                 LIVE
               </span>
             </div>
             <div className="mt-2 space-y-1.5 text-xs">
-              <div className="flex items-center justify-between text-[#D8CEE0]">
+              <div className="flex items-center justify-between text-[#4B5563]">
                 <span>Pending UTR</span>
-                <span className="font-semibold text-[#FFD54A]">
+                <span className="font-semibold text-[#D97706]">
                   ₹{pendingCash.toLocaleString("en-IN")}
                 </span>
               </div>
-              <div className="flex items-center justify-between text-[#D8CEE0]">
+              <div className="flex items-center justify-between text-[#4B5563]">
                 <span>Completed</span>
-                <span className="font-semibold text-emerald-400">
+                <span className="font-semibold text-[#16A34A]">
                   {completedOrders.length} orders
                 </span>
               </div>
@@ -341,10 +340,10 @@ export default function AdminDashboardPage() {
         visual: (
           <div className="flex h-full flex-col justify-between">
             <div className="flex items-baseline justify-between">
-              <span className="text-lg font-bold text-[#F8F6FA]">
+              <span className="text-lg font-bold text-[#111827]">
                 {orders.length} Orders
               </span>
-              <span className="text-[11px] text-[#C4B8CC]">7D Flow</span>
+              <span className="text-[11px] text-[#6B7280]">7D Flow</span>
             </div>
             <div className="mt-2 flex h-14 items-end gap-1.5">
               {last7Days.map((day, i) => {
@@ -360,11 +359,11 @@ export default function AdminDashboardPage() {
                   >
                     <div
                       className={`w-full rounded-t ${
-                        day.amount > 0 ? "bg-[#C4B8CC]" : "bg-[#472847]/60"
+                        day.amount > 0 ? "bg-[#2563EB]" : "bg-[#E5E7EB]"
                       }`}
                       style={{ height: `${pct}%` }}
                     />
-                    <span className="text-[9px] text-[#C4B8CC]">{day.label}</span>
+                    <span className="text-[9px] text-[#6B7280]">{day.label}</span>
                   </div>
                 );
               })}
@@ -386,15 +385,15 @@ export default function AdminDashboardPage() {
               return (
                 <div
                   key={key}
-                  className="flex items-center justify-between rounded-xl border border-[#472847] bg-[#101316]/75 px-3 py-2"
+                  className="flex items-center justify-between rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] px-3 py-2"
                 >
                   <div className="flex min-w-0 items-center gap-2">
                     {isOn ? (
-                      <Eye className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                      <Eye className="h-3.5 w-3.5 shrink-0 text-[#16A34A]" />
                     ) : (
-                      <EyeOff className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
+                      <EyeOff className="h-3.5 w-3.5 shrink-0 text-[#9CA3AF]" />
                     )}
-                    <span className="truncate text-xs font-semibold text-[#F8F6FA]">
+                    <span className="truncate text-xs font-semibold text-[#111827]">
                       {entry.name || key}
                     </span>
                   </div>
@@ -404,8 +403,8 @@ export default function AdminDashboardPage() {
                     onClick={(e) => toggleCategory(e, key, entry)}
                     className={`cursor-pointer rounded-full px-2.5 py-0.5 text-[10px] font-bold transition ${
                       isOn
-                        ? "border border-emerald-500/40 bg-emerald-500/20 text-emerald-300"
-                        : "border border-zinc-700 bg-zinc-800 text-zinc-400"
+                        ? "border border-[#BBF7D0] bg-[#DCFCE7] text-[#16A34A]"
+                        : "border border-[#E5E7EB] bg-[#F3F4F6] text-[#6B7280]"
                     }`}
                   >
                     {togglingCat === key ? "..." : isOn ? "LIVE ON" : "HIDDEN"}
@@ -429,29 +428,29 @@ export default function AdminDashboardPage() {
               {
                 label: "Pending UTR Verification",
                 count: pendingOrders.length,
-                tone: "border-[#FFD54A]/30 bg-[#FFD54A]/10 text-[#FFD54A]",
+                tone: "border-[#FDE68A] bg-[#FEF3C7] text-[#D97706]",
               },
               {
                 label: "Confirmed & Packing",
                 count: confirmedCount,
-                tone: "border-sky-400/30 bg-sky-400/10 text-sky-300",
+                tone: "border-[#BFDBFE] bg-[#EFF6FF] text-[#2563EB]",
               },
               {
                 label: "Dispatched / In Transit",
                 count: transitCount,
-                tone: "border-purple-400/30 bg-purple-400/10 text-purple-300",
+                tone: "border-[#DDD6FE] bg-[#F5F3FF] text-[#7C3AED]",
               },
               {
                 label: "Completed Delivered",
                 count: completedOrders.length,
-                tone: "border-emerald-400/30 bg-emerald-400/10 text-emerald-300",
+                tone: "border-[#BBF7D0] bg-[#DCFCE7] text-[#16A34A]",
               },
             ].map((row) => (
               <div
                 key={row.label}
-                className="flex items-center justify-between rounded-xl border border-[#472847] bg-[#101316]/75 px-3 py-2"
+                className="flex items-center justify-between rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] px-3 py-2"
               >
-                <span className="text-xs font-medium text-[#D8CEE0]">
+                <span className="text-xs font-medium text-[#374151]">
                   {row.label}
                 </span>
                 <span
@@ -471,27 +470,27 @@ export default function AdminDashboardPage() {
         description: `${productsStats.hidden} hidden · ${productsStats.outOfStock} out of stock`,
         visual: (
           <div className="grid grid-cols-2 gap-2 text-xs">
-            <div className="rounded-xl border border-[#472847] bg-[#101316]/75 p-2">
-              <p className="text-[10px] text-[#C4B8CC]">Products</p>
-              <p className="text-base font-bold text-[#F8F6FA]">
+            <div className="rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] p-2">
+              <p className="text-[10px] text-[#6B7280]">Products</p>
+              <p className="text-base font-bold text-[#111827]">
                 {productsStats.total}
               </p>
             </div>
-            <div className="rounded-xl border border-[#472847] bg-[#101316]/75 p-2">
-              <p className="text-[10px] text-[#C4B8CC]">Hidden</p>
-              <p className="text-base font-bold text-amber-300">
+            <div className="rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] p-2">
+              <p className="text-[10px] text-[#6B7280]">Hidden</p>
+              <p className="text-base font-bold text-[#D97706]">
                 {productsStats.hidden}
               </p>
             </div>
-            <div className="rounded-xl border border-[#472847] bg-[#101316]/75 p-2">
-              <p className="text-[10px] text-[#C4B8CC]">Active Ads</p>
-              <p className="text-base font-bold text-[#F8F6FA]">
+            <div className="rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] p-2">
+              <p className="text-[10px] text-[#6B7280]">Active Ads</p>
+              <p className="text-base font-bold text-[#111827]">
                 {adsCount.active}/{adsCount.total}
               </p>
             </div>
-            <div className="rounded-xl border border-[#472847] bg-[#101316]/75 p-2">
-              <p className="text-[10px] text-[#C4B8CC]">Coupons</p>
-              <p className="text-base font-bold text-[#F8F6FA]">
+            <div className="rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] p-2">
+              <p className="text-[10px] text-[#6B7280]">Coupons</p>
+              <p className="text-base font-bold text-[#111827]">
                 {couponsCount.active}/{couponsCount.total}
               </p>
             </div>
@@ -505,15 +504,15 @@ export default function AdminDashboardPage() {
         description: "Live registered users & store reviews",
         visual: (
           <div className="grid grid-cols-2 gap-2 text-xs">
-            <div className="rounded-xl border border-[#472847] bg-[#101316]/75 p-2.5">
-              <p className="text-[10px] text-[#C4B8CC]">Customers</p>
-              <p className="mt-0.5 text-lg font-bold text-[#F8F6FA]">
+            <div className="rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] p-2.5">
+              <p className="text-[10px] text-[#6B7280]">Customers</p>
+              <p className="mt-0.5 text-lg font-bold text-[#111827]">
                 {customersCount}
               </p>
             </div>
-            <div className="rounded-xl border border-[#472847] bg-[#101316]/75 p-2.5">
-              <p className="text-[10px] text-[#C4B8CC]">Feedback</p>
-              <p className="mt-0.5 text-lg font-bold text-[#F8F6FA]">
+            <div className="rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] p-2.5">
+              <p className="text-[10px] text-[#6B7280]">Feedback</p>
+              <p className="mt-0.5 text-lg font-bold text-[#111827]">
                 {feedbackCount}
               </p>
             </div>
@@ -545,7 +544,7 @@ export default function AdminDashboardPage() {
 
   if (authLoading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#101316] text-[#F8F6FA]">
+      <div className="flex min-h-screen items-center justify-center bg-[#F6F7F9] text-[#111827]">
         Loading...
       </div>
     );
@@ -553,23 +552,25 @@ export default function AdminDashboardPage() {
 
   if (!user) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#101316] px-4 text-[#F8F6FA]">
+      <div className="flex min-h-screen items-center justify-center bg-[#F6F7F9] px-4 text-[#111827]">
         <form
           onSubmit={handleLogin}
-          className="w-full max-w-sm space-y-4 rounded-3xl border border-[#472847] bg-[#2E1A2E]/50 p-6 shadow-2xl backdrop-blur-xl"
+          className="w-full max-w-sm space-y-4 rounded-2xl border border-[#E5E7EB] bg-white p-6 shadow-sm"
         >
-          <p className="text-xs font-semibold uppercase tracking-widest text-[#FFD54A]">
+          <p className="text-xs font-semibold uppercase tracking-widest text-[#2563EB]">
             Private Operations
           </p>
-          <h1 className="text-xl font-bold">LENKA D-27 Admin</h1>
-          {authError && <p className="text-xs text-red-400">{authError}</p>}
+          <h1 className="text-xl font-bold text-[#111827]">
+            LENKA STORES Admin
+          </h1>
+          {authError && <p className="text-xs text-[#DC2626]">{authError}</p>}
           <input
             type="email"
             placeholder="Admin Email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             required
-            className="w-full rounded-xl border border-[#472847] bg-[#101316]/80 px-4 py-3 text-sm outline-none focus:border-[#FFD54A]"
+            className="w-full rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] px-4 py-3 text-sm text-[#111827] outline-none focus:border-[#2563EB]"
           />
           <input
             type="password"
@@ -577,11 +578,11 @@ export default function AdminDashboardPage() {
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             required
-            className="w-full rounded-xl border border-[#472847] bg-[#101316]/80 px-4 py-3 text-sm outline-none focus:border-[#FFD54A]"
+            className="w-full rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] px-4 py-3 text-sm text-[#111827] outline-none focus:border-[#2563EB]"
           />
           <button
             type="submit"
-            className="w-full cursor-pointer rounded-xl bg-[#FFD54A] py-3 text-sm font-bold text-black hover:bg-[#ffdf70]"
+            className="w-full cursor-pointer rounded-xl bg-[#2563EB] py-3 text-sm font-semibold text-white hover:bg-[#1D4ED8]"
           >
             Sign In
           </button>
@@ -592,12 +593,11 @@ export default function AdminDashboardPage() {
 
   const currentHeader = TAB_TITLES[tab];
   if (!enteredDashboard) {
-  return <AdminWelcome onEnter={() => setEnteredDashboard(true)} />;
-}
+    return <AdminWelcome onEnter={() => setEnteredDashboard(true)} />;
+  }
 
   return (
-    <div className="min-h-screen bg-[#101316] text-[#F8F6FA]">
-      {/* Left Modern Sidebar */}
+    <div className="lenka-admin-light min-h-screen bg-[#F6F7F9] text-[#111827]">
       <AdminSidebar
         activeTab={tab}
         onSelectTab={setTab}
@@ -613,44 +613,41 @@ export default function AdminDashboardPage() {
         showBento={showBento}
         onToggleBento={() => setShowBento((v) => !v)}
         onSignOut={() => {
-  setEnteredDashboard(false);
-  signOut(auth);
-}}
+          setEnteredDashboard(false);
+          signOut(auth);
+        }}
         mobileOpen={mobileMenuOpen}
         onCloseMobile={() => setMobileMenuOpen(false)}
         adminEmail={user.email}
       />
 
-      {/* Right Main Area */}
       <div className="lg:pl-64">
-        {/* Compact Top Bar (Mobile Menu + Current Section Title) */}
-        <header className="sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-[#472847] bg-[#101316]/90 px-4 py-3.5 backdrop-blur-xl sm:px-8">
+        <header className="sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-[#E5E7EB] bg-white/95 px-4 py-3.5 backdrop-blur-xl sm:px-8">
           <div className="flex min-w-0 items-center gap-3">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
               aria-label="Open menu"
-              className="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-[#472847] bg-[#2E1A2E] text-[#F8F6FA] lg:hidden"
+              className="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-[#E5E7EB] bg-white text-[#111827] lg:hidden"
             >
               <Menu className="h-4 w-4" />
             </button>
             <div className="min-w-0">
-              <h2 className="truncate text-base font-bold tracking-tight text-[#F8F6FA] sm:text-lg">
+              <h2 className="truncate text-base font-bold tracking-tight text-[#111827] sm:text-lg">
                 {currentHeader.title}
               </h2>
-              <p className="hidden truncate text-xs text-[#C4B8CC] sm:block">
+              <p className="hidden truncate text-xs text-[#6B7280] sm:block">
                 {currentHeader.subtitle}
               </p>
             </div>
           </div>
 
-          <span className="shrink-0 rounded-full border border-emerald-500/35 bg-emerald-500/10 px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-emerald-300">
+          <span className="shrink-0 rounded-full border border-[#BBF7D0] bg-[#DCFCE7] px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-[#16A34A]">
             ● Live Sync
           </span>
         </header>
 
         <main className="w-full space-y-6 px-4 py-6 sm:px-6 lg:px-8">
-          {/* Fixed Top MagicBento Overview Grid */}
           {showBento && (
             <section>
               <MagicBento
@@ -658,13 +655,13 @@ export default function AdminDashboardPage() {
                 columns={4}
                 rowHeight={195}
                 gap={12}
-                radius={20}
-                enableBorderGlow
-                enableSpotlight
+                radius={16}
+                enableBorderGlow={false}
+                enableSpotlight={false}
                 spotlightRadius={300}
                 clickEffect
                 enableStars={false}
-                particleCount={24}
+                particleCount={12}
                 enableTilt={false}
                 enableMagnetism={false}
                 textAutoHide
@@ -673,7 +670,6 @@ export default function AdminDashboardPage() {
             </section>
           )}
 
-          {/* Live Admin Stats Strip */}
           <AdminStats
             showOrderStats={tab === "orders"}
             totalOrders={orders.length}
@@ -683,9 +679,13 @@ export default function AdminDashboardPage() {
             pendingCash={pendingCash}
           />
 
-          {/* Active Sidebar Section Content */}
-          <section className="pb-12">
-            {tab === "orders" && <OrdersManager orders={orders} />}
+          <section className="space-y-6 pb-12">
+            {tab === "orders" && (
+              <>
+                <PaymentSheets orders={orders as never[]} />
+                <OrdersManager orders={orders} />
+              </>
+            )}
             {tab === "products" && <CatalogManager />}
             {tab === "ads" && <AdsManager />}
             {tab === "coupons" && <CouponsAndCharges />}
@@ -694,19 +694,25 @@ export default function AdminDashboardPage() {
           </section>
         </main>
       </div>
+
       <GaniAssistant
-        context={{
+        storeSnapshot={{
+          totalRevenue: collectedCash,
           totalOrders: orders.length,
-          pendingUtrCount: orders.filter(
-            (o) => (o.status || "").toLowerCase().includes("pending")
-          ).length,
-          confirmedOrdersCount: orders.filter(
-            (o) => (o.status || "").toLowerCase().includes("confirmed")
-          ).length,
+          pendingUtr: pendingOrders.length,
+          confirmedOrdersCount: confirmedCount,
+          lowStockCount: productsStats.outOfStock,
           currentTab: tab,
         }}
         onNavigateTab={(target) => {
-          const validTabs = ["orders", "products", "ads", "coupons", "customers", "feedback"];
+          const validTabs = [
+            "orders",
+            "products",
+            "ads",
+            "coupons",
+            "customers",
+            "feedback",
+          ];
           if (validTabs.includes(target)) {
             setTab(target as AdminTab);
           }
