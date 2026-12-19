@@ -2426,137 +2426,94 @@ MIT License, Copyright (c) vnuny (Diaa)
   will-change: transform, opacity, filter;
 }
 /* =========================================================
-   LENKA STORES — Clean Unified Admin Theme (Light & Dark)
-   Zero mixed purple / gray patches. Front site 100% untouched.
+   LENKA ADMIN — DAYLIGHT SLATE (LIGHT) & MATTE CHARCOAL (DARK)
+   Scoped strictly to .lenka-admin so storefront is untouched
    ========================================================= */
 
-/* -------- LIGHT MODE: Crisp Slate Executive -------- */
+.lenka-admin,
 .lenka-admin-light {
-  background-color: #f3f4f6 !important;
-  color: #0f172a !important;
+  --admin-bg: #f8fafc;
+  --admin-surface: #ffffff;
+  --admin-surface-2: #f1f5f9;
+  --admin-border: #e2e8f0;
+  --admin-border-strong: #cbd5e1;
+  --admin-text: #0f172a;
+  --admin-muted: #64748b;
+  --admin-accent: #0f172a;
+  --admin-accent-text: #ffffff;
+  --admin-success-bg: #ecfdf5;
+  --admin-success-text: #047857;
+  --admin-success-border: #a7f3d0;
+  --admin-warning-bg: #fffbeb;
+  --admin-warning-text: #b45309;
+  --admin-warning-border: #fde68a;
+  --admin-danger-bg: #fef2f2;
+  --admin-danger-text: #b91c1c;
+  --admin-danger-border: #fecaca;
+
+  background-color: var(--admin-bg);
+  color: var(--admin-text);
+  min-height: 100vh;
 }
 
-.lenka-admin-light header,
-.lenka-admin-light aside,
-.lenka-admin-light aside > div {
-  background: #ffffff !important;
-  border-color: #cbd5e1 !important;
-  color: #0f172a !important;
+.lenka-admin-dark {
+  --admin-bg: #0b0d11;
+  --admin-surface: #14181f;
+  --admin-surface-2: #1c222d;
+  --admin-border: #262e3d;
+  --admin-border-strong: #334155;
+  --admin-text: #f1f5f9;
+  --admin-muted: #94a3b8;
+  --admin-accent: #f8fafc;
+  --admin-accent-text: #0f172a;
+  --admin-success-bg: rgba(16, 185, 129, 0.14);
+  --admin-success-text: #34d399;
+  --admin-success-border: rgba(16, 185, 129, 0.3);
+  --admin-warning-bg: rgba(245, 158, 11, 0.14);
+  --admin-warning-text: #fbbf24;
+  --admin-warning-border: rgba(245, 158, 11, 0.3);
+  --admin-danger-bg: rgba(239, 68, 68, 0.14);
+  --admin-danger-text: #f87171;
+  --admin-danger-border: rgba(239, 68, 68, 0.3);
+
+  background-color: var(--admin-bg);
+  color: var(--admin-text);
+  min-height: 100vh;
 }
 
-/* Force EVERY card container (including MagicBento & Tailwind opacity colors) to uniform white */
-.lenka-admin-light .magic-bento-card,
-.lenka-admin-light [style*="background"],
-.lenka-admin-light [class*="bg-[#1"],
-.lenka-admin-light [class*="bg-[#2"],
-.lenka-admin-light [class*="bg-[#0"],
-.lenka-admin-light [class*="bg-zinc-9"],
-.lenka-admin-light [class*="bg-zinc-8"],
-.lenka-admin-light [class*="bg-neutral-9"],
-.lenka-admin-light [class*="bg-black"] {
-  background: #ffffff !important;
-  background-image: none !important;
-  border-color: #cbd5e1 !important;
-  color: #0f172a !important;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05) !important;
+/* Uniform surface normalization for legacy dark cards inside Light Mode
+   (removes purple/dark-gray mismatch without painting blank overlay holes) */
+.lenka-admin-light .magic-bento-card {
+  background: var(--admin-surface) !important;
+  border-color: var(--admin-border) !important;
+  color: var(--admin-text) !important;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04) !important;
 }
 
-/* Subtle gray inner surface for inputs & nested rows */
+.lenka-admin-dark .magic-bento-card {
+  background: var(--admin-surface) !important;
+  border-color: var(--admin-border) !important;
+  color: var(--admin-text) !important;
+}
+
+/* Clean form inputs in both themes */
+.lenka-admin input,
+.lenka-admin select,
+.lenka-admin textarea {
+  border-color: var(--admin-border);
+  border-radius: 0.625rem;
+}
+
 .lenka-admin-light input,
 .lenka-admin-light select,
 .lenka-admin-light textarea {
-  background-color: #f8fafc !important;
-  border-color: #cbd5e1 !important;
-  color: #0f172a !important;
-}
-
-.lenka-admin-light [class*="border-[#472847]"],
-.lenka-admin-light [class*="border-[#2E1A2E]"],
-.lenka-admin-light [class*="border-zinc-"] {
-  border-color: #cbd5e1 !important;
-}
-
-.lenka-admin-light [class*="text-[#F8F6FA]"],
-.lenka-admin-light [class*="text-[#E6DFEC]"],
-.lenka-admin-light .text-white {
-  color: #0f172a !important;
-}
-
-.lenka-admin-light [class*="text-[#C4B8CC]"],
-.lenka-admin-light [class*="text-[#D8CEE0]"],
-.lenka-admin-light [class*="text-[#9F8EAF]"],
-.lenka-admin-light [class*="text-[#8E7D9B]"] {
-  color: #475569 !important;
-}
-
-/* Keep primary action buttons readable white-on-blue */
-.lenka-admin-light button[class*="bg-[#2563EB]"],
-.lenka-admin-light button[class*="bg-[#111827]"],
-.lenka-admin-light button[class*="bg-[#2B0B3D]"],
-.lenka-admin-light button[class*="bg-[#3B1254]"] {
-  background: #2563eb !important;
-  border-color: #2563eb !important;
-  color: #ffffff !important;
-}
-
-.lenka-admin-light button[class*="bg-[#2563EB]"] *,
-.lenka-admin-light button[class*="bg-[#111827]"] * {
-  color: #ffffff !important;
-}
-
-/* -------- DARK MODE: Uniform Matte Black & Neutral Gray -------- */
-.lenka-admin-dark {
-  background-color: #0b0d10 !important;
-  color: #f3f4f6 !important;
-}
-
-.lenka-admin-dark header,
-.lenka-admin-dark aside,
-.lenka-admin-dark aside > div {
-  background: #111419 !important;
-  border-color: #2a2f38 !important;
-  color: #f3f4f6 !important;
-}
-
-.lenka-admin-dark .magic-bento-card,
-.lenka-admin-dark [class*="bg-[#1"],
-.lenka-admin-dark [class*="bg-[#2"],
-.lenka-admin-dark [class*="bg-[#0"],
-.lenka-admin-dark .bg-white {
-  background: #151921 !important;
-  background-image: none !important;
-  border-color: #2a2f38 !important;
-  color: #f3f4f6 !important;
+  background-color: var(--admin-surface);
+  color: var(--admin-text);
 }
 
 .lenka-admin-dark input,
 .lenka-admin-dark select,
 .lenka-admin-dark textarea {
-  background-color: #0f1217 !important;
-  border-color: #2a2f38 !important;
-  color: #f3f4f6 !important;
-}
-
-.lenka-admin-dark [class*="text-[#111827]"],
-.lenka-admin-dark [class*="text-[#374151]"],
-.lenka-admin-dark [class*="text-[#4B5563]"] {
-  color: #f3f4f6 !important;
-}
-
-.lenka-admin-dark [class*="text-[#6B7280]"],
-.lenka-admin-dark [class*="text-[#9CA3AF]"] {
-  color: #9ca3af !important;
-}
-
-.lenka-admin-dark [class*="border-[#472847]"],
-.lenka-admin-dark [class*="border-[#E5E7EB]"] {
-  border-color: #2a2f38 !important;
-}
-
-.lenka-admin-dark button[class*="bg-[#2563EB]"],
-.lenka-admin-dark button[class*="bg-[#2B0B3D]"],
-.lenka-admin-dark button[class*="bg-[#3B1254]"] {
-  background: #2563eb !important;
-  border-color: #2563eb !important;
-  color: #ffffff !important;
+  background-color: var(--admin-surface-2);
+  color: var(--admin-text);
 }
