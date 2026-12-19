@@ -2425,14 +2425,13 @@ MIT License, Copyright (c) vnuny (Diaa)
   animation: lenka-letter-build 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards;
   will-change: transform, opacity, filter;
 }
-
 /* =========================================================
    LENKA STORES — Admin Panel Dual Theme (Light & Matte Dark)
    Scoped strictly to .lenka-admin-light / .lenka-admin-dark
    Front storefront stays 100% untouched
    ========================================================= */
 
-/* -------- LIGHT MODE: Crisp White + Black/Charcoal Borders + Gray Shades -------- */
+/* -------- LIGHT MODE: Crisp White + Black Borders + Gray Shades -------- */
 .lenka-admin-light {
   background-color: #eceef2 !important;
   color: #111827 !important;
@@ -2445,7 +2444,19 @@ MIT License, Copyright (c) vnuny (Diaa)
   color: #111827 !important;
 }
 
-.lenka-admin-light section > div,
+.lenka-admin-light .magic-bento-card {
+  background: #ffffff !important;
+  background-image: none !important;
+  border: 1.5px solid #1f2937 !important;
+  color: #111827 !important;
+  box-shadow: 0 2px 0 rgba(17, 24, 39, 0.08) !important;
+}
+
+.lenka-admin-light .magic-bento-card > * {
+  position: relative;
+  z-index: 2;
+}
+
 .lenka-admin-light [class*="bg-[#101316]"],
 .lenka-admin-light [class*="bg-[#2E1A2E]"],
 .lenka-admin-light [class*="bg-[#16101B]"],
@@ -2457,22 +2468,9 @@ MIT License, Copyright (c) vnuny (Diaa)
 .lenka-admin-light [class*="bg-[#100C15]"],
 .lenka-admin-light [class*="bg-[#0E0D13]"],
 .lenka-admin-light [class*="bg-[#140F1A]"],
-.lenka-admin-light [class*="bg-[#1B1324]"],
-.lenka-admin-light [class*="from-[#"],
-.lenka-admin-light [class*="to-[#"],
-.lenka-admin-light .magic-bento-card {
-  background: #ffffff !important;
+.lenka-admin-light [class*="bg-[#1B1324]"] {
+  background-color: #ffffff !important;
   border-color: #1f2937 !important;
-  color: #111827 !important;
-  box-shadow: 0 2px 0 rgba(17, 24, 39, 0.08) !important;
-}
-
-/* Force MagicBento inner dark grid cards to clean White + Gray + Black borders */
-.lenka-admin-light .magic-bento-grid > div,
-.lenka-admin-light [class*="bento"] {
-  background: #f9fafb !important;
-  background-image: none !important;
-  border: 1.5px solid #1f2937 !important;
   color: #111827 !important;
 }
 
@@ -2518,6 +2516,13 @@ MIT License, Copyright (c) vnuny (Diaa)
   color: #f3f4f6 !important;
 }
 
+.lenka-admin-dark .magic-bento-card {
+  background: #151921 !important;
+  background-image: none !important;
+  border: 1px solid #2e3440 !important;
+  color: #f3f4f6 !important;
+}
+
 .lenka-admin-dark [class*="bg-[#101316]"],
 .lenka-admin-dark [class*="bg-[#2E1A2E]"],
 .lenka-admin-dark [class*="bg-[#16101B]"],
@@ -2530,18 +2535,10 @@ MIT License, Copyright (c) vnuny (Diaa)
 .lenka-admin-dark [class*="bg-[#0E0D13]"],
 .lenka-admin-dark [class*="bg-[#140F1A]"],
 .lenka-admin-dark [class*="bg-[#1B1324]"],
-.lenka-admin-dark .bg-white,
-.lenka-admin-dark .magic-bento-card,
-.lenka-admin-dark .magic-bento-grid > div {
-  background: #151921 !important;
-  background-image: none !important;
+.lenka-admin-dark .bg-white {
+  background-color: #151921 !important;
   border-color: #2e3440 !important;
   color: #f3f4f6 !important;
-}
-
-.lenka-admin-dark .bg-\[\#F9FAFB\],
-.lenka-admin-dark .bg-\[\#F6F7F9\] {
-  background-color: #1b2029 !important;
 }
 
 .lenka-admin-dark .text-\[\#111827\],
