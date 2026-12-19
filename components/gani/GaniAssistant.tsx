@@ -100,6 +100,7 @@ function cubicBezier(
 }
 
 let activeAudio: HTMLAudioElement | null = null;
+let elevenLabsOk = true; // Auto-skip if route/key isn't configured yet
 
 function stopSpeechNow() {
   if (activeAudio) {
@@ -111,65 +112,110 @@ function stopSpeechNow() {
   }
 }
 
-async function speakText(text: string): Promise<void> {
-  if (typeof window === "undefined" || !text.trim()) return;
+function speakWithBrowser(text: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+      resolve(false);
+      return;
+    }
+    const synth = window.speechSynthesis;
+    const startSpeak = () => {
+      try {
+        synth.cancel();
+        const utter = new SpeechSynthesisUtterance(text);
+        const voices = synth.getVoices();
+        const preferred =
+          voices.find(
+            (v) =>
+              /en-in|te-in/i.test(v.lang) &&
+              /male|ravi|prabhat|google/i.test(v.name)
+          ) ||
+          voices.find((v) => /en-in/i.test(v.lang)) ||
+          voices.find((v) =>
+            /male|david|mark|google uk english male/i.test(v.name)
+          ) ||
+          voices[0];
+        if (preferred) utter.voice = preferred;
+        utter.lang = preferred?.lang || "en-IN";
+        utter.volume = 1;
+        utter.rate = 0.98;
+        utter.pitch = 0.9;
+        utter.onend = () => resolve(true);
+        utter.onerror = () => resolve(false);
+        synth.speak(utter);
+      } catch {
+        resolve(false);
+      }
+    };
+
+    if (synth.getVoices().length > 0) {
+      startSpeak();
+    } else {
+      let fired = false;
+      synth.onvoiceschanged = () => {
+        if (!fired) {
+          fired = true;
+          startSpeak();
+        }
+      };
+      window.setTimeout(() => {
+        if (!fired) {
+          fired = true;
+          startSpeak();
+        }
+      }, 300);
+    }
+  });
+}
+
+async function speakText(text: string): Promise<"elevenlabs" | "browser" | "none"> {
+  if (typeof window === "undefined" || !text.trim()) return "none";
   stopSpeechNow();
 
-  // 1. Try ElevenLabs TTS proxy first
-  try {
-    const res = await fetch("/api/gani/speak", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text: text.slice(0, 500) }),
-    });
-    if (res.ok) {
-      const blob = await res.blob();
-      if (blob.size > 200) {
-        const url = URL.createObjectURL(blob);
-        const audio = new Audio(url);
-        activeAudio = audio;
-        await new Promise<void>((resolve) => {
-          audio.onended = () => {
-            URL.revokeObjectURL(url);
-            if (activeAudio === audio) activeAudio = null;
-            resolve();
-          };
-          audio.onerror = () => {
-            URL.revokeObjectURL(url);
-            if (activeAudio === audio) activeAudio = null;
-            resolve();
-          };
-          audio.play().catch(() => resolve());
-        });
-        return;
+  if (elevenLabsOk) {
+    try {
+      const controller = new AbortController();
+      const timeout = window.setTimeout(() => controller.abort(), 2800);
+      const res = await fetch("/api/gani/speak", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: text.slice(0, 500) }),
+        signal: controller.signal,
+      });
+      window.clearTimeout(timeout);
+
+      if (res.ok) {
+        const blob = await res.blob();
+        if (blob.size > 200) {
+          const url = URL.createObjectURL(blob);
+          const audio = new Audio(url);
+          audio.volume = 1;
+          activeAudio = audio;
+          const played = await new Promise<boolean>((resolve) => {
+            audio.onended = () => {
+              URL.revokeObjectURL(url);
+              if (activeAudio === audio) activeAudio = null;
+              resolve(true);
+            };
+            audio.onerror = () => {
+              URL.revokeObjectURL(url);
+              if (activeAudio === audio) activeAudio = null;
+              resolve(false);
+            };
+            audio.play().catch(() => resolve(false));
+          });
+          if (played) return "elevenlabs";
+        }
+      } else if (res.status === 404 || res.status === 401 || res.status === 500) {
+        elevenLabsOk = false;
       }
+    } catch {
+      elevenLabsOk = false;
     }
-  } catch {
-    // Fall through to browser speech
   }
 
-  // 2. Reliable browser male voice fallback
-  if (!("speechSynthesis" in window)) return;
-  window.speechSynthesis.getVoices();
-  await new Promise<void>((resolve) => {
-    const utter = new SpeechSynthesisUtterance(text);
-    const voices = window.speechSynthesis.getVoices();
-    const preferred =
-      voices.find(
-        (v) => /en-in|te-in/i.test(v.lang) && /male|ravi|prabhat/i.test(v.name)
-      ) ||
-      voices.find((v) => /en-in/i.test(v.lang)) ||
-      voices.find((v) =>
-        /male|david|mark|google uk english male/i.test(v.name)
-      );
-    if (preferred) utter.voice = preferred;
-    utter.lang = "en-IN";
-    utter.rate = 0.98;
-    utter.pitch = 0.88;
-    utter.onend = () => resolve();
-    utter.onerror = () => resolve();
-    window.speechSynthesis.speak(utter);
-  });
+  const ok = await speakWithBrowser(text);
+  return ok ? "browser" : "none";
 }
 
 export function GaniAssistant({
@@ -180,6 +226,7 @@ export function GaniAssistant({
   const goTab = onNavigateTab || onNavigate;
 
   const [phase, setPhase] = useState<"intro" | "roam">("intro");
+  const [modelReady, setModelReady] = useState(false);
   const [roamEnabled, setRoamEnabled] = useState(true);
   const [verified, setVerified] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
@@ -208,12 +255,15 @@ export function GaniAssistant({
   const endChatRef = useRef<HTMLDivElement>(null);
 
   const sayText = useCallback(
-    async (text: string) => {
+    async (text: string, showVoiceNote = false) => {
       setBubble(text);
       if (muted) return;
       setIsSpeaking(true);
       try {
-        await speakText(text);
+        const engine = await speakText(text);
+        if (showVoiceNote && engine === "none") {
+          setBubble("Voice blocked — tab volume & speaker icon check cheyandi!");
+        }
       } finally {
         setIsSpeaking(false);
       }
@@ -221,18 +271,7 @@ export function GaniAssistant({
     [muted]
   );
 
-  // Unlock browser audio on Boss's very first tap/click anywhere
-  useEffect(() => {
-    const unlockOnce = () => {
-      if (!muted && "speechSynthesis" in window) {
-        window.speechSynthesis.getVoices();
-      }
-    };
-    window.addEventListener("pointerdown", unlockOnce, { once: true });
-    return () => window.removeEventListener("pointerdown", unlockOnce);
-  }, [muted]);
-
-  // Subtle cursor-tracking look for Po (Idea #4)
+  // Cursor look tracking
   useEffect(() => {
     const onMove = (e: MouseEvent) => {
       const nx = (e.clientX / Math.max(window.innerWidth, 1)) * 2 - 1;
@@ -243,26 +282,31 @@ export function GaniAssistant({
     return () => window.removeEventListener("mousemove", onMove);
   }, []);
 
+  const handleStandupReady = useCallback(() => {
+    setModelReady(true);
+  }, []);
+
   const finishStandup = useCallback(() => {
     setPhase((prev) => {
       if (prev === "roam") return prev;
       if (typeof window !== "undefined") {
         posRef.current = {
-          x: Math.max(window.innerWidth - 330, 290),
-          y: Math.max(window.innerHeight - 385, 110),
+          x: Math.max(window.innerWidth - 360, 290),
+          y: Math.max(window.innerHeight - 400, 100),
         };
       }
       return "roam";
     });
   }, []);
 
+  // Only start fallback timer AFTER model actually finishes loading!
   useEffect(() => {
-    if (phase !== "intro") return;
-    const timer = window.setTimeout(finishStandup, 6500);
+    if (phase !== "intro" || !modelReady) return;
+    const timer = window.setTimeout(finishStandup, 6200);
     return () => window.clearTimeout(timer);
-  }, [phase, finishStandup]);
+  }, [phase, modelReady, finishStandup]);
 
-  // Whole-screen organic curved-path roaming ("GANI House")
+  // Whole-screen curved organic roaming ("GANI House")
   useEffect(() => {
     if (phase !== "roam" || !roamEnabled || chatOpen) return;
 
@@ -270,8 +314,8 @@ export function GaniAssistant({
     const winW = () => window.innerWidth;
     const winH = () => window.innerHeight;
     const leftSafe = () => (winW() >= 900 ? 255 : 16);
-    const charW = 285;
-    const charH = 355;
+    const charW = 315;
+    const charH = 385;
 
     const pickTarget = () => {
       const minX = leftSafe();
@@ -511,42 +555,42 @@ export function GaniAssistant({
                 left: "50%",
                 top: "50%",
                 transform: "translate(-50%, -50%)",
-                width: "min(480px, 54vw)",
-                height: "min(590px, 58vh)",
-                transition: "all 1s cubic-bezier(0.22, 1, 0.36, 1)",
+                width: "min(500px, 56vw)",
+                height: "min(620px, 64vh)",
+                transition: "all 0.9s cubic-bezier(0.22, 1, 0.36, 1)",
               }
             : chatOpen
               ? {
-                  right: "20px",
-                  bottom: "20px",
+                  right: "18px",
+                  bottom: "16px",
                   left: "auto",
                   top: "auto",
-                  width: "285px",
-                  height: "365px",
-                  transition: "all 0.8s cubic-bezier(0.22, 1, 0.36, 1)",
+                  width: "315px",
+                  height: "390px",
+                  transition: "all 0.75s cubic-bezier(0.22, 1, 0.36, 1)",
                 }
               : {
-                  width: "285px",
-                  height: "355px",
+                  width: "315px",
+                  height: "385px",
                   left: `${posRef.current.x || 340}px`,
-                  top: `${posRef.current.y || 180}px`,
+                  top: `${posRef.current.y || 160}px`,
                   transition:
-                    "width 0.8s cubic-bezier(0.22, 1, 0.36, 1), height 0.8s cubic-bezier(0.22, 1, 0.36, 1)",
+                    "width 0.75s cubic-bezier(0.22, 1, 0.36, 1), height 0.75s cubic-bezier(0.22, 1, 0.36, 1)",
                 }
         }
       >
-        {/* Speech Bubble */}
-        <div className="mb-1 shrink-0 max-w-[270px] rounded-xl border border-[#472847] bg-[#16101B]/92 px-3 py-1.5 text-center text-[11px] leading-snug text-[#F8F6FA] shadow-lg backdrop-blur-md">
+        {/* Tight Speech Bubble sitting close to Po's head */}
+        <div className="-mb-3 z-10 shrink-0 max-w-[270px] rounded-xl border border-[#472847] bg-[#16101B]/95 px-3 py-1.5 text-center text-[11px] leading-snug text-[#F8F6FA] shadow-lg backdrop-blur-md">
           <span className="mr-1 font-semibold text-[#FFD54A]">
             {verified ? "GANI" : "SECURITY"}:
           </span>
-          {bubble.length > 110 ? `${bubble.slice(0, 107)}...` : bubble}
+          {bubble.length > 105 ? `${bubble.slice(0, 102)}...` : bubble}
         </div>
 
-        {/* Non-shrinking 3D Viewport */}
+        {/* Close-up Big 3D Viewport */}
         <div
-          className={`relative w-full flex-1 min-h-[220px] pointer-events-auto rounded-full ${
-            isSpeaking ? "ring-1 ring-[#C084FC]/40" : ""
+          className={`relative w-full flex-1 min-h-[250px] pointer-events-auto ${
+            isSpeaking ? "drop-shadow-[0_0_18px_rgba(192,132,252,0.45)]" : ""
           }`}
         >
           <Gani3DAvatar
@@ -554,12 +598,13 @@ export function GaniAssistant({
             isSpeaking={isSpeaking || thinking}
             facingYaw={facingYaw}
             mouseLook={mouseLook}
+            onStandupReady={handleStandupReady}
             onStandupComplete={finishStandup}
           />
         </div>
 
-        {/* Compact Control Pill */}
-        <div className="mt-1 shrink-0 flex items-center gap-1.5 rounded-full border border-[#472847] bg-[#1A1120]/95 px-2.5 py-1 shadow-lg pointer-events-auto">
+        {/* Tight Control Pill right under Po's feet */}
+        <div className="-mt-3 z-10 shrink-0 flex items-center gap-1.5 rounded-full border border-[#472847] bg-[#1A1120]/95 px-2.5 py-1 shadow-lg pointer-events-auto">
           <button
             type="button"
             onClick={toggleMic}
@@ -576,7 +621,7 @@ export function GaniAssistant({
 
           <button
             type="button"
-            onClick={() => sayText(bubble)}
+            onClick={() => sayText(bubble, true)}
             title="Test Voice"
             className="rounded-full p-1.5 text-[#FFD54A] hover:bg-[#2E1A2E]"
           >
@@ -619,7 +664,7 @@ export function GaniAssistant({
 
       {/* Collapsible Transcript & Chat Drawer */}
       {chatOpen && (
-        <div className="fixed bottom-4 right-[315px] z-50 flex h-[430px] w-[330px] max-w-[90vw] flex-col overflow-hidden rounded-2xl border border-[#472847] bg-[#120E17]/95 shadow-2xl backdrop-blur-xl">
+        <div className="fixed bottom-4 right-[340px] z-50 flex h-[430px] w-[330px] max-w-[90vw] flex-col overflow-hidden rounded-2xl border border-[#472847] bg-[#120E17]/95 shadow-2xl backdrop-blur-xl">
           <div className="flex items-center justify-between border-b border-[#472847] bg-[#1C1223] px-4 py-2.5">
             <span className="text-xs font-semibold tracking-wide text-[#FFD54A]">
               GANI Transcript & Live Chat
