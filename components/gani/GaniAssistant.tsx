@@ -198,8 +198,10 @@ export function GaniAssistant({
 }: GaniAssistantProps) {
   const goTab = onNavigateTab || onNavigate;
 
-  const [panelOpen, setPanelOpen] = useState(false);
-  const [stageOpen, setStageOpen] = useState(false);
+  // Always open on dashboard load
+  const [panelOpen, setPanelOpen] = useState(true);
+  const [stageOpen, setStageOpen] = useState(true);
+  const [replyVersion, setReplyVersion] = useState(0);
   const [verified, setVerified] = useState(false);
   const [muted, setMuted] = useState(false);
   const [listening, setListening] = useState(false);
@@ -215,6 +217,7 @@ export function GaniAssistant({
   const recognitionRef = useRef<{ stop: () => void } | null>(null);
   const endChatRef = useRef<HTMLDivElement>(null);
   const hydratedRef = useRef(false);
+  const autoGreetedRef = useRef(false);
 
   useEffect(() => {
     try {
@@ -237,6 +240,25 @@ export function GaniAssistant({
     }
   }, []);
 
+  // Auto-greet with voice + trigger real video greeting on first open
+  useEffect(() => {
+    if (autoGreetedRef.current || muted) return;
+    const greet = () => {
+      if (autoGreetedRef.current) return;
+      autoGreetedRef.current = true;
+      setSpeaking(true);
+      setReplyVersion((v) => (v === 0 ? 1 : v));
+      speakText(INITIAL_GREETING).finally(() => setSpeaking(false));
+    };
+
+    const timer = window.setTimeout(greet, 650);
+    window.addEventListener("pointerdown", greet, { once: true });
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("pointerdown", greet);
+    };
+  }, [muted]);
+
   useEffect(() => {
     if (!hydratedRef.current) return;
     try {
@@ -256,6 +278,7 @@ export function GaniAssistant({
   const sayText = useCallback(
     async (text: string) => {
       setCaption(text);
+      setReplyVersion((v) => v + 1);
       if (muted) return;
       setSpeaking(true);
       try {
@@ -279,6 +302,7 @@ export function GaniAssistant({
     setMessages(fresh);
     setVisualCards([]);
     setCaption(fresh[0].content);
+    setReplyVersion((v) => v + 1);
     try {
       window.localStorage.setItem(CHAT_STORAGE_KEY, JSON.stringify(fresh));
     } catch {
@@ -454,7 +478,11 @@ export function GaniAssistant({
         onClose={() => setStageOpen(false)}
         status={stageStatus}
         caption={caption}
+        replyVersion={replyVersion}
         cards={visualCards}
+        onVideoStateChange={(playing) => {
+          if (playing) stopSpeechNow();
+        }}
       />
 
       {panelOpen && (
