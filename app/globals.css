@@ -2425,3 +2425,66 @@ MIT License, Copyright (c) vnuny (Diaa)
   animation: lenka-letter-build 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards;
   will-change: transform, opacity, filter;
 }
+/* =========================================================
+   LENKA STORES — Admin Panel Daylight Slate Minimal Theme
+   Scoped strictly to .lenka-admin-light (front site untouched)
+   ========================================================= */
+.lenka-admin-light {
+  background-color: #f6f7f9 !important;
+  color: #111827 !important;
+}
+
+.lenka-admin-light header,
+.lenka-admin-light aside {
+  background-color: #ffffff !important;
+  border-color: #e5e7eb !important;
+  color: #111827 !important;
+}
+
+/* Override dark card surfaces inside Admin Panel only */
+.lenka-admin-light [class*="bg-[#101316]"],
+.lenka-admin-light [class*="bg-[#2E1A2E]"],
+.lenka-admin-light [class*="bg-[#16101B]"],
+.lenka-admin-light [class*="bg-[#1A1120]"],
+.lenka-admin-light [class*="bg-[#120E17]"],
+.lenka-admin-light [class*="bg-[#1C1223]"],
+.lenka-admin-light [class*="bg-[#1D1425]"],
+.lenka-admin-light [class*="bg-[#17101E]"],
+.lenka-admin-light [class*="bg-[#100C15]"],
+.lenka-admin-light [class*="bg-[#0E0D13]"],
+.lenka-admin-light [class*="bg-[#140F1A]"],
+.lenka-admin-light [class*="bg-[#1B1324]"],
+.lenka-admin-light .magic-bento-card {
+  background-color: #ffffff !important;
+  border-color: #e5e7eb !important;
+  box-shadow: 0 1px 2px rgba(17, 24, 39, 0.04) !important;
+}
+
+.lenka-admin-light [class*="border-[#472847]"],
+.lenka-admin-light [class*="border-[#2E1A2E]"] {
+  border-color: #e5e7eb !important;
+}
+
+.lenka-admin-light [class*="text-[#F8F6FA]"],
+.lenka-admin-light [class*="text-[#E6DFEC]"] {
+  color: #111827 !important;
+}
+
+.lenka-admin-light [class*="text-[#C4B8CC]"],
+.lenka-admin-light [class*="text-[#D8CEE0]"],
+.lenka-admin-light [class*="text-[#9F8EAF]"],
+.lenka-admin-light [class*="text-[#8E7D9B]"] {
+  color: #6b7280 !important;
+}
+
+/* Primary Royal Blue Accents inside Admin Panel */
+.lenka-admin-light [class*="bg-[#2B0B3D]"],
+.lenka-admin-light [class*="bg-[#3B1254]"] {
+  background-color: #2563eb !important;
+  color: #ffffff !important;
+}
+
+.lenka-admin-light [class*="text-[#FFD54A]"],
+.lenka-admin-light [class*="text-[#C084FC]"] {
+  color: #2563eb !important;
+}
