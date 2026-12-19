@@ -12,6 +12,8 @@ import {
   Move,
   Pause,
   GripHorizontal,
+  Sparkles,
+  Trash2,
 } from "lucide-react";
 import Gani3DAvatar, { type GaniAnimMode } from "./Gani3DAvatar";
 
@@ -27,6 +29,9 @@ export interface GaniAssistantProps {
   storeSnapshot?: Record<string, unknown>;
   [key: string]: unknown;
 }
+
+const CHAT_STORAGE_KEY = "lenka_gani_chat_v2";
+const VERIFIED_STORAGE_KEY = "lenka_gani_verified_v2";
 
 const INITIAL_GREETING =
   "Hey! I am GANI, your AI Executive Officer for LENKA STORES. Please tell me your name for the security check.";
@@ -248,6 +253,45 @@ export function GaniAssistant({
   const autoGreetedRef = useRef(false);
   const recognitionRef = useRef<{ stop: () => void } | null>(null);
   const endChatRef = useRef<HTMLDivElement>(null);
+  const hydratedRef = useRef(false);
+
+  // Restore saved chat history & session verification so past chats never vanish
+  useEffect(() => {
+    try {
+      const savedMsgs = window.localStorage.getItem(CHAT_STORAGE_KEY);
+      if (savedMsgs) {
+        const parsed = JSON.parse(savedMsgs) as ChatMsg[];
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          setMessages(parsed);
+          const lastAssistant = [...parsed]
+            .reverse()
+            .find((m) => m.role === "assistant");
+          if (lastAssistant) setBubble(lastAssistant.content);
+        }
+      }
+      const savedVerified = window.sessionStorage.getItem(VERIFIED_STORAGE_KEY);
+      if (savedVerified === "true") {
+        setVerified(true);
+      }
+    } catch {
+      // Ignore storage errors
+    } finally {
+      hydratedRef.current = true;
+    }
+  }, []);
+
+  // Persist chat history whenever messages update
+  useEffect(() => {
+    if (!hydratedRef.current) return;
+    try {
+      window.localStorage.setItem(
+        CHAT_STORAGE_KEY,
+        JSON.stringify(messages.slice(-50))
+      );
+    } catch {
+      // Ignore storage errors
+    }
+  }, [messages]);
 
   const sayText = useCallback(
     async (text: string) => {
@@ -263,7 +307,7 @@ export function GaniAssistant({
     [muted]
   );
 
-  // Auto-speak immediately on open (and on first click anywhere if browser blocks autoplay)
+  // Auto-speak greeting on first open
   useEffect(() => {
     if (autoGreetedRef.current || muted) return;
 
@@ -368,7 +412,7 @@ export function GaniAssistant({
       if (prev === "roam") return prev;
       if (typeof window !== "undefined") {
         posRef.current = {
-          x: Math.max(window.innerWidth - 360, 290),
+          x: Math.max(window.innerWidth - 680, 290),
           y: Math.max(window.innerHeight - 405, 90),
         };
       }
@@ -390,12 +434,13 @@ export function GaniAssistant({
     const winW = () => window.innerWidth;
     const winH = () => window.innerHeight;
     const leftSafe = () => (winW() >= 900 ? 270 : 16);
+    const rightSafe = () => (chatOpen ? 360 : 18);
     const charW = 315;
     const charH = 385;
 
     const pickTarget = () => {
       const minX = leftSafe();
-      const maxX = Math.max(minX + 60, winW() - charW - 18);
+      const maxX = Math.max(minX + 60, winW() - charW - rightSafe());
       const minY = 58;
       const maxY = Math.max(minY + 60, winH() - charH - 18);
       return {
@@ -462,7 +507,10 @@ export function GaniAssistant({
       posRef.current = { x, y };
 
       if (containerRef.current) {
-        const clampedX = Math.max(leftSafe(), Math.min(winW() - charW - 12, x));
+        const clampedX = Math.max(
+          leftSafe(),
+          Math.min(winW() - charW - rightSafe(), x)
+        );
         const clampedY = Math.max(52, Math.min(winH() - charH - 12, y));
         containerRef.current.style.left = `${clampedX}px`;
         containerRef.current.style.top = `${clampedY}px`;
@@ -483,11 +531,29 @@ export function GaniAssistant({
 
     rafId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafId);
-  }, [phase, roamEnabled, isDragging]);
+  }, [phase, roamEnabled, isDragging, chatOpen]);
 
   useEffect(() => {
     endChatRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, chatOpen]);
+
+  const handleClearChat = () => {
+    const fresh: ChatMsg[] = [
+      {
+        role: "assistant",
+        content: verified
+          ? "Chat cleared, Boss. What would you like to work on next?"
+          : INITIAL_GREETING,
+      },
+    ];
+    setMessages(fresh);
+    setBubble(fresh[0].content);
+    try {
+      window.localStorage.setItem(CHAT_STORAGE_KEY, JSON.stringify(fresh));
+    } catch {
+      // Ignore storage errors
+    }
+  };
 
   const handleSend = useCallback(
     async (rawText: string) => {
@@ -505,6 +571,11 @@ export function GaniAssistant({
         const ok = BOSS_ALIASES.some((alias) => norm.includes(alias));
         if (ok) {
           setVerified(true);
+          try {
+            window.sessionStorage.setItem(VERIFIED_STORAGE_KEY, "true");
+          } catch {
+            // Ignore storage errors
+          }
           const briefing = buildMorningBriefing(storeSnapshot);
           setMessages((prev) => [
             ...prev,
@@ -527,7 +598,7 @@ export function GaniAssistant({
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            messages: updatedHistory.slice(-10),
+            messages: updatedHistory.slice(-12),
             storeSnapshot: storeSnapshot || {},
           }),
         });
@@ -594,7 +665,9 @@ export function GaniAssistant({
 
     const SR = w.SpeechRecognition || w.webkitSpeechRecognition;
     if (!SR) {
-      setBubble("Boss, your browser does not support voice input. Please type in the chat box.");
+      setBubble(
+        "Boss, your browser does not support voice input. Please type in the chat panel."
+      );
       setChatOpen(true);
       return;
     }
@@ -620,7 +693,7 @@ export function GaniAssistant({
 
   return (
     <>
-      {/* GANI Floating & Draggable 3D Body — NEVER jumps when Chat opens */}
+      {/* GANI Floating & Draggable 3D Body */}
       <div
         ref={containerRef}
         className="fixed z-40 flex flex-col items-center pointer-events-none"
@@ -651,13 +724,11 @@ export function GaniAssistant({
         <div
           onPointerDown={handleDragStart}
           title="Drag to move GANI anywhere"
-          className="-mb-3 z-10 shrink-0 max-w-[270px] cursor-grab active:cursor-grabbing rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface)]/95 px-3 py-1.5 text-center text-[11px] leading-snug text-[var(--admin-text)] shadow-lg backdrop-blur-md pointer-events-auto"
+          className="-mb-3 z-10 shrink-0 max-w-[270px] cursor-grab active:cursor-grabbing rounded-2xl border border-[#4285F4]/35 bg-[var(--admin-surface)]/95 px-3 py-1.5 text-center text-[11px] leading-snug text-[var(--admin-text)] shadow-[0_6px_24px_rgba(66,133,244,0.18)] backdrop-blur-md pointer-events-auto"
         >
           <span
             className={`mr-1 font-bold ${
-              verified
-                ? "text-[var(--admin-success-text)]"
-                : "text-[var(--admin-warning-text)]"
+              verified ? "text-[#2563EB]" : "text-[#D97706]"
             }`}
           >
             {verified ? "GANI" : "SECURITY"}:
@@ -678,7 +749,7 @@ export function GaniAssistant({
         </div>
 
         {/* Control Pill with Drag Grip */}
-        <div className="-mt-3 z-10 shrink-0 flex items-center gap-1.5 rounded-full border border-[var(--admin-border)] bg-[var(--admin-surface)]/95 px-2.5 py-1 shadow-lg pointer-events-auto">
+        <div className="-mt-3 z-10 shrink-0 flex items-center gap-1.5 rounded-full border border-[#4285F4]/35 bg-[var(--admin-surface)]/95 px-2.5 py-1 shadow-[0_6px_20px_rgba(66,133,244,0.18)] pointer-events-auto">
           <div
             onPointerDown={handleDragStart}
             title="Drag GANI"
@@ -693,7 +764,7 @@ export function GaniAssistant({
             title="Voice Talk"
             className={`flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${
               listening
-                ? "bg-[var(--admin-warning-bg)] text-[var(--admin-warning-text)] border border-[var(--admin-warning-border)]"
+                ? "bg-gradient-to-r from-[#4285F4] via-[#7C3AED] to-[#06B6D4] text-white"
                 : "bg-[var(--admin-accent)] text-[var(--admin-accent-text)] hover:opacity-90"
             }`}
           >
@@ -704,10 +775,10 @@ export function GaniAssistant({
           <button
             type="button"
             onClick={() => setChatOpen((o) => !o)}
-            title="Open Chat Drawer"
+            title="Open Gemini Side Panel"
             className={`rounded-full p-1.5 transition ${
               chatOpen
-                ? "bg-[var(--admin-surface-2)] text-[var(--admin-text)]"
+                ? "bg-gradient-to-r from-[#4285F4] to-[#7C3AED] text-white"
                 : "text-[var(--admin-muted)] hover:bg-[var(--admin-surface-2)] hover:text-[var(--admin-text)]"
             }`}
           >
@@ -739,28 +810,53 @@ export function GaniAssistant({
         </div>
       </div>
 
-      {/* Independent Right-Side Chat Drawer (clean Admin theme, never moves GANI body) */}
+      {/* Google Gemini-Style Full-Height Right Side Panel (~1/5 screen with glowing edge) */}
       {chatOpen && (
-        <div className="fixed bottom-4 right-4 z-50 flex h-[430px] w-[340px] max-w-[90vw] flex-col overflow-hidden rounded-2xl border border-[var(--admin-border)] bg-[var(--admin-surface)] shadow-2xl">
-          <div className="flex items-center justify-between border-b border-[var(--admin-border)] bg-[var(--admin-surface-2)] px-4 py-2.5">
-            <div>
-              <p className="text-xs font-bold tracking-tight text-[var(--admin-text)]">
-                GANI AI Assistant
-              </p>
-              <p className="text-[10px] text-[var(--admin-muted)]">
-                Live Store + Internet Intelligence
-              </p>
+        <aside className="fixed top-0 right-0 bottom-0 z-50 flex h-screen w-[340px] max-w-[92vw] lg:w-[21vw] lg:min-w-[320px] lg:max-w-[400px] flex-col bg-[var(--admin-surface)] shadow-[-10px_0_40px_rgba(66,133,244,0.22)]">
+          {/* Glowing Gemini Gradient Left Edge */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 left-0 w-[3px] bg-gradient-to-b from-[#4285F4] via-[#8B5CF6] to-[#06B6D4] shadow-[0_0_16px_rgba(66,133,244,0.8)]"
+          />
+
+          {/* Gemini Header */}
+          <div className="flex items-center justify-between border-b border-[var(--admin-border)] bg-[var(--admin-surface)]/95 px-4 py-3.5 backdrop-blur-md">
+            <div className="flex items-center gap-2.5">
+              <div className="flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-tr from-[#4285F4] via-[#8B5CF6] to-[#06B6D4] text-white shadow-[0_0_14px_rgba(66,133,244,0.55)]">
+                <Sparkles size={15} />
+              </div>
+              <div className="leading-tight">
+                <p className="text-sm font-bold tracking-tight text-[var(--admin-text)]">
+                  GANI AI
+                </p>
+                <p className="text-[10.5px] text-[var(--admin-muted)]">
+                  {verified ? "Live Internet + Store Ready" : "Security Check"}
+                </p>
+              </div>
             </div>
-            <button
-              type="button"
-              onClick={() => setChatOpen(false)}
-              className="rounded-md p-1 text-[var(--admin-muted)] hover:bg-[var(--admin-surface)] hover:text-[var(--admin-text)]"
-            >
-              <X size={14} />
-            </button>
+
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={handleClearChat}
+                title="Clear Chat History"
+                className="rounded-lg p-1.5 text-[var(--admin-muted)] transition hover:bg-[var(--admin-surface-2)] hover:text-[var(--admin-text)]"
+              >
+                <Trash2 size={14} />
+              </button>
+              <button
+                type="button"
+                onClick={() => setChatOpen(false)}
+                title="Close Panel"
+                className="rounded-lg p-1.5 text-[var(--admin-muted)] transition hover:bg-[var(--admin-surface-2)] hover:text-[var(--admin-text)]"
+              >
+                <X size={15} />
+              </button>
+            </div>
           </div>
 
-          <div className="flex-1 space-y-2.5 overflow-y-auto p-3">
+          {/* Messages Stream */}
+          <div className="flex-1 space-y-3 overflow-y-auto px-4 py-4">
             {messages.map((m, i) => (
               <div
                 key={i}
@@ -768,47 +864,70 @@ export function GaniAssistant({
                   m.role === "user" ? "justify-end" : "justify-start"
                 }`}
               >
-                <div
-                  className={`max-w-[85%] rounded-2xl px-3 py-2 text-xs leading-relaxed ${
-                    m.role === "user"
-                      ? "bg-[var(--admin-accent)] text-[var(--admin-accent-text)]"
-                      : "border border-[var(--admin-border)] bg-[var(--admin-surface-2)] text-[var(--admin-text)]"
-                  }`}
-                >
-                  {m.content}
-                </div>
+                {m.role === "assistant" ? (
+                  <div className="flex max-w-[92%] items-start gap-2">
+                    <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-gradient-to-tr from-[#4285F4] to-[#8B5CF6] text-white">
+                      <Sparkles size={10} />
+                    </span>
+                    <div className="rounded-2xl rounded-tl-sm border border-[var(--admin-border)] bg-[var(--admin-surface-2)] px-3.5 py-2.5 text-[12.5px] leading-relaxed text-[var(--admin-text)]">
+                      {m.content}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="max-w-[85%] rounded-2xl rounded-tr-sm bg-gradient-to-r from-[#2563EB] to-[#6366F1] px-3.5 py-2.5 text-[12.5px] leading-relaxed text-white shadow-sm">
+                    {m.content}
+                  </div>
+                )}
               </div>
             ))}
+
             {thinking && (
-              <div className="text-[11px] italic text-[var(--admin-muted)]">
-                GANI is thinking...
+              <div className="flex items-center gap-2 text-xs font-medium text-[#2563EB]">
+                <Sparkles size={13} className="animate-pulse" />
+                <span>GANI is thinking...</span>
               </div>
             )}
             <div ref={endChatRef} />
           </div>
 
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              handleSend(inputText);
-            }}
-            className="flex items-center gap-2 border-t border-[var(--admin-border)] bg-[var(--admin-surface-2)] p-2.5"
-          >
-            <input
-              value={inputText}
-              onChange={(e) => setInputText(e.target.value)}
-              placeholder="Ask GANI anything (store or world)..."
-              className="flex-1 rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface)] px-3 py-2 text-xs text-[var(--admin-text)] placeholder-[var(--admin-muted)] outline-none focus:border-[var(--admin-accent)]"
-            />
-            <button
-              type="submit"
-              disabled={thinking || !inputText.trim()}
-              className="rounded-xl bg-[var(--admin-accent)] p-2 text-[var(--admin-accent-text)] transition hover:opacity-90 disabled:opacity-40"
+          {/* Glowing Gemini Pill Input */}
+          <div className="border-t border-[var(--admin-border)] bg-[var(--admin-surface)] p-3">
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                handleSend(inputText);
+              }}
+              className="group relative flex items-center gap-2 rounded-full border border-[#4285F4]/40 bg-[var(--admin-surface-2)] px-3.5 py-1.5 shadow-[0_0_16px_rgba(66,133,244,0.12)] transition focus-within:border-[#4285F4] focus-within:shadow-[0_0_22px_rgba(66,133,244,0.3)]"
             >
-              <Send size={14} />
-            </button>
-          </form>
-        </div>
+              <input
+                type="text"
+                value={inputText}
+                onChange={(e) => setInputText(e.target.value)}
+                placeholder={
+                  verified ? "Ask GANI anything..." : "Enter your name..."
+                }
+                className="flex-1 bg-transparent py-1.5 text-xs text-[var(--admin-text)] placeholder-[var(--admin-muted)] outline-none"
+              />
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  handleSend(inputText);
+                }}
+                disabled={thinking || !inputText.trim()}
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-tr from-[#4285F4] via-[#8B5CF6] to-[#06B6D4] text-white shadow-sm transition hover:opacity-90 disabled:opacity-35"
+                title="Send message"
+              >
+                <Send size={13} />
+              </button>
+            </form>
+            <p className="mt-1.5 text-center text-[10px] text-[var(--admin-muted)]">
+              GANI AI · Lenka Stores Executive Assistant
+            </p>
+          </div>
+        </aside>
       )}
     </>
   );
