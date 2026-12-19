@@ -1,10 +1,33 @@
-// GANI Voice Engine — Adult Male Executive Tone + Speech-to-Text (en-IN / te-IN)
+// GANI Voice Engine — Real ElevenLabs Human Male Voice + Browser Fallback + Mic Input
+
+let currentAudio: HTMLAudioElement | null = null;
+let currentAudioUrl: string | null = null;
+
+function stopCurrentAudio(): void {
+  if (currentAudio) {
+    try {
+      currentAudio.pause();
+      currentAudio.currentTime = 0;
+    } catch {
+      // ignore
+    }
+    currentAudio = null;
+  }
+  if (currentAudioUrl) {
+    try {
+      URL.revokeObjectURL(currentAudioUrl);
+    } catch {
+      // ignore
+    }
+    currentAudioUrl = null;
+  }
+}
 
 const PREFERRED_MALE_VOICE_KEYWORDS = [
-  "prabhat", // Microsoft Edge Indian English Adult Male (Neural)
-  "mohan", // Microsoft Edge Telugu Adult Male (Neural)
-  "rishi", // macOS Indian English Male
-  "ravi", // Windows Indian English Male
+  "prabhat",
+  "mohan",
+  "rishi",
+  "ravi",
   "google uk english male",
   "david",
   "mark",
@@ -13,76 +36,108 @@ const PREFERRED_MALE_VOICE_KEYWORDS = [
   "male",
 ];
 
-function pickBestMaleVoice(
-  voices: SpeechSynthesisVoice[],
-  langPref: "en-IN" | "te-IN"
-): SpeechSynthesisVoice | null {
-  if (!voices || voices.length === 0) return null;
-
-  const targetPrefix = langPref === "te-IN" ? "te" : "en-in";
-
-  // 1. Exact preferred male neural/local voice
-  for (let k = 0; k < PREFERRED_MALE_VOICE_KEYWORDS.length; k++) {
-    const kw = PREFERRED_MALE_VOICE_KEYWORDS[k];
-    const match = voices.find((v) => v.name.toLowerCase().includes(kw));
-    if (match) return match;
+function speakWithBrowserFallback(
+  text: string,
+  lang: "en-IN" | "te-IN",
+  onEnd?: () => void
+): void {
+  if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+    onEnd?.();
+    return;
   }
+  try {
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.lang = lang;
+    utterance.rate = 0.98;
+    utterance.pitch = 0.9;
+    utterance.volume = 1;
 
-  // 2. Same language fallback
-  const langMatch = voices.find((v) =>
-    v.lang.toLowerCase().startsWith(targetPrefix)
-  );
-  if (langMatch) return langMatch;
+    const voices = window.speechSynthesis.getVoices();
+    let chosen: SpeechSynthesisVoice | null = null;
+    for (let k = 0; k < PREFERRED_MALE_VOICE_KEYWORDS.length; k++) {
+      const kw = PREFERRED_MALE_VOICE_KEYWORDS[k];
+      const match = voices.find((v) => v.name.toLowerCase().includes(kw));
+      if (match) {
+        chosen = match;
+        break;
+      }
+    }
+    if (!chosen) {
+      chosen =
+        voices.find((v) => v.lang.toLowerCase().startsWith("en-in")) ||
+        voices.find((v) => v.lang.toLowerCase().startsWith("en")) ||
+        voices[0] ||
+        null;
+    }
+    if (chosen) utterance.voice = chosen;
 
-  // 3. Any Indian / English fallback
-  const enMatch = voices.find((v) => v.lang.toLowerCase().startsWith("en"));
-  return enMatch || voices[0];
+    utterance.onend = () => onEnd?.();
+    utterance.onerror = () => onEnd?.();
+    window.speechSynthesis.speak(utterance);
+  } catch {
+    onEnd?.();
+  }
 }
 
 export function speakAsGani(
   text: string,
   options?: { lang?: "en-IN" | "te-IN"; onEnd?: () => void }
 ): void {
-  if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+  if (typeof window === "undefined") {
     options?.onEnd?.();
     return;
   }
 
-  try {
-    window.speechSynthesis.cancel();
+  stopGaniVoice();
 
-    const cleanText = text
-      .replace(/\[\[[^\]]+\]\]/g, "")
-      .replace(/[*_#`]/g, "")
-      .trim();
+  const cleanText = text
+    .replace(/\[\[[^\]]+\]\]/g, "")
+    .replace(/[*_#`]/g, "")
+    .trim();
 
-    if (!cleanText) {
-      options?.onEnd?.();
-      return;
-    }
-
-    const utterance = new SpeechSynthesisUtterance(cleanText);
-    const lang = options?.lang || "en-IN";
-    utterance.lang = lang;
-    // Adult male executive tuning
-    utterance.rate = 0.98;
-    utterance.pitch = 0.9;
-    utterance.volume = 1;
-
-    const voices = window.speechSynthesis.getVoices();
-    const chosen = pickBestMaleVoice(voices, lang);
-    if (chosen) utterance.voice = chosen;
-
-    utterance.onend = () => options?.onEnd?.();
-    utterance.onerror = () => options?.onEnd?.();
-
-    window.speechSynthesis.speak(utterance);
-  } catch {
+  if (!cleanText) {
     options?.onEnd?.();
+    return;
   }
+
+  const lang = options?.lang || "en-IN";
+
+  // Try real ElevenLabs human voice first!
+  fetch("/api/gani/speak", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ text: cleanText }),
+  })
+    .then((res) => {
+      if (!res.ok) throw new Error("Fallback to browser TTS");
+      return res.blob();
+    })
+    .then((blob) => {
+      const url = URL.createObjectURL(blob);
+      currentAudioUrl = url;
+      const audio = new Audio(url);
+      currentAudio = audio;
+      audio.onended = () => {
+        stopCurrentAudio();
+        options?.onEnd?.();
+      };
+      audio.onerror = () => {
+        stopCurrentAudio();
+        speakWithBrowserFallback(cleanText, lang, options?.onEnd);
+      };
+      audio.play().catch(() => {
+        stopCurrentAudio();
+        speakWithBrowserFallback(cleanText, lang, options?.onEnd);
+      });
+    })
+    .catch(() => {
+      speakWithBrowserFallback(cleanText, lang, options?.onEnd);
+    });
 }
 
 export function stopGaniVoice(): void {
+  stopCurrentAudio();
   if (typeof window !== "undefined" && "speechSynthesis" in window) {
     try {
       window.speechSynthesis.cancel();
