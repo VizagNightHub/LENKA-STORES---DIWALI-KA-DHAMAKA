@@ -137,7 +137,7 @@ INTELLIGENCE & INTERNET KNOWLEDGE:
       return NextResponse.json(
         {
           reply:
-            "Boss, Gemini key temporary error vachindhi. Vercel lo GEMINI_API_KEY check cheyandi.",
+           `Boss, Gemini API error: ${lastError.slice(0, 160)}`,
           details: lastError.slice(0, 300),
         },
         { status: 502 }
