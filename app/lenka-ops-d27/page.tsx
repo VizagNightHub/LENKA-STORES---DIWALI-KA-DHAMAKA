@@ -1,5 +1,10 @@
 "use client";
 
+import { AdminCommandPalette } from "@/components/admin/AdminCommandPalette";
+import {
+  OverviewActionBar,
+  type DateRangeKey,
+} from "@/components/admin/OverviewActionBar";
 import { AdminSubTabs } from "@/components/admin/AdminSubTabs";
 import { MissedSalesRadar } from "@/components/admin/MissedSalesRadar";
 import { GaniAssistant } from "@/components/gani/GaniAssistant";
@@ -110,6 +115,7 @@ export default function AdminDashboardPage() {
     "catalog"
   );
   const [adsSubTab, setAdsSubTab] = useState<"manager" | "festival">("manager");
+  const [dateRange, setDateRange] = useState<DateRangeKey>("7d");
   const [orders, setOrders] = useState<OrderRecord[]>([]);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [enteredDashboard, setEnteredDashboard] = useState(false);
@@ -337,6 +343,32 @@ export default function AdminDashboardPage() {
   }, [orders]);
 
   const maxDayAmount = Math.max(1, ...last7Days.map((d) => d.amount));
+
+  const filteredPeriodStats = useMemo(() => {
+    const now = Date.now();
+    const startOfToday = new Date();
+    startOfToday.setHours(0, 0, 0, 0);
+    const cutoff =
+      dateRange === "today"
+        ? startOfToday.getTime()
+        : dateRange === "7d"
+          ? now - 7 * 86400000
+          : dateRange === "30d"
+            ? now - 30 * 86400000
+            : 0;
+
+    const scoped = orders.filter((o) => {
+      if (cutoff === 0) return true;
+      const ms = toMs((o as unknown as { createdAt?: unknown }).createdAt);
+      return ms >= cutoff;
+    });
+
+    const revenue = scoped.reduce(
+      (sum, o) => sum + (Number(o.totalAmount) || 0),
+      0
+    );
+    return { count: scoped.length, revenue };
+  }, [orders, dateRange]);
 
   const bentoItems: MagicBentoItem[] = useMemo(
     () => [
@@ -707,6 +739,10 @@ export default function AdminDashboardPage() {
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
+            <AdminCommandPalette
+              orders={orders as never[]}
+              onNavigateTab={(target) => setTab(target)}
+            />
             <button
               type="button"
               onClick={toggleTheme}
@@ -725,6 +761,24 @@ export default function AdminDashboardPage() {
           <section className="space-y-6 pb-12">
             {tab === "overview" && (
               <div className="space-y-6">
+                <OverviewActionBar
+                  pendingUtrCount={pendingOrders.length}
+                  outOfStockCount={productsStats.outOfStock}
+                  activeAdsCount={adsCount.active}
+                  dateRange={dateRange}
+                  onDateRangeChange={setDateRange}
+                  filteredRevenue={filteredPeriodStats.revenue}
+                  filteredOrdersCount={filteredPeriodStats.count}
+                  onOpenSheets={() => setTab("sheets")}
+                  onOpenRadar={() => {
+                    setProductsSubTab("radar");
+                    setTab("products");
+                  }}
+                  onOpenAds={() => {
+                    setAdsSubTab("manager");
+                    setTab("ads");
+                  }}
+                />
                 <MagicBento
                   items={bentoItems}
                   columns={4}
