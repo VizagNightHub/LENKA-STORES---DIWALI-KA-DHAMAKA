@@ -6,7 +6,6 @@ import { Environment, OrbitControls, useGLTF, useTexture } from "@react-three/dr
 import { Box3, SRGBColorSpace, Vector3 } from "three";
 import type { Bone, Group, Mesh, MeshStandardMaterial, SkinnedMesh } from "three";
 
-// Fixed Head & Body URLs (swapped from previous screenshot!)
 const GANI_HEAD_COLOR_URL =
   "https://res.cloudinary.com/vn9omrij/image/upload/v1797598467/Code_Generated_Image.jpg";
 const GANI_BODY_COLOR_URL =
@@ -73,11 +72,8 @@ function LivingPoBody({
   const rootRef = useRef<Group>(null);
   const rigRef = useRef<RigRefs>({ baseRot: new Map() });
   const morphsRef = useRef<MorphTargetRef[]>([]);
-  const scaleRef = useRef(1);
-  const yOffsetRef = useRef(0);
   const mouseRef = useRef({ x: 0, y: 0 });
 
-  // Track pointer across the full window so GANI looks at Boss
   useEffect(() => {
     const onMove = (e: PointerEvent) => {
       mouseRef.current.x = (e.clientX / Math.max(window.innerWidth, 1)) * 2 - 1;
@@ -87,11 +83,9 @@ function LivingPoBody({
     return () => window.removeEventListener("pointermove", onMove);
   }, []);
 
-  // Auto-fit scale, apply crisp textures, discover bones & facial morph targets
   useEffect(() => {
     const scene = gltf.scene;
 
-    // 1. Configure textures
     headTex.flipY = false;
     headTex.colorSpace = SRGBColorSpace;
     headTex.needsUpdate = true;
@@ -100,7 +94,7 @@ function LivingPoBody({
     bodyTex.colorSpace = SRGBColorSpace;
     bodyTex.needsUpdate = true;
 
-    // 2. Auto-scale model so Po fills viewport big & centered
+    // Auto-scale so Po stands tall & centered
     const box = new Box3().setFromObject(scene);
     const size = new Vector3();
     const center = new Vector3();
@@ -110,17 +104,14 @@ function LivingPoBody({
     const maxDim = Math.max(size.x, size.y, size.z, 0.001);
     const targetHeight = 2.65;
     const computedScale = targetHeight / maxDim;
-    scaleRef.current = computedScale;
-    yOffsetRef.current = -center.y * computedScale;
 
     scene.position.set(
       -center.x * computedScale,
-      yOffsetRef.current,
+      -center.y * computedScale,
       -center.z * computedScale
     );
     scene.scale.setScalar(computedScale);
 
-    // 3. Scan meshes, materials, bones & facial morph targets
     const rig: RigRefs = { baseRot: new Map() };
     const foundMorphs: MorphTargetRef[] = [];
 
@@ -144,7 +135,10 @@ function LivingPoBody({
         } else if (!rig.neck && n.includes("neck")) {
           rig.neck = asBone;
           saveBone(asBone);
-        } else if (!rig.spine && (n.includes("spine_02") || n.includes("spine2") || n.includes("spine_01") || n === "spine")) {
+        } else if (
+          !rig.spine &&
+          (n.includes("spine_02") || n.includes("spine2") || n.includes("spine_01") || n === "spine")
+        ) {
           rig.spine = asBone;
           saveBone(asBone);
         } else if (!rig.leftArm && (n.includes("upperarm_l") || n.includes("leftarm") || n.includes("l_upperarm"))) {
@@ -165,26 +159,45 @@ function LivingPoBody({
       const mesh = obj as Mesh;
       if (!mesh.isMesh) return;
 
-      // Apply head vs body texture
       const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
       for (let m = 0; m < mats.length; m++) {
         const mat = mats[m] as MeshStandardMaterial | undefined;
         if (!mat) continue;
         const label = `${mesh.name || ""} ${mat.name || ""}`.toLowerCase();
+
+        // Force glossy jet-black eyes (removes yellow/white UV artifacts!)
+        const isEye =
+          label.includes("eye") ||
+          label.includes("pupil") ||
+          label.includes("iris") ||
+          label.includes("cornea") ||
+          label.includes("eyeball");
+
+        if (isEye) {
+          mat.map = null;
+          mat.emissive.set("#000000");
+          mat.emissiveIntensity = 0;
+          mat.color.set("#0E0E12");
+          mat.roughness = 0.1;
+          mat.metalness = 0.25;
+          mat.needsUpdate = true;
+          continue;
+        }
+
         const isHead =
           label.includes("head") ||
           label.includes("face") ||
-          label.includes("eye") ||
           label.includes("mouth") ||
           label.includes("teeth") ||
           label.includes("jaw");
+
         mat.map = isHead ? headTex : bodyTex;
+        mat.color.set("#FFFFFF");
         mat.roughness = 0.65;
         mat.metalness = 0.08;
         mat.needsUpdate = true;
       }
 
-      // Discover facial expression & lip-sync morph targets
       if (mesh.morphTargetDictionary && mesh.morphTargetInfluences) {
         const keys = Object.keys(mesh.morphTargetDictionary);
         for (let i = 0; i < keys.length; i++) {
@@ -212,42 +225,38 @@ function LivingPoBody({
     const t = state.clock.getElapsedTime();
     const rig = rigRef.current;
 
-    // 1. Living breathing float on root group
     if (rootRef.current) {
       rootRef.current.position.y =
-        Math.sin(t * 2.1) * 0.06 + (isSpeaking ? Math.sin(t * 10) * 0.02 : 0);
+        Math.sin(t * 2.1) * 0.06 + (isSpeaking ? Math.sin(t * 10) * 0.025 : 0);
       rootRef.current.rotation.y =
-        Math.sin(t * 0.55) * 0.14 + mouseRef.current.x * 0.18;
+        Math.sin(t * 0.6) * 0.18 + mouseRef.current.x * 0.2;
     }
 
-    // 2. Head looks toward Boss cursor
     if (rig.head) {
       const b = rig.baseRot.get(rig.head);
       if (b) {
-        const nod = isSpeaking ? Math.sin(t * 7.5) * 0.08 : Math.sin(t * 1.4) * 0.03;
-        rig.head.rotation.y = b.y + mouseRef.current.x * 0.25;
+        const nod = isSpeaking ? Math.sin(t * 7.5) * 0.09 : Math.sin(t * 1.4) * 0.03;
+        rig.head.rotation.y = b.y + mouseRef.current.x * 0.28;
         rig.head.rotation.x = b.x + mouseRef.current.y * 0.14 + nod;
       }
     }
 
-    // 3. Spine breathing sway
     if (rig.spine) {
       const b = rig.baseRot.get(rig.spine);
       if (b) {
-        rig.spine.rotation.x = b.x + Math.sin(t * 2.1) * 0.035;
-        rig.spine.rotation.z = b.z + Math.sin(t * 0.9) * 0.025;
+        rig.spine.rotation.x = b.x + Math.sin(t * 2.1) * 0.04;
+        rig.spine.rotation.z = b.z + Math.sin(t * 0.9) * 0.03;
       }
     }
 
-    // 4. Arm & Hand Gestures (Active while speaking or listening!)
     if (rig.rightArm) {
       const b = rig.baseRot.get(rig.rightArm);
       if (b) {
         const wave = isSpeaking
-          ? Math.sin(t * 5.2) * 0.28
+          ? Math.sin(t * 5.2) * 0.3
           : isListening
-          ? 0.15
-          : Math.sin(t * 1.5) * 0.06;
+          ? 0.16
+          : Math.sin(t * 1.6) * 0.08;
         rig.rightArm.rotation.z = b.z - wave;
       }
     }
@@ -255,19 +264,18 @@ function LivingPoBody({
       const b = rig.baseRot.get(rig.leftArm);
       if (b) {
         const wave = isSpeaking
-          ? Math.cos(t * 4.6) * 0.22
-          : Math.sin(t * 1.5 + 1) * 0.05;
+          ? Math.cos(t * 4.6) * 0.24
+          : Math.sin(t * 1.6 + 1) * 0.07;
         rig.leftArm.rotation.z = b.z + wave;
       }
     }
     if (rig.rightForeArm && isSpeaking) {
       const b = rig.baseRot.get(rig.rightForeArm);
       if (b) {
-        rig.rightForeArm.rotation.x = b.x + Math.sin(t * 6.5) * 0.22;
+        rig.rightForeArm.rotation.x = b.x + Math.sin(t * 6.5) * 0.24;
       }
     }
 
-    // 5. Real Facial Expressions, Lip-Sync & Blink
     const blinkWave = Math.sin(t * 0.95);
     const blinkVal = blinkWave > 0.98 ? 1 : 0;
     const talkVal = isSpeaking
