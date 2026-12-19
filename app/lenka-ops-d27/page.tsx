@@ -1,5 +1,6 @@
 "use client";
 
+import { AdminSubTabs } from "@/components/admin/AdminSubTabs";
 import { MissedSalesRadar } from "@/components/admin/MissedSalesRadar";
 import { GaniAssistant } from "@/components/gani/GaniAssistant";
 import { PaymentSheets } from "@/components/admin/PaymentSheets";
@@ -51,17 +52,25 @@ const DEFAULT_CATEGORIES: Record<string, CategoryEntry> = {
 };
 
 const TAB_TITLES: Record<AdminTab, { title: string; subtitle: string }> = {
+  overview: {
+    title: "Store Overview",
+    subtitle: "Live revenue, order pipeline, and storefront category switches.",
+  },
   orders: {
     title: "Orders & Fulfillment",
-    subtitle: "Verify UTR payments, pack orders, and track delivery status.",
+    subtitle: "Pack orders, update delivery status, and print packing slips.",
+  },
+  sheets: {
+    title: "Payment Verification Sheets",
+    subtitle: "Verify UTR numbers, scan receipts with AI, and export CSV reports.",
   },
   products: {
     title: "Products & 3D Catalog",
-    subtitle: "Add products, upload 3D (.glb) models, manage stock & categories.",
+    subtitle: "Manage products, 3D (.glb) models, and restock low-stock items.",
   },
   ads: {
-    title: "Website Ads & Banners",
-    subtitle: "Launch main banners, sliders, tickers, popups & video ads.",
+    title: "Ads & Festival Campaigns",
+    subtitle: "Launch banners, sliders, popups & ready-to-post festival kits.",
   },
   coupons: {
     title: "Coupons & Charges",
@@ -95,9 +104,13 @@ export default function AdminDashboardPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [authError, setAuthError] = useState("");
-  const [tab, setTab] = useState<AdminTab>("orders");
+  const [tab, setTab] = useState<AdminTab>("overview");
+  const [ordersSubTab, setOrdersSubTab] = useState<"list" | "profit">("list");
+  const [productsSubTab, setProductsSubTab] = useState<"catalog" | "radar">(
+    "catalog"
+  );
+  const [adsSubTab, setAdsSubTab] = useState<"manager" | "festival">("manager");
   const [orders, setOrders] = useState<OrderRecord[]>([]);
-  const [showBento, setShowBento] = useState(true);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [enteredDashboard, setEnteredDashboard] = useState(false);
 
@@ -334,30 +347,30 @@ export default function AdminDashboardPage() {
         visual: (
           <div className="flex h-full flex-col justify-between">
             <div className="flex items-baseline justify-between gap-2">
-              <span className="text-xl font-bold text-[#111827]">
+              <span className="text-xl font-bold text-[var(--admin-text)]">
                 ₹{collectedCash.toLocaleString("en-IN")}
               </span>
-              <span className="rounded-full border border-[#1F2937] bg-[#F9FAFB] px-2 py-0.5 text-[10px] font-semibold text-[#374151]">
+              <span className="rounded-full border border-[var(--admin-border)] bg-[var(--admin-surface-2)] px-2 py-0.5 text-[10px] font-semibold text-[var(--admin-muted)]">
                 LIVE
               </span>
             </div>
             <div className="mt-2 space-y-1.5 text-xs">
-              <div className="flex items-center justify-between text-[#4B5563]">
+              <div className="flex items-center justify-between text-[var(--admin-muted)]">
                 <span>Pending UTR</span>
-                <span className="font-semibold text-[#D97706]">
+                <span className="font-semibold text-[var(--admin-warning-text)]">
                   ₹{pendingCash.toLocaleString("en-IN")}
                 </span>
               </div>
-              <div className="flex items-center justify-between text-[#4B5563]">
+              <div className="flex items-center justify-between text-[var(--admin-muted)]">
                 <span>Completed</span>
-                <span className="font-semibold text-[#16A34A]">
+                <span className="font-semibold text-[var(--admin-success-text)]">
                   {completedOrders.length} orders
                 </span>
               </div>
             </div>
           </div>
         ),
-        onClick: () => setTab("orders"),
+        onClick: () => setTab("sheets"),
       },
       {
         id: "orders-7d",
@@ -366,10 +379,12 @@ export default function AdminDashboardPage() {
         visual: (
           <div className="flex h-full flex-col justify-between">
             <div className="flex items-baseline justify-between">
-              <span className="text-lg font-bold text-[#111827]">
+              <span className="text-lg font-bold text-[var(--admin-text)]">
                 {orders.length} Orders
               </span>
-              <span className="text-[11px] text-[#6B7280]">7D Flow</span>
+              <span className="text-[11px] text-[var(--admin-muted)]">
+                7D Flow
+              </span>
             </div>
             <div className="mt-2 flex h-14 items-end gap-1.5">
               {last7Days.map((day, i) => {
@@ -385,11 +400,15 @@ export default function AdminDashboardPage() {
                   >
                     <div
                       className={`w-full rounded-t ${
-                        day.amount > 0 ? "bg-[#2563EB]" : "bg-[#D1D5DB]"
+                        day.amount > 0
+                          ? "bg-[var(--admin-accent)]"
+                          : "bg-[var(--admin-border-strong)]"
                       }`}
                       style={{ height: `${pct}%` }}
                     />
-                    <span className="text-[9px] text-[#6B7280]">{day.label}</span>
+                    <span className="text-[9px] text-[var(--admin-muted)]">
+                      {day.label}
+                    </span>
                   </div>
                 );
               })}
@@ -411,15 +430,15 @@ export default function AdminDashboardPage() {
               return (
                 <div
                   key={key}
-                  className="flex items-center justify-between rounded-xl border border-[#1F2937] bg-[#F9FAFB] px-3 py-2"
+                  className="flex items-center justify-between rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface-2)] px-3 py-2"
                 >
                   <div className="flex min-w-0 items-center gap-2">
                     {isOn ? (
-                      <Eye className="h-3.5 w-3.5 shrink-0 text-[#16A34A]" />
+                      <Eye className="h-3.5 w-3.5 shrink-0 text-[var(--admin-success-text)]" />
                     ) : (
-                      <EyeOff className="h-3.5 w-3.5 shrink-0 text-[#9CA3AF]" />
+                      <EyeOff className="h-3.5 w-3.5 shrink-0 text-[var(--admin-muted)]" />
                     )}
-                    <span className="truncate text-xs font-semibold text-[#111827]">
+                    <span className="truncate text-xs font-semibold text-[var(--admin-text)]">
                       {entry.name || key}
                     </span>
                   </div>
@@ -427,10 +446,10 @@ export default function AdminDashboardPage() {
                     type="button"
                     disabled={togglingCat === key}
                     onClick={(e) => toggleCategory(e, key, entry)}
-                    className={`cursor-pointer rounded-full px-2.5 py-0.5 text-[10px] font-bold transition ${
+                    className={`cursor-pointer rounded-full border px-2.5 py-0.5 text-[10px] font-bold transition ${
                       isOn
-                        ? "border border-[#16A34A]/40 bg-[#DCFCE7] text-[#16A34A]"
-                        : "border border-[#9CA3AF] bg-[#F3F4F6] text-[#4B5563]"
+                        ? "border-[var(--admin-success-border)] bg-[var(--admin-success-bg)] text-[var(--admin-success-text)]"
+                        : "border-[var(--admin-border-strong)] bg-[var(--admin-surface)] text-[var(--admin-muted)]"
                     }`}
                   >
                     {togglingCat === key ? "..." : isOn ? "LIVE ON" : "HIDDEN"}
@@ -454,29 +473,29 @@ export default function AdminDashboardPage() {
               {
                 label: "Pending UTR Verification",
                 count: pendingOrders.length,
-                tone: "border-[#D97706]/50 bg-[#FEF3C7] text-[#B45309]",
+                tone: "border-[var(--admin-warning-border)] bg-[var(--admin-warning-bg)] text-[var(--admin-warning-text)]",
               },
               {
                 label: "Confirmed & Packing",
                 count: confirmedCount,
-                tone: "border-[#2563EB]/50 bg-[#EFF6FF] text-[#1D4ED8]",
+                tone: "border-[var(--admin-border-strong)] bg-[var(--admin-surface)] text-[var(--admin-text)]",
               },
               {
                 label: "Dispatched / In Transit",
                 count: transitCount,
-                tone: "border-[#7C3AED]/50 bg-[#F5F3FF] text-[#6D28D9]",
+                tone: "border-[var(--admin-border-strong)] bg-[var(--admin-surface)] text-[var(--admin-text)]",
               },
               {
                 label: "Completed Delivered",
                 count: completedOrders.length,
-                tone: "border-[#16A34A]/50 bg-[#DCFCE7] text-[#15803D]",
+                tone: "border-[var(--admin-success-border)] bg-[var(--admin-success-bg)] text-[var(--admin-success-text)]",
               },
             ].map((row) => (
               <div
                 key={row.label}
-                className="flex items-center justify-between rounded-xl border border-[#1F2937] bg-[#F9FAFB] px-3 py-2"
+                className="flex items-center justify-between rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface-2)] px-3 py-2"
               >
-                <span className="text-xs font-medium text-[#1F2937]">
+                <span className="text-xs font-medium text-[var(--admin-text)]">
                   {row.label}
                 </span>
                 <span
@@ -496,27 +515,29 @@ export default function AdminDashboardPage() {
         description: `${productsStats.hidden} hidden · ${productsStats.outOfStock} out of stock`,
         visual: (
           <div className="grid grid-cols-2 gap-2 text-xs">
-            <div className="rounded-xl border border-[#1F2937] bg-[#F9FAFB] p-2">
-              <p className="text-[10px] text-[#6B7280]">Products</p>
-              <p className="text-base font-bold text-[#111827]">
+            <div className="rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface-2)] p-2">
+              <p className="text-[10px] text-[var(--admin-muted)]">Products</p>
+              <p className="text-base font-bold text-[var(--admin-text)]">
                 {productsStats.total}
               </p>
             </div>
-            <div className="rounded-xl border border-[#1F2937] bg-[#F9FAFB] p-2">
-              <p className="text-[10px] text-[#6B7280]">Hidden</p>
-              <p className="text-base font-bold text-[#D97706]">
+            <div className="rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface-2)] p-2">
+              <p className="text-[10px] text-[var(--admin-muted)]">Hidden</p>
+              <p className="text-base font-bold text-[var(--admin-warning-text)]">
                 {productsStats.hidden}
               </p>
             </div>
-            <div className="rounded-xl border border-[#1F2937] bg-[#F9FAFB] p-2">
-              <p className="text-[10px] text-[#6B7280]">Active Ads</p>
-              <p className="text-base font-bold text-[#111827]">
+            <div className="rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface-2)] p-2">
+              <p className="text-[10px] text-[var(--admin-muted)]">
+                Active Ads
+              </p>
+              <p className="text-base font-bold text-[var(--admin-text)]">
                 {adsCount.active}/{adsCount.total}
               </p>
             </div>
-            <div className="rounded-xl border border-[#1F2937] bg-[#F9FAFB] p-2">
-              <p className="text-[10px] text-[#6B7280]">Coupons</p>
-              <p className="text-base font-bold text-[#111827]">
+            <div className="rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface-2)] p-2">
+              <p className="text-[10px] text-[var(--admin-muted)]">Coupons</p>
+              <p className="text-base font-bold text-[var(--admin-text)]">
                 {couponsCount.active}/{couponsCount.total}
               </p>
             </div>
@@ -530,15 +551,15 @@ export default function AdminDashboardPage() {
         description: "Live registered users & store reviews",
         visual: (
           <div className="grid grid-cols-2 gap-2 text-xs">
-            <div className="rounded-xl border border-[#1F2937] bg-[#F9FAFB] p-2.5">
-              <p className="text-[10px] text-[#6B7280]">Customers</p>
-              <p className="mt-0.5 text-lg font-bold text-[#111827]">
+            <div className="rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface-2)] p-2.5">
+              <p className="text-[10px] text-[var(--admin-muted)]">Customers</p>
+              <p className="mt-0.5 text-lg font-bold text-[var(--admin-text)]">
                 {customersCount}
               </p>
             </div>
-            <div className="rounded-xl border border-[#1F2937] bg-[#F9FAFB] p-2.5">
-              <p className="text-[10px] text-[#6B7280]">Feedback</p>
-              <p className="mt-0.5 text-lg font-bold text-[#111827]">
+            <div className="rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface-2)] p-2.5">
+              <p className="text-[10px] text-[var(--admin-muted)]">Feedback</p>
+              <p className="mt-0.5 text-lg font-bold text-[var(--admin-text)]">
                 {feedbackCount}
               </p>
             </div>
@@ -570,33 +591,48 @@ export default function AdminDashboardPage() {
 
   if (authLoading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#ECEEF2] text-[#111827]">
-        Loading...
+      <div className="lenka-admin lenka-admin-light flex min-h-screen items-center justify-center text-sm font-medium text-[var(--admin-muted)]">
+        Loading workspace...
       </div>
     );
   }
 
   if (!user) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#ECEEF2] px-4 text-[#111827]">
+      <div className="lenka-admin lenka-admin-light flex min-h-screen items-center justify-center px-4">
         <form
           onSubmit={handleLogin}
-          className="w-full max-w-sm space-y-4 rounded-2xl border-2 border-[#1F2937] bg-white p-6 shadow-sm"
+          className="w-full max-w-sm space-y-4 rounded-2xl border border-[var(--admin-border)] bg-[var(--admin-surface)] p-7 shadow-sm"
         >
-          <p className="text-xs font-semibold uppercase tracking-widest text-[#2563EB]">
-            Private Operations
-          </p>
-          <h1 className="text-xl font-bold text-[#111827]">
-            LENKA STORES Admin
-          </h1>
-          {authError && <p className="text-xs text-[#DC2626]">{authError}</p>}
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-lg border border-[var(--admin-border)] bg-[var(--admin-surface-2)]">
+              <img
+                src="/images/lenka-stores.png"
+                alt="Lenka Stores"
+                className="h-full w-full object-contain p-1"
+              />
+            </div>
+            <div>
+              <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--admin-muted)]">
+                Private Operations
+              </p>
+              <h1 className="text-lg font-bold text-[var(--admin-text)]">
+                LENKA STORES Admin
+              </h1>
+            </div>
+          </div>
+          {authError && (
+            <p className="rounded-lg border border-[var(--admin-danger-border)] bg-[var(--admin-danger-bg)] px-3 py-2 text-xs font-medium text-[var(--admin-danger-text)]">
+              {authError}
+            </p>
+          )}
           <input
             type="email"
             placeholder="Admin Email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             required
-            className="w-full rounded-xl border border-[#1F2937] bg-[#F9FAFB] px-4 py-3 text-sm text-[#111827] outline-none focus:border-[#2563EB]"
+            className="w-full rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface-2)] px-4 py-3 text-sm text-[var(--admin-text)] outline-none transition focus:border-[var(--admin-accent)]"
           />
           <input
             type="password"
@@ -604,11 +640,11 @@ export default function AdminDashboardPage() {
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             required
-            className="w-full rounded-xl border border-[#1F2937] bg-[#F9FAFB] px-4 py-3 text-sm text-[#111827] outline-none focus:border-[#2563EB]"
+            className="w-full rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface-2)] px-4 py-3 text-sm text-[var(--admin-text)] outline-none transition focus:border-[var(--admin-accent)]"
           />
           <button
             type="submit"
-            className="w-full cursor-pointer rounded-xl bg-[#111827] py-3 text-sm font-semibold text-white hover:bg-[#1F2937]"
+            className="w-full cursor-pointer rounded-xl bg-[var(--admin-accent)] py-3 text-sm font-semibold text-[var(--admin-accent-text)] transition hover:opacity-90"
           >
             Sign In
           </button>
@@ -624,51 +660,47 @@ export default function AdminDashboardPage() {
 
   return (
     <div
-      className={`${
-        darkMode
-          ? "lenka-admin-dark bg-[#0B0D10] text-[#F3F4F6]"
-          : "lenka-admin-light bg-[#ECEEF2] text-[#111827]"
-      } min-h-screen transition-colors duration-200`}
+      className={`lenka-admin min-h-screen transition-colors duration-200 ${
+        darkMode ? "lenka-admin-dark" : "lenka-admin-light"
+      }`}
     >
       <AdminSidebar
         activeTab={tab}
         onSelectTab={setTab}
-        counts={{
-          orders: orders.length,
-          pendingOrders: pendingOrders.length,
-          products: productsStats.total,
-          ads: adsCount.active,
-          coupons: couponsCount.active,
-          customers: customersCount,
-          feedback: feedbackCount,
-        }}
-        showBento={showBento}
-        onToggleBento={() => setShowBento((v) => !v)}
+        userEmail={user.email}
         onSignOut={() => {
           setEnteredDashboard(false);
           signOut(auth);
         }}
         mobileOpen={mobileMenuOpen}
         onCloseMobile={() => setMobileMenuOpen(false)}
-        adminEmail={user.email}
+        counts={{
+          orders: orders.length,
+          pendingUtr: pendingOrders.length,
+          products: productsStats.total,
+          ads: adsCount.active,
+          coupons: couponsCount.active,
+          customers: customersCount,
+          feedback: feedbackCount,
+        }}
       />
 
-      <div className="lg:pl-64">
-        <header className="sticky top-0 z-20 flex items-center justify-between gap-3 border-b-2 border-[#1F2937] bg-white/95 px-4 py-3.5 backdrop-blur-xl sm:px-8">
+      <div className="lg:pl-[264px]">
+        <header className="sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-[var(--admin-border)] bg-[var(--admin-surface)]/95 px-4 py-3.5 backdrop-blur-md sm:px-8">
           <div className="flex min-w-0 items-center gap-3">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
               aria-label="Open menu"
-              className="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-[#1F2937] bg-white text-[#111827] lg:hidden"
+              className="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface-2)] text-[var(--admin-text)] lg:hidden"
             >
               <Menu className="h-4 w-4" />
             </button>
             <div className="min-w-0">
-              <h2 className="truncate text-base font-bold tracking-tight text-[#111827] sm:text-lg">
+              <h2 className="truncate text-base font-bold tracking-tight text-[var(--admin-text)] sm:text-lg">
                 {currentHeader.title}
               </h2>
-              <p className="hidden truncate text-xs text-[#6B7280] sm:block">
+              <p className="hidden truncate text-xs text-[var(--admin-muted)] sm:block">
                 {currentHeader.subtitle}
               </p>
             </div>
@@ -678,72 +710,121 @@ export default function AdminDashboardPage() {
             <button
               type="button"
               onClick={toggleTheme}
-              className="flex cursor-pointer items-center gap-1.5 rounded-full border border-[#1F2937] bg-white px-3 py-1 text-[11px] font-semibold text-[#111827] transition hover:bg-[#F3F4F6]"
+              className="flex cursor-pointer items-center gap-1.5 rounded-full border border-[var(--admin-border)] bg-[var(--admin-surface-2)] px-3 py-1.5 text-[11px] font-semibold text-[var(--admin-text)] transition hover:opacity-85"
             >
               {darkMode ? <Sun size={13} /> : <Moon size={13} />}
               {darkMode ? "Light" : "Dark"}
             </button>
-            <span className="shrink-0 rounded-full border border-[#16A34A]/50 bg-[#DCFCE7] px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-[#16A34A]">
+            <span className="shrink-0 rounded-full border border-[var(--admin-success-border)] bg-[var(--admin-success-bg)] px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-[var(--admin-success-text)]">
               ● Live Sync
             </span>
           </div>
         </header>
 
         <main className="w-full space-y-6 px-4 py-6 sm:px-6 lg:px-8">
-          {showBento && (
-            <section>
-              <MagicBento
-                items={bentoItems}
-                columns={4}
-                rowHeight={195}
-                gap={12}
-                radius={16}
-                enableBorderGlow={false}
-                enableSpotlight={false}
-                spotlightRadius={300}
-                clickEffect
-                enableStars={false}
-                particleCount={12}
-                enableTilt={false}
-                enableMagnetism={false}
-                textAutoHide
-                intro
-              />
-            </section>
-          )}
-
-          <AdminStats
-            showOrderStats={tab === "orders"}
-            totalOrders={orders.length}
-            paidCount={paidOrders.length}
-            completedCount={completedOrders.length}
-            collectedCash={collectedCash}
-            pendingCash={pendingCash}
-          />
-
           <section className="space-y-6 pb-12">
-            {tab === "orders" && (
-              <>
-                <PaymentSheets orders={orders as never[]} />
-                <ProfitAndPackingSlip orders={orders as never[]} />
-                <OrdersManager orders={orders} />
-              </>
-            )}
-            {tab === "products" && (
-              <>
-                <MissedSalesRadar onOpenCoupons={() => setTab("coupons")} />
-                <CatalogManager />
-              </>
-            )}
-            {tab === "ads" && (
-              <>
-                <FestivalCampaignKit
-                  onOpenAds={() => setTab("ads")}
-                  onOpenCoupons={() => setTab("coupons")}
+            {tab === "overview" && (
+              <div className="space-y-6">
+                <MagicBento
+                  items={bentoItems}
+                  columns={4}
+                  rowHeight={195}
+                  gap={12}
+                  radius={16}
+                  enableBorderGlow={false}
+                  enableSpotlight={false}
+                  spotlightRadius={300}
+                  clickEffect
+                  enableStars={false}
+                  particleCount={12}
+                  enableTilt={false}
+                  enableMagnetism={false}
+                  textAutoHide
+                  intro
                 />
-                <AdsManager />
-              </>
+                <AdminStats
+                  showOrderStats={true}
+                  totalOrders={orders.length}
+                  paidCount={paidOrders.length}
+                  completedCount={completedOrders.length}
+                  collectedCash={collectedCash}
+                  pendingCash={pendingCash}
+                />
+              </div>
             )}
+
+            {tab === "orders" && (
+              <div className="space-y-5">
+                <AdminSubTabs
+                  items={[
+                    { id: "list", label: "All Orders", badge: orders.length },
+                    { id: "profit", label: "Profit & Packing Slip" },
+                  ]}
+                  active={ordersSubTab}
+                  onChange={setOrdersSubTab}
+                />
+                {ordersSubTab === "list" && <OrdersManager orders={orders} />}
+                {ordersSubTab === "profit" && (
+                  <ProfitAndPackingSlip orders={orders as never[]} />
+                )}
+              </div>
+            )}
+
+            {tab === "sheets" && (
+              <div className="space-y-5">
+                <PaymentSheets orders={orders as never[]} />
+              </div>
+            )}
+
+            {tab === "products" && (
+              <div className="space-y-5">
+                <AdminSubTabs
+                  items={[
+                    {
+                      id: "catalog",
+                      label: "Catalog & 3D",
+                      badge: productsStats.total,
+                    },
+                    {
+                      id: "radar",
+                      label: "Stock Radar",
+                      badge: productsStats.outOfStock,
+                    },
+                  ]}
+                  active={productsSubTab}
+                  onChange={setProductsSubTab}
+                />
+                {productsSubTab === "catalog" && <CatalogManager />}
+                {productsSubTab === "radar" && (
+                  <MissedSalesRadar onOpenCoupons={() => setTab("coupons")} />
+                )}
+              </div>
+            )}
+
+            {tab === "ads" && (
+              <div className="space-y-5">
+                <AdminSubTabs
+                  items={[
+                    {
+                      id: "manager",
+                      label: "Banners & Popups",
+                      badge: adsCount.active,
+                    },
+                    { id: "festival", label: "Festival Campaign Kit" },
+                  ]}
+                  active={adsSubTab}
+                  onChange={setAdsSubTab}
+                />
+                {adsSubTab === "manager" && <AdsManager />}
+                {adsSubTab === "festival" && (
+                  <FestivalCampaignKit
+                    onOpenAds={() => setAdsSubTab("manager")}
+                    onOpenCoupons={() => setTab("coupons")}
+                  />
+                )}
+              </div>
+            )}
+
             {tab === "coupons" && <CouponsAndCharges />}
             {tab === "customers" && <CustomersManager />}
             {tab === "feedback" && <FeedbackManager />}
@@ -762,7 +843,9 @@ export default function AdminDashboardPage() {
         }}
         onNavigateTab={(target) => {
           const validTabs = [
+            "overview",
             "orders",
+            "sheets",
             "products",
             "ads",
             "coupons",
