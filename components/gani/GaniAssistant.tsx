@@ -11,6 +11,7 @@ import {
   VolumeX,
   Move,
   Pause,
+  Sparkles,
 } from "lucide-react";
 import Gani3DAvatar, { type GaniAnimMode } from "./Gani3DAvatar";
 
@@ -36,6 +37,40 @@ const BOSS_ALIASES = [
   "sai",
   "gani lenka",
 ];
+
+function getNextFestivalLine(): string {
+  const now = new Date();
+  const festivals = [
+    { name: "Bhogi / Sankranti", month: 0, day: 14 },
+    { name: "Ugadi", month: 2, day: 19 },
+    { name: "Raksha Bandhan", month: 7, day: 28 },
+    { name: "Ganesh Chaturthi", month: 8, day: 14 },
+    { name: "Diwali", month: 10, day: 8 },
+    { name: "New Year", month: 0, day: 1 },
+  ];
+  let best = { name: "Sankranti", days: 30 };
+  let minDiff = 9999;
+  for (const f of festivals) {
+    let target = new Date(now.getFullYear(), f.month, f.day);
+    if (target.getTime() < now.getTime()) {
+      target = new Date(now.getFullYear() + 1, f.month, f.day);
+    }
+    const diff = Math.ceil((target.getTime() - now.getTime()) / 86400000);
+    if (diff < minDiff) {
+      minDiff = diff;
+      best = { name: f.name, days: diff };
+    }
+  }
+  return `${best.name} ki ${best.days} days unnay`;
+}
+
+function buildMorningBriefing(snapshot?: Record<string, unknown>): string {
+  const revenue = Number(snapshot?.totalRevenue ?? snapshot?.collectedRevenue ?? 0);
+  const pending = Number(snapshot?.pendingUtr ?? snapshot?.pendingOrders ?? 0);
+  const orders = Number(snapshot?.totalOrders ?? snapshot?.ordersCount ?? 0);
+  const lowStock = Number(snapshot?.lowStockCount ?? 0);
+  return `Ha Boss! Welcome back Lenka Vardhan Sai! Today briefing: Revenue ₹${revenue}, Orders ${orders}, Pending UTRs ${pending}, Low stock ${lowStock}. ${getNextFestivalLine()}. Em cheymantaru Boss?`;
+}
 
 function detectLocalNavigation(text: string): string | null {
   const q = text.toLowerCase();
@@ -113,16 +148,22 @@ async function speakText(text: string): Promise<void> {
     // Fall through to browser speech
   }
 
-  // 2. Browser adult male voice fallback
+  // 2. Reliable browser male voice fallback
   if (!("speechSynthesis" in window)) return;
+  window.speechSynthesis.getVoices();
   await new Promise<void>((resolve) => {
     const utter = new SpeechSynthesisUtterance(text);
     const voices = window.speechSynthesis.getVoices();
     const preferred =
-      voices.find((v) => /en-in|te-in/i.test(v.lang) && /male|ravi|prabhat/i.test(v.name)) ||
+      voices.find(
+        (v) => /en-in|te-in/i.test(v.lang) && /male|ravi|prabhat/i.test(v.name)
+      ) ||
       voices.find((v) => /en-in/i.test(v.lang)) ||
-      voices.find((v) => /male|david|mark|google uk english male/i.test(v.name));
+      voices.find((v) =>
+        /male|david|mark|google uk english male/i.test(v.name)
+      );
     if (preferred) utter.voice = preferred;
+    utter.lang = "en-IN";
     utter.rate = 0.98;
     utter.pitch = 0.88;
     utter.onend = () => resolve();
@@ -137,7 +178,7 @@ export function GaniAssistant({
   storeSnapshot,
 }: GaniAssistantProps) {
   const goTab = onNavigateTab || onNavigate;
-  // Phase: "intro" (center 2/4 screen standing up) -> "roam" (whole screen organic glide)
+
   const [phase, setPhase] = useState<"intro" | "roam">("intro");
   const [roamEnabled, setRoamEnabled] = useState(true);
   const [verified, setVerified] = useState(false);
@@ -148,6 +189,7 @@ export function GaniAssistant({
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [inputText, setInputText] = useState("");
   const [facingYaw, setFacingYaw] = useState(0);
+  const [mouseLook, setMouseLook] = useState({ x: 0, y: 0 });
   const [bubble, setBubble] = useState(
     "Hey Mister! Nenu GANI. Mee name cheppandi!"
   );
@@ -179,14 +221,35 @@ export function GaniAssistant({
     [muted]
   );
 
-  // Fallback timer so intro always transitions smoothly into roaming
+  // Unlock browser audio on Boss's very first tap/click anywhere
+  useEffect(() => {
+    const unlockOnce = () => {
+      if (!muted && "speechSynthesis" in window) {
+        window.speechSynthesis.getVoices();
+      }
+    };
+    window.addEventListener("pointerdown", unlockOnce, { once: true });
+    return () => window.removeEventListener("pointerdown", unlockOnce);
+  }, [muted]);
+
+  // Subtle cursor-tracking look for Po (Idea #4)
+  useEffect(() => {
+    const onMove = (e: MouseEvent) => {
+      const nx = (e.clientX / Math.max(window.innerWidth, 1)) * 2 - 1;
+      const ny = (e.clientY / Math.max(window.innerHeight, 1)) * 2 - 1;
+      setMouseLook({ x: nx, y: ny });
+    };
+    window.addEventListener("mousemove", onMove, { passive: true });
+    return () => window.removeEventListener("mousemove", onMove);
+  }, []);
+
   const finishStandup = useCallback(() => {
     setPhase((prev) => {
       if (prev === "roam") return prev;
       if (typeof window !== "undefined") {
         posRef.current = {
-          x: Math.max(window.innerWidth - 280, 280),
-          y: Math.max(window.innerHeight - 310, 120),
+          x: Math.max(window.innerWidth - 330, 290),
+          y: Math.max(window.innerHeight - 385, 110),
         };
       }
       return "roam";
@@ -195,11 +258,11 @@ export function GaniAssistant({
 
   useEffect(() => {
     if (phase !== "intro") return;
-    const timer = window.setTimeout(finishStandup, 6800);
+    const timer = window.setTimeout(finishStandup, 6500);
     return () => window.clearTimeout(timer);
   }, [phase, finishStandup]);
 
-  // Organic curved-path whole-screen roaming engine ("GANI House")
+  // Whole-screen organic curved-path roaming ("GANI House")
   useEffect(() => {
     if (phase !== "roam" || !roamEnabled || chatOpen) return;
 
@@ -207,13 +270,13 @@ export function GaniAssistant({
     const winW = () => window.innerWidth;
     const winH = () => window.innerHeight;
     const leftSafe = () => (winW() >= 900 ? 255 : 16);
-    const charW = 215;
-    const charH = 265;
+    const charW = 285;
+    const charH = 355;
 
     const pickTarget = () => {
       const minX = leftSafe();
       const maxX = Math.max(minX + 60, winW() - charW - 18);
-      const minY = 64;
+      const minY = 58;
       const maxY = Math.max(minY + 60, winH() - charH - 18);
       return {
         x: minX + Math.random() * (maxX - minX),
@@ -225,7 +288,7 @@ export function GaniAssistant({
       initDoneRef.current = true;
       posRef.current = {
         x: Math.max(leftSafe(), (winW() - charW) / 2),
-        y: Math.max(70, (winH() - charH) / 2),
+        y: Math.max(66, (winH() - charH) / 2),
       };
     }
 
@@ -235,7 +298,7 @@ export function GaniAssistant({
     let ctrl1 = { x: startX, y: startY };
     let ctrl2 = { x: target.x, y: target.y };
     let segStart = performance.now();
-    let segDuration = 4200 + Math.random() * 2600;
+    let segDuration = 4500 + Math.random() * 2600;
     let pauseUntil = 0;
 
     const buildCurve = () => {
@@ -247,7 +310,7 @@ export function GaniAssistant({
       const dist = Math.hypot(dx, dy) || 1;
       const nx = -dy / dist;
       const ny = dx / dist;
-      const bend = (Math.random() > 0.5 ? 1 : -1) * Math.min(220, dist * 0.42);
+      const bend = (Math.random() > 0.5 ? 1 : -1) * Math.min(240, dist * 0.44);
 
       ctrl1 = {
         x: startX + dx * 0.32 + nx * bend,
@@ -258,7 +321,7 @@ export function GaniAssistant({
         y: startY + dy * 0.68 - ny * (bend * 0.55),
       };
       segStart = performance.now();
-      segDuration = Math.max(3600, Math.min(7200, dist * 7.2));
+      segDuration = Math.max(3800, Math.min(7600, dist * 7.6));
     };
 
     buildCurve();
@@ -279,22 +342,19 @@ export function GaniAssistant({
       posRef.current = { x, y };
 
       if (containerRef.current) {
-        const clampedX = Math.max(
-          leftSafe(),
-          Math.min(winW() - charW - 12, x)
-        );
-        const clampedY = Math.max(54, Math.min(winH() - charH - 12, y));
+        const clampedX = Math.max(leftSafe(), Math.min(winW() - charW - 12, x));
+        const clampedY = Math.max(52, Math.min(winH() - charH - 12, y));
         containerRef.current.style.left = `${clampedX}px`;
         containerRef.current.style.top = `${clampedY}px`;
       }
 
-      if (Math.abs(moveDx) > 0.12) {
-        setFacingYaw(moveDx > 0 ? 0.38 : -0.38);
+      if (Math.abs(moveDx) > 0.1) {
+        setFacingYaw(moveDx > 0 ? 0.36 : -0.36);
       }
 
       if (rawT >= 1) {
         setFacingYaw(0);
-        pauseUntil = now + 1800 + Math.random() * 2400;
+        pauseUntil = now + 2000 + Math.random() * 2400;
         buildCurve();
       }
 
@@ -322,13 +382,12 @@ export function GaniAssistant({
         const ok = BOSS_ALIASES.some((alias) => norm.includes(alias));
         if (ok) {
           setVerified(true);
-          const welcome =
-            "Ha Boss! Welcome back Lenka Vardhan Sai! Nenu ready — em cheymantaru?";
+          const briefing = buildMorningBriefing(storeSnapshot);
           setMessages((prev) => [
             ...prev,
-            { role: "assistant", content: welcome },
+            { role: "assistant", content: briefing },
           ]);
-          await sayText(welcome);
+          await sayText(briefing);
         } else {
           const deny =
             "Sorry, boss security match kaledhu. Mee correct name cheppandi!";
@@ -339,8 +398,8 @@ export function GaniAssistant({
       }
 
       const navTarget = detectLocalNavigation(text);
-      if (navTarget && onNavigate) {
-        onNavigate(navTarget);
+      if (navTarget && goTab) {
+        goTab(navTarget);
         const navReply = `Done Boss! ${navTarget.toUpperCase()} page open chesa. Inkemi cheymantaru?`;
         setMessages((prev) => [
           ...prev,
@@ -364,8 +423,8 @@ export function GaniAssistant({
         const data = await res.json();
         const reply =
           data?.reply || "Boss, temporary server issue vachindhi. Try again!";
-        if (data?.navigateTo && onNavigate) {
-          onNavigate(String(data.navigateTo));
+        if (data?.navigateTo && goTab) {
+          goTab(String(data.navigateTo));
         }
         setMessages((prev) => [...prev, { role: "assistant", content: reply }]);
         await sayText(reply);
@@ -380,7 +439,7 @@ export function GaniAssistant({
         setThinking(false);
       }
     },
-    [thinking, verified, messages, onNavigate, storeSnapshot, sayText]
+    [thinking, verified, messages, goTab, storeSnapshot, sayText]
   );
 
   const toggleMic = () => {
@@ -443,7 +502,6 @@ export function GaniAssistant({
 
   return (
     <>
-      {/* GANI Floating 3D Character */}
       <div
         ref={containerRef}
         className="fixed z-40 flex flex-col items-center pointer-events-none"
@@ -453,9 +511,9 @@ export function GaniAssistant({
                 left: "50%",
                 top: "50%",
                 transform: "translate(-50%, -50%)",
-                width: "min(440px, 52vw)",
-                height: "min(560px, 56vh)",
-                transition: "all 0.9s cubic-bezier(0.22, 1, 0.36, 1)",
+                width: "min(480px, 54vw)",
+                height: "min(590px, 58vh)",
+                transition: "all 1s cubic-bezier(0.22, 1, 0.36, 1)",
               }
             : chatOpen
               ? {
@@ -463,39 +521,45 @@ export function GaniAssistant({
                   bottom: "20px",
                   left: "auto",
                   top: "auto",
-                  width: "215px",
-                  height: "275px",
-                  transition: "all 0.7s cubic-bezier(0.22, 1, 0.36, 1)",
+                  width: "285px",
+                  height: "365px",
+                  transition: "all 0.8s cubic-bezier(0.22, 1, 0.36, 1)",
                 }
               : {
-                  width: "215px",
-                  height: "265px",
-                  left: `${posRef.current.x || 320}px`,
-                  top: `${posRef.current.y || 220}px`,
-                  transition: "width 0.7s ease, height 0.7s ease",
+                  width: "285px",
+                  height: "355px",
+                  left: `${posRef.current.x || 340}px`,
+                  top: `${posRef.current.y || 180}px`,
+                  transition:
+                    "width 0.8s cubic-bezier(0.22, 1, 0.36, 1), height 0.8s cubic-bezier(0.22, 1, 0.36, 1)",
                 }
         }
       >
         {/* Speech Bubble */}
-        <div className="mb-1 max-w-[260px] rounded-xl border border-[#472847] bg-[#16101B]/90 px-3 py-1.5 text-center text-[11px] leading-snug text-[#F8F6FA] shadow-lg backdrop-blur-md">
+        <div className="mb-1 shrink-0 max-w-[270px] rounded-xl border border-[#472847] bg-[#16101B]/92 px-3 py-1.5 text-center text-[11px] leading-snug text-[#F8F6FA] shadow-lg backdrop-blur-md">
           <span className="mr-1 font-semibold text-[#FFD54A]">
             {verified ? "GANI" : "SECURITY"}:
           </span>
-          {bubble.length > 105 ? `${bubble.slice(0, 102)}...` : bubble}
+          {bubble.length > 110 ? `${bubble.slice(0, 107)}...` : bubble}
         </div>
 
-        {/* Fixed 3D Viewport */}
-        <div className="relative w-full flex-1 min-h-0 pointer-events-auto">
+        {/* Non-shrinking 3D Viewport */}
+        <div
+          className={`relative w-full flex-1 min-h-[220px] pointer-events-auto rounded-full ${
+            isSpeaking ? "ring-1 ring-[#C084FC]/40" : ""
+          }`}
+        >
           <Gani3DAvatar
             mode={animMode}
             isSpeaking={isSpeaking || thinking}
             facingYaw={facingYaw}
+            mouseLook={mouseLook}
             onStandupComplete={finishStandup}
           />
         </div>
 
-        {/* Mini Control Pill */}
-        <div className="mt-1 flex items-center gap-1.5 rounded-full border border-[#472847] bg-[#1A1120]/95 px-2.5 py-1 shadow-lg pointer-events-auto">
+        {/* Compact Control Pill */}
+        <div className="mt-1 shrink-0 flex items-center gap-1.5 rounded-full border border-[#472847] bg-[#1A1120]/95 px-2.5 py-1 shadow-lg pointer-events-auto">
           <button
             type="button"
             onClick={toggleMic}
@@ -508,6 +572,15 @@ export function GaniAssistant({
           >
             {listening ? <MicOff size={12} /> : <Mic size={12} />}
             {listening ? "Stop" : "Talk"}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => sayText(bubble)}
+            title="Test Voice"
+            className="rounded-full p-1.5 text-[#FFD54A] hover:bg-[#2E1A2E]"
+          >
+            <Sparkles size={13} />
           </button>
 
           <button
@@ -546,7 +619,7 @@ export function GaniAssistant({
 
       {/* Collapsible Transcript & Chat Drawer */}
       {chatOpen && (
-        <div className="fixed bottom-4 right-[245px] z-50 flex h-[430px] w-[330px] max-w-[90vw] flex-col overflow-hidden rounded-2xl border border-[#472847] bg-[#120E17]/95 shadow-2xl backdrop-blur-xl">
+        <div className="fixed bottom-4 right-[315px] z-50 flex h-[430px] w-[330px] max-w-[90vw] flex-col overflow-hidden rounded-2xl border border-[#472847] bg-[#120E17]/95 shadow-2xl backdrop-blur-xl">
           <div className="flex items-center justify-between border-b border-[#472847] bg-[#1C1223] px-4 py-2.5">
             <span className="text-xs font-semibold tracking-wide text-[#FFD54A]">
               GANI Transcript & Live Chat
