@@ -29,27 +29,24 @@ export interface GaniAssistantProps {
 }
 
 const INITIAL_GREETING =
-  "Hey Mister! Nenu GANI. Security check kosam mee name cheppandi!";
+  "Hey! I am GANI, your AI Executive Officer for LENKA STORES. Please tell me your name for the security check.";
 
 const BOSS_ALIASES = [
   "lenka vardhan sai",
   "vardhan sai",
   "lenka vardhan",
   "vardhan",
-  "lenka",
-  "sai",
-  "gani lenka",
 ];
 
 function getNextFestivalLine(): string {
   const now = new Date();
   const festivals = [
-    { name: "Bhogi / Sankranti", month: 0, day: 14 },
+    { name: "New Year", month: 0, day: 1 },
+    { name: "Sankranti", month: 0, day: 14 },
     { name: "Ugadi", month: 2, day: 19 },
     { name: "Raksha Bandhan", month: 7, day: 28 },
     { name: "Ganesh Chaturthi", month: 8, day: 14 },
     { name: "Diwali", month: 10, day: 8 },
-    { name: "New Year", month: 0, day: 1 },
   ];
   let best = { name: "Sankranti", days: 30 };
   let minDiff = 9999;
@@ -64,7 +61,7 @@ function getNextFestivalLine(): string {
       best = { name: f.name, days: diff };
     }
   }
-  return `${best.name} ki ${best.days} days unnay`;
+  return `${best.name} is ${best.days} days away`;
 }
 
 function buildMorningBriefing(snapshot?: Record<string, unknown>): string {
@@ -74,31 +71,9 @@ function buildMorningBriefing(snapshot?: Record<string, unknown>): string {
   const pending = Number(snapshot?.pendingUtr ?? snapshot?.pendingOrders ?? 0);
   const orders = Number(snapshot?.totalOrders ?? snapshot?.ordersCount ?? 0);
   const lowStock = Number(snapshot?.lowStockCount ?? 0);
-  return `Ha Boss! Welcome back Lenka Vardhan Sai! Today briefing: Revenue ₹${revenue}, Orders ${orders}, Pending UTRs ${pending}, Low stock ${lowStock}. ${getNextFestivalLine()}. Em cheymantaru Boss?`;
-}
-
-function detectLocalNavigation(text: string): string | null {
-  const q = text.trim().toLowerCase();
-  // Never hijack create/prepare/list/explain/plan requests!
-  if (
-    /\b(create|creatye|prepare|make|list|write|plan|suggest|idea|why|how|what|explain|report|pdf|excel|sheet|calculate)\b/.test(
-      q
-    )
-  ) {
-    return null;
-  }
-  const hasNavIntent =
-    /^(go to|open|show|switch to|navigate to|vel|chupinchu)\b/.test(q) ||
-    /^(orders?|products?|ads?|coupons?|customers?|feedback)(\s+page)?$/.test(q);
-  if (!hasNavIntent) return null;
-
-  if (/\b(ads?|banner|popup|promo)\b/.test(q)) return "ads";
-  if (/\b(products?|catalog|stock|3d)\b/.test(q)) return "products";
-  if (/\b(orders?|utr|dispatch|payment)\b/.test(q)) return "orders";
-  if (/\b(coupons?|code|discount|offer)\b/.test(q)) return "coupons";
-  if (/\b(customers?|user|account|member)\b/.test(q)) return "customers";
-  if (/\b(feedback|review|rating)\b/.test(q)) return "feedback";
-  return null;
+  return `Welcome back Boss, Lenka Vardhan Sai. Here is your live briefing: Revenue is ${revenue.toLocaleString(
+    "en-IN"
+  )} rupees, total orders ${orders}, pending UTRs ${pending}, and out of stock products ${lowStock}. ${getNextFestivalLine()}. How can I help you today?`;
 }
 
 function cubicBezier(
@@ -145,8 +120,8 @@ function speakWithBrowser(text: string): Promise<boolean> {
         const preferred =
           voices.find(
             (v) =>
-              /en-in|te-in/i.test(v.lang) &&
-              /male|ravi|prabhat|google/i.test(v.name)
+              /en-in/i.test(v.lang) &&
+              /male|ravi|prabhat|rishab|google/i.test(v.name)
           ) ||
           voices.find((v) => /en-in/i.test(v.lang)) ||
           voices.find((v) =>
@@ -157,7 +132,7 @@ function speakWithBrowser(text: string): Promise<boolean> {
         utter.lang = preferred?.lang || "en-IN";
         utter.volume = 1;
         utter.rate = 0.98;
-        utter.pitch = 0.9;
+        utter.pitch = 0.92;
         utter.onend = () => resolve(true);
         utter.onerror = () => resolve(false);
         synth.speak(utter);
@@ -195,7 +170,7 @@ async function speakText(
   if (elevenLabsOk) {
     try {
       const controller = new AbortController();
-      const timeout = window.setTimeout(() => controller.abort(), 2500);
+      const timeout = window.setTimeout(() => controller.abort(), 3500);
       const res = await fetch("/api/gani/speak", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -262,8 +237,7 @@ export function GaniAssistant({
   const [messages, setMessages] = useState<ChatMsg[]>([
     {
       role: "assistant",
-      content:
-        "Hey Mister! Nenu GANI — LENKA STORES AI Executive Officer. Security check kosam mee name cheppandi!",
+      content: INITIAL_GREETING,
     },
   ]);
 
@@ -357,11 +331,17 @@ export function GaniAssistant({
       const charH = 385;
       const nx = Math.max(
         8,
-        Math.min(window.innerWidth - charW - 8, e.clientX - dragOffsetRef.current.x)
+        Math.min(
+          window.innerWidth - charW - 8,
+          e.clientX - dragOffsetRef.current.x
+        )
       );
       const ny = Math.max(
         8,
-        Math.min(window.innerHeight - charH - 8, e.clientY - dragOffsetRef.current.y)
+        Math.min(
+          window.innerHeight - charH - 8,
+          e.clientY - dragOffsetRef.current.y
+        )
       );
       posRef.current = { x: nx, y: ny };
       if (containerRef.current) {
@@ -409,7 +389,7 @@ export function GaniAssistant({
     let rafId = 0;
     const winW = () => window.innerWidth;
     const winH = () => window.innerHeight;
-    const leftSafe = () => (winW() >= 900 ? 260 : 16);
+    const leftSafe = () => (winW() >= 900 ? 270 : 16);
     const charW = 315;
     const charH = 385;
 
@@ -515,8 +495,11 @@ export function GaniAssistant({
       if (!text || thinking) return;
 
       setInputText("");
-      setMessages((prev) => [...prev, { role: "user", content: text }]);
+      const nextUserMsg: ChatMsg = { role: "user", content: text };
+      const updatedHistory = [...messages, nextUserMsg];
+      setMessages(updatedHistory);
 
+      // STRICT security gate — requires "vardhan" (never tricked by "lenka stores")
       if (!verified) {
         const norm = text.toLowerCase();
         const ok = BOSS_ALIASES.some((alias) => norm.includes(alias));
@@ -530,46 +513,41 @@ export function GaniAssistant({
           await sayText(briefing);
         } else {
           const deny =
-            "Sorry, boss security match kaledhu. Mee correct name cheppandi!";
+            "Access denied. Security check failed. Please say your full name, Boss.";
           setMessages((prev) => [...prev, { role: "assistant", content: deny }]);
           await sayText(deny);
         }
         return;
       }
 
-      const navTarget = detectLocalNavigation(text);
-      if (navTarget && goTab) {
-        goTab(navTarget);
-        const navReply = `Done Boss! ${navTarget.toUpperCase()} page open chesa. Inkemi cheymantaru?`;
-        setMessages((prev) => [
-          ...prev,
-          { role: "assistant", content: navReply },
-        ]);
-        await sayText(navReply);
-        return;
-      }
-
+      // Send ALL messages directly to the real live AI brain (no brittle nav hijacking!)
       setThinking(true);
       try {
         const res = await fetch("/api/gani/chat", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            message: text,
-            history: messages.slice(-8),
+            messages: updatedHistory.slice(-10),
             storeSnapshot: storeSnapshot || {},
           }),
         });
-        const data = await res.json();
+        const data = (await res.json()) as {
+          reply?: string;
+          navigateTab?: string | null;
+          navigateTo?: string | null;
+        };
         const reply =
-          data?.reply || "Boss, temporary server issue vachindhi. Try again!";
-        if (data?.navigateTo && goTab) {
-          goTab(String(data.navigateTo));
+          data?.reply ||
+          "Boss, I had a temporary server issue. Please try again in a moment.";
+        const targetTab = data?.navigateTab || data?.navigateTo;
+        if (targetTab && goTab) {
+          goTab(String(targetTab));
         }
         setMessages((prev) => [...prev, { role: "assistant", content: reply }]);
         await sayText(reply);
       } catch {
-        const errText = "Boss, network check chesi malli try cheyandi.";
+        const errText =
+          "Boss, please check your internet connection and try again.";
         setMessages((prev) => [
           ...prev,
           { role: "assistant", content: errText },
@@ -616,7 +594,7 @@ export function GaniAssistant({
 
     const SR = w.SpeechRecognition || w.webkitSpeechRecognition;
     if (!SR) {
-      setBubble("Boss, browser mic support ledhu — chat box lo type cheyandi.");
+      setBubble("Boss, your browser does not support voice input. Please type in the chat box.");
       setChatOpen(true);
       return;
     }
@@ -673,20 +651,22 @@ export function GaniAssistant({
         <div
           onPointerDown={handleDragStart}
           title="Drag to move GANI anywhere"
-          className="-mb-3 z-10 shrink-0 max-w-[270px] cursor-grab active:cursor-grabbing rounded-xl border border-[#472847] bg-[#16101B]/95 px-3 py-1.5 text-center text-[11px] leading-snug text-[#F8F6FA] shadow-lg backdrop-blur-md pointer-events-auto"
+          className="-mb-3 z-10 shrink-0 max-w-[270px] cursor-grab active:cursor-grabbing rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface)]/95 px-3 py-1.5 text-center text-[11px] leading-snug text-[var(--admin-text)] shadow-lg backdrop-blur-md pointer-events-auto"
         >
-          <span className="mr-1 font-semibold text-[#FFD54A]">
+          <span
+            className={`mr-1 font-bold ${
+              verified
+                ? "text-[var(--admin-success-text)]"
+                : "text-[var(--admin-warning-text)]"
+            }`}
+          >
             {verified ? "GANI" : "SECURITY"}:
           </span>
           {bubble.length > 105 ? `${bubble.slice(0, 102)}...` : bubble}
         </div>
 
         {/* 3D Viewport */}
-        <div
-          className={`relative w-full flex-1 min-h-[250px] pointer-events-auto ${
-            isSpeaking ? "drop-shadow-[0_0_18px_rgba(192,132,252,0.45)]" : ""
-          }`}
-        >
+        <div className="relative w-full flex-1 min-h-[250px] pointer-events-auto">
           <Gani3DAvatar
             mode={animMode}
             isSpeaking={isSpeaking || thinking}
@@ -698,11 +678,11 @@ export function GaniAssistant({
         </div>
 
         {/* Control Pill with Drag Grip */}
-        <div className="-mt-3 z-10 shrink-0 flex items-center gap-1.5 rounded-full border border-[#472847] bg-[#1A1120]/95 px-2.5 py-1 shadow-lg pointer-events-auto">
+        <div className="-mt-3 z-10 shrink-0 flex items-center gap-1.5 rounded-full border border-[var(--admin-border)] bg-[var(--admin-surface)]/95 px-2.5 py-1 shadow-lg pointer-events-auto">
           <div
             onPointerDown={handleDragStart}
             title="Drag GANI"
-            className="cursor-grab active:cursor-grabbing p-1 text-[#C4B8CC] hover:text-[#FFD54A]"
+            className="cursor-grab active:cursor-grabbing p-1 text-[var(--admin-muted)] hover:text-[var(--admin-text)]"
           >
             <GripHorizontal size={13} />
           </div>
@@ -711,10 +691,10 @@ export function GaniAssistant({
             type="button"
             onClick={toggleMic}
             title="Voice Talk"
-            className={`flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium transition ${
+            className={`flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${
               listening
-                ? "bg-[#FFD54A] text-[#101316]"
-                : "bg-[#2B0B3D] text-[#F8F6FA] hover:bg-[#3B1254]"
+                ? "bg-[var(--admin-warning-bg)] text-[var(--admin-warning-text)] border border-[var(--admin-warning-border)]"
+                : "bg-[var(--admin-accent)] text-[var(--admin-accent-text)] hover:opacity-90"
             }`}
           >
             {listening ? <MicOff size={12} /> : <Mic size={12} />}
@@ -724,11 +704,11 @@ export function GaniAssistant({
           <button
             type="button"
             onClick={() => setChatOpen((o) => !o)}
-            title="Open Chat Box (Left Side)"
+            title="Open Chat Drawer"
             className={`rounded-full p-1.5 transition ${
               chatOpen
-                ? "bg-[#3B1254] text-[#FFD54A]"
-                : "text-[#D8CEE0] hover:bg-[#2E1A2E] hover:text-[#FFD54A]"
+                ? "bg-[var(--admin-surface-2)] text-[var(--admin-text)]"
+                : "text-[var(--admin-muted)] hover:bg-[var(--admin-surface-2)] hover:text-[var(--admin-text)]"
             }`}
           >
             <MessageSquare size={13} />
@@ -741,7 +721,7 @@ export function GaniAssistant({
               setMuted((m) => !m);
             }}
             title={muted ? "Unmute" : "Mute"}
-            className="rounded-full p-1.5 text-[#D8CEE0] hover:bg-[#2E1A2E] hover:text-[#FFD54A]"
+            className="rounded-full p-1.5 text-[var(--admin-muted)] hover:bg-[var(--admin-surface-2)] hover:text-[var(--admin-text)]"
           >
             {muted ? <VolumeX size={13} /> : <Volume2 size={13} />}
           </button>
@@ -751,7 +731,7 @@ export function GaniAssistant({
               type="button"
               onClick={() => setRoamEnabled((r) => !r)}
               title={roamEnabled ? "Stay Here" : "Free Roam"}
-              className="rounded-full p-1.5 text-[#D8CEE0] hover:bg-[#2E1A2E] hover:text-[#FFD54A]"
+              className="rounded-full p-1.5 text-[var(--admin-muted)] hover:bg-[var(--admin-surface-2)] hover:text-[var(--admin-text)]"
             >
               {roamEnabled ? <Pause size={13} /> : <Move size={13} />}
             </button>
@@ -759,17 +739,22 @@ export function GaniAssistant({
         </div>
       </div>
 
-      {/* Independent LEFT-SIDE Chat Drawer (never moves GANI body) */}
+      {/* Independent Right-Side Chat Drawer (clean Admin theme, never moves GANI body) */}
       {chatOpen && (
-        <div className="fixed bottom-4 right-4 z-50 flex h-[430px] w-[330px] max-w-[90vw] flex-col overflow-hidden rounded-2xl border border-[#472847] bg-[#120E17]/95 shadow-2xl backdrop-blur-xl">
-          <div className="flex items-center justify-between border-b border-[#472847] bg-[#1C1223] px-4 py-2.5">
-            <span className="text-xs font-semibold tracking-wide text-[#FFD54A]">
-              GANI Transcript & Live Chat
-            </span>
+        <div className="fixed bottom-4 right-4 z-50 flex h-[430px] w-[340px] max-w-[90vw] flex-col overflow-hidden rounded-2xl border border-[var(--admin-border)] bg-[var(--admin-surface)] shadow-2xl">
+          <div className="flex items-center justify-between border-b border-[var(--admin-border)] bg-[var(--admin-surface-2)] px-4 py-2.5">
+            <div>
+              <p className="text-xs font-bold tracking-tight text-[var(--admin-text)]">
+                GANI AI Assistant
+              </p>
+              <p className="text-[10px] text-[var(--admin-muted)]">
+                Live Store + Internet Intelligence
+              </p>
+            </div>
             <button
               type="button"
               onClick={() => setChatOpen(false)}
-              className="rounded-md p-1 text-[#C4B8CC] hover:bg-[#2E1A2E] hover:text-white"
+              className="rounded-md p-1 text-[var(--admin-muted)] hover:bg-[var(--admin-surface)] hover:text-[var(--admin-text)]"
             >
               <X size={14} />
             </button>
@@ -786,8 +771,8 @@ export function GaniAssistant({
                 <div
                   className={`max-w-[85%] rounded-2xl px-3 py-2 text-xs leading-relaxed ${
                     m.role === "user"
-                      ? "bg-[#3B1254] text-[#F8F6FA]"
-                      : "border border-[#472847] bg-[#1D1425] text-[#E6DFEC]"
+                      ? "bg-[var(--admin-accent)] text-[var(--admin-accent-text)]"
+                      : "border border-[var(--admin-border)] bg-[var(--admin-surface-2)] text-[var(--admin-text)]"
                   }`}
                 >
                   {m.content}
@@ -795,8 +780,8 @@ export function GaniAssistant({
               </div>
             ))}
             {thinking && (
-              <div className="text-[11px] italic text-[#C084FC]">
-                GANI thinking...
+              <div className="text-[11px] italic text-[var(--admin-muted)]">
+                GANI is thinking...
               </div>
             )}
             <div ref={endChatRef} />
@@ -807,18 +792,18 @@ export function GaniAssistant({
               e.preventDefault();
               handleSend(inputText);
             }}
-            className="flex items-center gap-2 border-t border-[#472847] bg-[#17101E] p-2.5"
+            className="flex items-center gap-2 border-t border-[var(--admin-border)] bg-[var(--admin-surface-2)] p-2.5"
           >
             <input
               value={inputText}
               onChange={(e) => setInputText(e.target.value)}
               placeholder="Ask GANI anything (store or world)..."
-              className="flex-1 rounded-xl border border-[#472847] bg-[#100C15] px-3 py-2 text-xs text-[#F8F6FA] placeholder-[#8E7D9B] outline-none focus:border-[#C084FC]"
+              className="flex-1 rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface)] px-3 py-2 text-xs text-[var(--admin-text)] placeholder-[var(--admin-muted)] outline-none focus:border-[var(--admin-accent)]"
             />
             <button
               type="submit"
               disabled={thinking || !inputText.trim()}
-              className="rounded-xl bg-[#2B0B3D] p-2 text-[#FFD54A] transition hover:bg-[#3B1254] disabled:opacity-40"
+              className="rounded-xl bg-[var(--admin-accent)] p-2 text-[var(--admin-accent-text)] transition hover:opacity-90 disabled:opacity-40"
             >
               <Send size={14} />
             </button>
