@@ -1,7 +1,14 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { Download, Search, AlertTriangle, CheckCircle2, Clock } from "lucide-react";
+import {
+  Download,
+  Search,
+  AlertTriangle,
+  CheckCircle2,
+  Clock,
+  FileSpreadsheet,
+} from "lucide-react";
 
 export interface PaymentOrderRow {
   id: string;
@@ -62,60 +69,66 @@ export function PaymentSheets({ orders = [] }: { orders?: PaymentOrderRow[] }) {
   const [sheet, setSheet] = useState<SheetTab>("pending");
   const [search, setSearch] = useState("");
 
-  const { pending, confirmed, flagged, duplicateUtrs, totalConfirmed, totalPending } =
-    useMemo(() => {
-      const counts = new Map<string, number>();
-      for (const o of orders) {
-        const u = getUtr(o).toUpperCase();
-        if (u) counts.set(u, (counts.get(u) || 0) + 1);
+  const {
+    pending,
+    confirmed,
+    flagged,
+    duplicateUtrs,
+    totalConfirmed,
+    totalPending,
+  } = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const o of orders) {
+      const u = getUtr(o).toUpperCase();
+      if (u) counts.set(u, (counts.get(u) || 0) + 1);
+    }
+    const dupes = new Set<string>();
+    counts.forEach((c, u) => {
+      if (c > 1) dupes.add(u);
+    });
+
+    const pend: PaymentOrderRow[] = [];
+    const conf: PaymentOrderRow[] = [];
+    const flag: PaymentOrderRow[] = [];
+    let sumConf = 0;
+    let sumPend = 0;
+
+    for (const o of orders) {
+      const u = getUtr(o).toUpperCase();
+      const st = String(o.paymentStatus || o.status || "").toLowerCase();
+      const isDupe = u && dupes.has(u);
+      const isFlag =
+        isDupe ||
+        st.includes("flag") ||
+        st.includes("mismatch") ||
+        st.includes("reject");
+      const isConfirmed =
+        st.includes("confirm") ||
+        st.includes("paid") ||
+        st.includes("deliver") ||
+        st.includes("dispatch") ||
+        st.includes("pack");
+
+      if (isFlag) {
+        flag.push(o);
+      } else if (isConfirmed) {
+        conf.push(o);
+        sumConf += getAmount(o);
+      } else {
+        pend.push(o);
+        sumPend += getAmount(o);
       }
-      const dupes = new Set<string>();
-      counts.forEach((c, u) => {
-        if (c > 1) dupes.add(u);
-      });
+    }
 
-      const pend: PaymentOrderRow[] = [];
-      const conf: PaymentOrderRow[] = [];
-      const flag: PaymentOrderRow[] = [];
-      let sumConf = 0;
-      let sumPend = 0;
-
-      for (const o of orders) {
-        const u = getUtr(o).toUpperCase();
-        const st = String(o.paymentStatus || o.status || "").toLowerCase();
-        const isDupe = u && dupes.has(u);
-        const isFlag =
-          isDupe ||
-          st.includes("flag") ||
-          st.includes("mismatch") ||
-          st.includes("reject");
-        const isConfirmed =
-          st.includes("confirm") ||
-          st.includes("paid") ||
-          st.includes("deliver") ||
-          st.includes("dispatch") ||
-          st.includes("pack");
-
-        if (isFlag) {
-          flag.push(o);
-        } else if (isConfirmed) {
-          conf.push(o);
-          sumConf += getAmount(o);
-        } else {
-          pend.push(o);
-          sumPend += getAmount(o);
-        }
-      }
-
-      return {
-        pending: pend,
-        confirmed: conf,
-        flagged: flag,
-        duplicateUtrs: dupes,
-        totalConfirmed: sumConf,
-        totalPending: sumPend,
-      };
-    }, [orders]);
+    return {
+      pending: pend,
+      confirmed: conf,
+      flagged: flag,
+      duplicateUtrs: dupes,
+      totalConfirmed: sumConf,
+      totalPending: sumPend,
+    };
+  }, [orders]);
 
   const activeRows = useMemo(() => {
     const base =
@@ -163,29 +176,29 @@ export function PaymentSheets({ orders = [] }: { orders?: PaymentOrderRow[] }) {
   };
 
   return (
-    <div className="space-y-4 rounded-2xl border border-[#472847] bg-[#140F1A] p-4 text-[#F8F6FA]">
+    <div className="space-y-4 rounded-2xl border border-[#E5E7EB] bg-white p-5 text-[#111827] shadow-sm">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-base font-semibold text-[#FFD54A]">
+          <h2 className="text-base font-semibold text-[#111827]">
             Payment Verification Sheets
           </h2>
-          <p className="text-xs text-[#C4B8CC]">
-            Live Excel-style tracker with automatic duplicate UTR detection
+          <p className="text-xs text-[#6B7280]">
+            Clean Excel-style ledger with automatic duplicate UTR detection
           </p>
         </div>
 
         <button
           type="button"
           onClick={handleExport}
-          className="flex items-center gap-1.5 rounded-xl bg-[#2B0B3D] px-3.5 py-2 text-xs font-medium text-[#FFD54A] transition hover:bg-[#3B1254]"
+          className="flex items-center gap-1.5 rounded-lg bg-[#2563EB] px-3.5 py-2 text-xs font-medium text-white transition hover:bg-[#1D4ED8]"
         >
           <Download size={14} />
-          Export Excel (.csv)
+          Export CSV
         </button>
       </div>
 
       {/* Sheet Tabs */}
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2 border-b border-[#E5E7EB] pb-3">
         {(
           [
             { id: "pending", label: `Pending (${pending.length})`, icon: Clock },
@@ -199,7 +212,7 @@ export function PaymentSheets({ orders = [] }: { orders?: PaymentOrderRow[] }) {
               label: `Flagged (${flagged.length})`,
               icon: AlertTriangle,
             },
-            { id: "summary", label: "Daily Summary", icon: Download },
+            { id: "summary", label: "Daily Summary", icon: FileSpreadsheet },
           ] as const
         ).map((tab) => {
           const Icon = tab.icon;
@@ -209,10 +222,10 @@ export function PaymentSheets({ orders = [] }: { orders?: PaymentOrderRow[] }) {
               key={tab.id}
               type="button"
               onClick={() => setSheet(tab.id)}
-              className={`flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition ${
+              className={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
                 active
-                  ? "border-[#FFD54A] bg-[#2E1A2E] text-[#FFD54A]"
-                  : "border-[#472847] bg-[#1B1324] text-[#D8CEE0] hover:border-[#C084FC]"
+                  ? "border-[#2563EB] bg-[#EFF6FF] text-[#2563EB]"
+                  : "border-[#E5E7EB] bg-white text-[#4B5563] hover:bg-[#F3F4F6]"
               }`}
             >
               <Icon size={13} />
@@ -224,61 +237,69 @@ export function PaymentSheets({ orders = [] }: { orders?: PaymentOrderRow[] }) {
 
       {sheet === "summary" ? (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="rounded-xl border border-[#472847] bg-[#1B1324] p-3">
-            <p className="text-[11px] text-[#C4B8CC]">Confirmed Revenue</p>
-            <p className="mt-1 text-xl font-bold text-[#4ADE80]">
+          <div className="rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] p-4">
+            <p className="text-[11px] font-medium text-[#6B7280]">
+              Confirmed Revenue
+            </p>
+            <p className="mt-1 text-xl font-bold text-[#16A34A]">
               ₹{totalConfirmed.toLocaleString("en-IN")}
             </p>
           </div>
-          <div className="rounded-xl border border-[#472847] bg-[#1B1324] p-3">
-            <p className="text-[11px] text-[#C4B8CC]">Pending Verification</p>
-            <p className="mt-1 text-xl font-bold text-[#FFD54A]">
+          <div className="rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] p-4">
+            <p className="text-[11px] font-medium text-[#6B7280]">
+              Pending Verification
+            </p>
+            <p className="mt-1 text-xl font-bold text-[#D97706]">
               ₹{totalPending.toLocaleString("en-IN")}
             </p>
           </div>
-          <div className="rounded-xl border border-[#472847] bg-[#1B1324] p-3">
-            <p className="text-[11px] text-[#C4B8CC]">Duplicate UTR Alerts</p>
-            <p className="mt-1 text-xl font-bold text-[#F87171]">
+          <div className="rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] p-4">
+            <p className="text-[11px] font-medium text-[#6B7280]">
+              Duplicate UTR Alerts
+            </p>
+            <p className="mt-1 text-xl font-bold text-[#DC2626]">
               {duplicateUtrs.size}
             </p>
           </div>
-          <div className="rounded-xl border border-[#472847] bg-[#1B1324] p-3">
-            <p className="text-[11px] text-[#C4B8CC]">Total Tracked Orders</p>
-            <p className="mt-1 text-xl font-bold text-[#C084FC]">
+          <div className="rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] p-4">
+            <p className="text-[11px] font-medium text-[#6B7280]">
+              Total Tracked Orders
+            </p>
+            <p className="mt-1 text-xl font-bold text-[#2563EB]">
               {orders.length}
             </p>
           </div>
         </div>
       ) : (
         <>
-          <div className="flex items-center gap-2 rounded-xl border border-[#472847] bg-[#100C15] px-3 py-2">
-            <Search size={14} className="text-[#9F8EAF]" />
+          <div className="flex items-center gap-2 rounded-lg border border-[#E5E7EB] bg-[#F9FAFB] px-3 py-2">
+            <Search size={14} className="text-[#9CA3AF]" />
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search Order ID, Customer, Phone, or UTR..."
-              className="w-full bg-transparent text-xs text-[#F8F6FA] placeholder-[#8E7D9B] outline-none"
+              className="w-full bg-transparent text-xs text-[#111827] placeholder-[#9CA3AF] outline-none"
             />
           </div>
 
-          <div className="overflow-x-auto rounded-xl border border-[#472847]">
+          <div className="overflow-x-auto rounded-xl border border-[#E5E7EB]">
             <table className="w-full text-left text-xs">
-              <thead className="bg-[#1E1428] text-[#D8CEE0]">
+              <thead className="bg-[#F9FAFB] text-[#6B7280]">
                 <tr>
-                  <th className="px-3 py-2.5">Order ID</th>
-                  <th className="px-3 py-2.5">Customer</th>
-                  <th className="px-3 py-2.5">Amount</th>
-                  <th className="px-3 py-2.5">UTR</th>
-                  <th className="px-3 py-2.5">Status</th>
-                  <th className="px-3 py-2.5">Date (IST)</th>
+                  <th className="px-3.5 py-2.5 font-medium">Order ID</th>
+                  <th className="px-3.5 py-2.5 font-medium">Customer</th>
+                  <th className="px-3.5 py-2.5 font-medium">Amount</th>
+                  <th className="px-3.5 py-2.5 font-medium">UTR</th>
+                  <th className="px-3.5 py-2.5 font-medium">Status</th>
+                  <th className="px-3.5 py-2.5 font-medium">Date (IST)</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#2E1A2E]">
+              <tbody className="divide-y divide-[#E5E7EB] bg-white">
                 {activeRows.length === 0 ? (
                   <tr>
                     <td
                       colSpan={6}
-                      className="px-3 py-6 text-center text-[#9F8EAF]"
+                      className="px-3.5 py-8 text-center text-[#6B7280]"
                     >
                       No records in this sheet right now.
                     </td>
@@ -287,32 +308,46 @@ export function PaymentSheets({ orders = [] }: { orders?: PaymentOrderRow[] }) {
                   activeRows.map((o) => {
                     const u = getUtr(o).toUpperCase();
                     const isDupe = u && duplicateUtrs.has(u);
+                    const st = String(o.paymentStatus || o.status || "Pending");
+                    const isConf = /confirm|paid|deliver|dispatch|pack/i.test(st);
                     return (
-                      <tr key={o.id} className="hover:bg-[#1C1225]">
-                        <td className="px-3 py-2 font-mono text-[#FFD54A]">
+                      <tr key={o.id} className="hover:bg-[#F9FAFB]">
+                        <td className="px-3.5 py-2.5 font-mono font-medium text-[#111827]">
                           {o.orderId || o.id}
                         </td>
-                        <td className="px-3 py-2">
-                          <div>{o.customerName || "-"}</div>
-                          <div className="text-[10px] text-[#9F8EAF]">
+                        <td className="px-3.5 py-2.5">
+                          <div className="font-medium text-[#111827]">
+                            {o.customerName || "-"}
+                          </div>
+                          <div className="text-[11px] text-[#6B7280]">
                             {o.phone || ""}
                           </div>
                         </td>
-                        <td className="px-3 py-2 font-semibold">
+                        <td className="px-3.5 py-2.5 font-semibold text-[#111827]">
                           ₹{getAmount(o).toLocaleString("en-IN")}
                         </td>
-                        <td className="px-3 py-2 font-mono">
+                        <td className="px-3.5 py-2.5 font-mono text-[#374151]">
                           {getUtr(o) || "-"}
                           {isDupe && (
-                            <span className="ml-1.5 rounded bg-[#7F1D1D] px-1.5 py-0.5 text-[9px] text-[#FCA5A5]">
+                            <span className="ml-1.5 rounded bg-[#FEE2E2] px-1.5 py-0.5 text-[10px] font-medium text-[#DC2626]">
                               DUPE
                             </span>
                           )}
                         </td>
-                        <td className="px-3 py-2">
-                          {o.paymentStatus || o.status || "Pending"}
+                        <td className="px-3.5 py-2.5">
+                          <span
+                            className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
+                              isDupe
+                                ? "bg-[#FEE2E2] text-[#DC2626]"
+                                : isConf
+                                  ? "bg-[#DCFCE7] text-[#16A34A]"
+                                  : "bg-[#FEF3C7] text-[#D97706]"
+                            }`}
+                          >
+                            {st}
+                          </span>
                         </td>
-                        <td className="px-3 py-2 text-[11px] text-[#C4B8CC]">
+                        <td className="px-3.5 py-2.5 text-[11px] text-[#6B7280]">
                           {formatDate(o.createdAt)}
                         </td>
                       </tr>
