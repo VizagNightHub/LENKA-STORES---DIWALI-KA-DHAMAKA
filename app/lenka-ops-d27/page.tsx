@@ -1,5 +1,6 @@
 "use client";
 
+import { MissedSalesRadar } from "@/components/admin/MissedSalesRadar";
 import { GaniAssistant } from "@/components/gani/GaniAssistant";
 import { PaymentSheets } from "@/components/admin/PaymentSheets";
 import { FestivalCampaignKit } from "@/components/admin/FestivalCampaignKit";
@@ -728,7 +729,12 @@ export default function AdminDashboardPage() {
                 <OrdersManager orders={orders} />
               </>
             )}
-            {tab === "products" && <CatalogManager />}
+            {tab === "products" && (
+              <>
+                <MissedSalesRadar onOpenCoupons={() => setTab("coupons")} />
+                <CatalogManager />
+              </>
+            )}
             {tab === "ads" && (
               <>
                 <FestivalCampaignKit
