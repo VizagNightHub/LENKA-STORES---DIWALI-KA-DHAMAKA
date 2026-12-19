@@ -1,175 +1,124 @@
-import { NextResponse } from "next/server";
-import {
-  buildGaniSystemPrompt,
-  GaniDashboardContext,
-} from "@/lib/gani/config";
+import { NextRequest, NextResponse } from "next/server";
 
-interface ChatMessageInput {
-  role: "user" | "assistant";
-  content: string;
+export const runtime = "nodejs";
+export const maxDuration = 30;
+
+const MODELS = ["gemini-3.5-flash-lite", "gemini-4-hydrogen"];
+
+function buildSystemInstruction(storeSnapshot: Record<string, unknown>) {
+  const istNow = new Date().toLocaleString("en-IN", {
+    timeZone: "Asia/Kolkata",
+    dateStyle: "full",
+    timeStyle: "short",
+  });
+  return `You are GANI, the AI Executive Officer & Operations Manager for LENKA STORES (Lenka Ventures), serving Founder Lenka Vardhan Sai ("Boss") exclusively.
+Current IST time: ${istNow}.
+Live store snapshot: ${JSON.stringify(storeSnapshot || {})}.
+Language: Reply naturally in crisp, friendly Telugu-mixed English (matching Boss's tone) — short, sharp, executive replies (2–4 sentences unless asked for detail).
+Knowledge: Answer BOTH Lenka Stores questions AND general world/internet questions up to today using live Google Search grounding when helpful.
+Navigation: If Boss asks to open a page, append exactly one tag at the end: [NAVIGATE:orders], [NAVIGATE:products], [NAVIGATE:ads], [NAVIGATE:coupons], [NAVIGATE:customers], or [NAVIGATE:feedback].
+Safety rule: Never auto-execute destructive actions (deleting products, price changes, marking payments confirmed, refunds, publishing live ads) without explicit Boss approval.`;
 }
 
-function extractTextFromInteraction(data: unknown): string {
-  const d = data as Record<string, unknown> | null;
-  if (!d) return "";
-  if (typeof d.output_text === "string" && d.output_text.trim()) {
-    return d.output_text.trim();
-  }
-  const outputs = d.outputs as Array<Record<string, unknown>> | undefined;
-  if (Array.isArray(outputs)) {
-    for (let i = outputs.length - 1; i >= 0; i--) {
-      if (typeof outputs[i]?.text === "string") {
-        return String(outputs[i].text).trim();
-      }
-    }
-  }
-  return "";
-}
-
-export async function POST(req: Request) {
+export async function POST(req: NextRequest) {
   try {
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) {
       return NextResponse.json(
-        {
-          error:
-            "GEMINI_API_KEY missing. Vercel Environment Variables lo add chesi Redeploy cheyandi.",
-        },
+        { reply: "Boss, Vercel lo GEMINI_API_KEY set cheyyaledhu." },
         { status: 500 }
       );
     }
 
     const body = await req.json();
     const message = String(body?.message || "").trim();
-    const history: ChatMessageInput[] = Array.isArray(body?.history)
-      ? body.history.slice(-6)
-      : [];
-    const context: GaniDashboardContext | undefined = body?.context;
+    const history = Array.isArray(body?.history) ? body.history : [];
+    const storeSnapshot =
+      body?.storeSnapshot && typeof body.storeSnapshot === "object"
+        ? body.storeSnapshot
+        : {};
 
     if (!message) {
       return NextResponse.json(
-        { error: "Message is required." },
+        { reply: "Boss, em adagalanukunnaro cheppandi!" },
         { status: 400 }
       );
     }
 
-    // Extended Intelligence: Store Ops + Full World / Business / Tech Knowledge
-    const basePrompt = buildGaniSystemPrompt(context);
-    const fullSystemPrompt = `${basePrompt}
-
-INTELLIGENCE & INTERNET KNOWLEDGE:
-- In addition to managing LENKA STORES, you are a highly intelligent general-purpose AI assistant for Boss Lenka Vardhan Sai.
-- You can answer ANY question about the world, business strategy, marketing, e-commerce, technology, coding, finance, India/AP/Telangana trends, current knowledge through December 2026, and beyond using live search when available.
-- Keep answers crisp, helpful, friendly, and respectful ("Boss").`;
-
-    // 1. Primary: Google AI Studio v1beta/interactions (matches your API key!)
-    const conversationText = history
-      .map((h) => `${h.role === "assistant" ? "GANI" : "Boss"}: ${h.content}`)
-      .join("\n");
-
-    const interactionInput = `${fullSystemPrompt}\n\nRecent Conversation:\n${conversationText}\nBoss: ${message}`;
+    // Build clean alternating turns ending with user
+    const contents: Array<{ role: string; parts: Array<{ text: string }> }> = [];
+    for (const h of history.slice(-8)) {
+      const text = String(h?.content || "").trim();
+      if (!text) continue;
+      contents.push({
+        role: h?.role === "assistant" ? "model" : "user",
+        parts: [{ text: text.slice(0, 1500) }],
+      });
+    }
+    contents.push({ role: "user", parts: [{ text: message.slice(0, 2000) }] });
 
     let rawReply = "";
     let lastError = "";
 
-    try {
-      const interRes = await fetch(
-        "https://generativelanguage.googleapis.com/v1beta/interactions",
+    for (const model of MODELS) {
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(
+          apiKey
+        )}`,
         {
           method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "x-goog-api-key": apiKey,
-          },
+          headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            model: "gemini-4-hydrogen",
-            input: interactionInput,
+            systemInstruction: {
+              parts: [{ text: buildSystemInstruction(storeSnapshot) }],
+            },
+            contents,
+            tools: [{ google_search: {} }],
+            generationConfig: {
+              maxOutputTokens: 500,
+            },
           }),
         }
       );
 
-      if (interRes.ok) {
-        const interData = await interRes.json();
-        rawReply = extractTextFromInteraction(interData);
-      } else {
-        lastError = await interRes.text();
-      }
-    } catch (e) {
-      lastError = String(e);
-    }
-
-    // 2. Fallback: Classic generateContent with Live Google Search Grounding
-    if (!rawReply) {
-      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(
-        apiKey
-      )}`;
-
-      const genRes = await fetch(endpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          system_instruction: { parts: [{ text: fullSystemPrompt }] },
-          contents: [
-            ...history.map((h) => ({
-              role: h.role === "assistant" ? "model" : "user",
-              parts: [{ text: String(h.content || "").slice(0, 1500) }],
-            })),
-            { role: "user", parts: [{ text: message.slice(0, 2000) }] },
-          ],
-          tools: [{ google_search: {} }],
-          generationConfig: {
-            temperature: 0.65,
-            maxOutputTokens: 500,
-          },
-        }),
-      });
-
-      if (genRes.ok) {
-        const genData = await genRes.json();
+      if (res.ok) {
+        const data = await res.json();
         rawReply =
-          genData?.candidates?.[0]?.content?.parts?.[0]?.text || "";
+          data?.candidates?.[0]?.content?.parts
+            ?.map((p: { text?: string }) => p?.text || "")
+            .join("")
+            .trim() || "";
+        if (rawReply) break;
       } else {
-        lastError = await genRes.text();
+        lastError = await res.text();
       }
     }
 
     if (!rawReply) {
       return NextResponse.json(
         {
-          reply:
-           `Boss, Gemini API error: ${lastError.slice(0, 160)}`,
+          reply: `Boss, Gemini API error: ${lastError.slice(0, 160)}`,
           details: lastError.slice(0, 300),
         },
         { status: 502 }
       );
     }
 
-    // Parse optional navigation & reminder tags
     let cleanReply = rawReply;
     let navigateTo: string | null = null;
-    let reminderText: string | null = null;
-
-    const navMatch = cleanReply.match(/\[\[NAVIGATE:([a-z-]+)\]\]/i);
+    const navMatch = cleanReply.match(/\[\[?NAVIGATE:([a-z-]+)\]?\]/i);
     if (navMatch) {
       navigateTo = navMatch[1].toLowerCase();
       cleanReply = cleanReply.replace(navMatch[0], "").trim();
     }
 
-    const remMatch = cleanReply.match(/\[\[REMINDER:([^\]]+)\]\]/i);
-    if (remMatch) {
-      reminderText = remMatch[1].trim();
-      cleanReply = cleanReply.replace(remMatch[0], "").trim();
-    }
-
-    return NextResponse.json({
-      reply: cleanReply,
-      navigateTo,
-      reminderText,
-    });
+    return NextResponse.json({ reply: cleanReply, navigateTo });
   } catch (err) {
-    console.error("GANI chat error:", err);
     return NextResponse.json(
-      { error: "Internal server error in GANI chat." },
+      {
+        reply: "Boss, server temporary error vachindhi. Try again!",
+        details: err instanceof Error ? err.message : String(err),
+      },
       { status: 500 }
     );
   }
