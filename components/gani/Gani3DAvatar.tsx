@@ -16,6 +16,7 @@ interface Gani3DAvatarProps {
   mode: GaniAnimMode;
   isSpeaking?: boolean;
   facingYaw?: number;
+  mouseLook?: { x: number; y: number };
   onStandupComplete?: () => void;
   className?: string;
 }
@@ -30,17 +31,14 @@ function applyPoMaterials(
     if (!mesh.isMesh) return;
     mesh.castShadow = true;
     mesh.receiveShadow = true;
+    mesh.frustumCulled = false;
 
-    const mats = Array.isArray(mesh.material)
-      ? mesh.material
-      : [mesh.material];
-
+    const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
     mats.forEach((raw) => {
       if (!raw) return;
       const mat = raw as THREE.MeshStandardMaterial;
       const name = `${mesh.name || ""} ${mat.name || ""}`.toLowerCase();
 
-      // Force glossy jet-black eyes
       if (
         name.includes("eye") ||
         name.includes("pupil") ||
@@ -50,15 +48,14 @@ function applyPoMaterials(
       ) {
         mat.map = null;
         mat.emissiveMap = null;
-        mat.color = new THREE.Color("#0A0A0E");
+        mat.color = new THREE.Color("#09090D");
         mat.emissive = new THREE.Color("#000000");
         mat.roughness = 0.08;
-        mat.metalness = 0.12;
+        mat.metalness = 0.14;
         mat.needsUpdate = true;
         return;
       }
 
-      // Apply full-color head vs body diffuse maps
       const isHead =
         name.includes("head") ||
         name.includes("face") ||
@@ -75,21 +72,25 @@ function applyPoMaterials(
   });
 }
 
-function normalizeCharacter(root: THREE.Object3D, targetHeight = 2.15) {
+function normalizeCharacter(root: THREE.Object3D, targetHeight = 1.92) {
+  root.scale.setScalar(1);
+  root.position.set(0, 0, 0);
   root.updateMatrixWorld(true);
+
   const box = new THREE.Box3().setFromObject(root);
   const size = new THREE.Vector3();
   const center = new THREE.Vector3();
   box.getSize(size);
   box.getCenter(center);
 
-  const safeH = size.y > 0.001 ? size.y : 1;
-  const scale = targetHeight / safeH;
+  // Measure using largest dimension so crouching frame never over-scales standing pose
+  const maxDim = Math.max(size.y, size.x * 1.15, 0.001);
+  const scale = targetHeight / maxDim;
   root.scale.setScalar(scale);
 
   root.position.set(
     -center.x * scale,
-    -box.min.y * scale - targetHeight / 2,
+    -box.min.y * scale - targetHeight * 0.52,
     -center.z * scale
   );
   root.updateMatrixWorld(true);
@@ -99,16 +100,19 @@ function PoMixamoRig({
   mode,
   isSpeaking,
   facingYaw = 0,
+  mouseLook = { x: 0, y: 0 },
   onStandupComplete,
 }: {
   mode: GaniAnimMode;
   isSpeaking: boolean;
   facingYaw: number;
+  mouseLook: { x: number; y: number };
   onStandupComplete?: () => void;
 }) {
   const groupRef = useRef<THREE.Group>(null);
   const standupDoneRef = useRef(false);
   const mixerRef = useRef<THREE.AnimationMixer | null>(null);
+  const headBoneRef = useRef<THREE.Object3D | null>(null);
   const actionsRef = useRef<{
     standup: THREE.AnimationAction | null;
     talk: THREE.AnimationAction | null;
@@ -131,7 +135,14 @@ function PoMixamoRig({
 
   useEffect(() => {
     applyPoMaterials(standupFbx, headTex, bodyTex);
-    normalizeCharacter(standupFbx, 2.15);
+    normalizeCharacter(standupFbx, 1.92);
+
+    // Find head bone for subtle cursor-tracking look
+    standupFbx.traverse((obj) => {
+      if (!headBoneRef.current && /head/i.test(obj.name) && obj.type === "Bone") {
+        headBoneRef.current = obj;
+      }
+    });
 
     const mixer = new THREE.AnimationMixer(standupFbx);
     mixerRef.current = mixer;
@@ -159,13 +170,14 @@ function PoMixamoRig({
         !standupDoneRef.current
       ) {
         standupDoneRef.current = true;
+        // Re-center once standing straight so feet & head stay perfectly framed
+        normalizeCharacter(standupFbx, 2.05);
         onStandupComplete?.();
       }
     };
 
     mixer.addEventListener("finished", handleFinished);
 
-    // Kick off stand-up intro immediately
     if (actionsRef.current.standup) {
       actionsRef.current.standup.reset().fadeIn(0.2).play();
     } else if (!standupDoneRef.current) {
@@ -180,7 +192,6 @@ function PoMixamoRig({
     };
   }, [standupFbx, talkFbx, headTex, bodyTex, onStandupComplete]);
 
-  // Smooth cross-fade between standup / talk / calm roam
   useEffect(() => {
     const { standup, talk } = actionsRef.current;
     if (mode === "standup") {
@@ -199,7 +210,6 @@ function PoMixamoRig({
       return;
     }
 
-    // Roam mode: keep natural standing pose with subtle alive motion
     if (talk && talk.isRunning()) {
       talk.fadeOut(0.45);
     }
@@ -211,27 +221,35 @@ function PoMixamoRig({
 
   useFrame((state, delta) => {
     mixerRef.current?.update(Math.min(delta, 0.05));
-
     if (!groupRef.current) return;
-    const t = state.clock.getElapsedTime();
 
-    // Smoothly turn 3D body toward roaming direction
-    const targetYaw = mode === "standup" ? 0 : facingYaw;
+    const t = state.clock.getElapsedTime();
+    const cursorYaw = mode === "standup" ? 0 : mouseLook.x * 0.22;
+    const targetYaw = mode === "standup" ? 0 : facingYaw + cursorYaw;
+
     groupRef.current.rotation.y = THREE.MathUtils.lerp(
       groupRef.current.rotation.y,
       targetYaw,
       0.06
     );
 
-    // Subtle organic floating bob while roaming across the screen
-    const bob = mode === "roam" ? Math.sin(t * 1.9) * 0.045 : 0;
-    const sway = mode === "roam" ? Math.sin(t * 1.1) * 0.035 : 0;
+    const bob = mode === "roam" ? Math.sin(t * 1.8) * 0.035 : 0;
+    const sway = mode === "roam" ? Math.sin(t * 1.05) * 0.025 : 0;
     groupRef.current.position.y = bob;
     groupRef.current.rotation.z = THREE.MathUtils.lerp(
       groupRef.current.rotation.z,
       sway,
       0.05
     );
+
+    // Subtle head nod toward Boss cursor
+    if (headBoneRef.current && mode !== "standup") {
+      headBoneRef.current.rotation.x = THREE.MathUtils.lerp(
+        headBoneRef.current.rotation.x,
+        mouseLook.y * 0.14,
+        0.08
+      );
+    }
   });
 
   return (
@@ -245,6 +263,7 @@ export default function Gani3DAvatar({
   mode,
   isSpeaking = false,
   facingYaw = 0,
+  mouseLook = { x: 0, y: 0 },
   onStandupComplete,
   className = "",
 }: Gani3DAvatarProps) {
@@ -253,19 +272,19 @@ export default function Gani3DAvatar({
       <Canvas
         shadows
         dpr={[1, 2]}
-        camera={{ position: [0, 0.25, 4.1], fov: 36 }}
+        camera={{ position: [0, 0.1, 5.1], fov: 35 }}
         gl={{ alpha: true, antialias: true }}
       >
-        <ambientLight intensity={0.9} />
+        <ambientLight intensity={0.95} />
         <directionalLight
           position={[3.5, 5, 4]}
-          intensity={1.55}
+          intensity={1.6}
           color="#FFF7E8"
           castShadow
         />
         <directionalLight
           position={[-3, 2, -2]}
-          intensity={0.65}
+          intensity={0.7}
           color="#C084FC"
         />
         <Suspense fallback={null}>
@@ -273,6 +292,7 @@ export default function Gani3DAvatar({
             mode={mode}
             isSpeaking={isSpeaking}
             facingYaw={facingYaw}
+            mouseLook={mouseLook}
             onStandupComplete={onStandupComplete}
           />
           <Environment preset="studio" />
