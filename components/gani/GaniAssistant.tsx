@@ -748,7 +748,7 @@ export function GaniAssistant({
 
       {/* Independent LEFT-SIDE Chat Drawer (never moves GANI body) */}
       {chatOpen && (
-        <div className="fixed bottom-4 left-4 md:left-[264px] z-50 flex h-[430px] w-[330px] max-w-[90vw] flex-col overflow-hidden rounded-2xl border border-[#472847] bg-[#120E17]/95 shadow-2xl backdrop-blur-xl">
+        <div className="fixed bottom-4 right-4 z-50 flex h-[430px] w-[330px] max-w-[90vw] flex-col overflow-hidden rounded-2xl border border-[#472847] bg-[#120E17]/95 shadow-2xl backdrop-blur-xl">
           <div className="flex items-center justify-between border-b border-[#472847] bg-[#1C1223] px-4 py-2.5">
             <span className="text-xs font-semibold tracking-wide text-[#FFD54A]">
               GANI Transcript & Live Chat
