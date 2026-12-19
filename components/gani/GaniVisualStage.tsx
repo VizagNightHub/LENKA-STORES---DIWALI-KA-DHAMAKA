@@ -1,6 +1,6 @@
 "use client";
 
-import { Play, RefreshCw, Sparkles, X } from "lucide-react";
+import { Play, RefreshCw, Sparkles, Video, X } from "lucide-react";
 import React, { useEffect, useState } from "react";
 
 export interface VisualCardItem {
@@ -17,7 +17,11 @@ interface GaniVisualStageProps {
   cards: VisualCardItem[];
 }
 
-function buildImageSrc(card: VisualCardItem, index: number, retry: number): string {
+function buildImageSrc(
+  card: VisualCardItem,
+  index: number,
+  retry: number
+): string {
   const params = new URLSearchParams({
     prompt: card.prompt.trim() || card.title,
     title: card.title,
@@ -42,7 +46,11 @@ export function GaniVisualStage({
   const [retries, setRetries] = useState<Record<number, number>>({});
   const [visibleCount, setVisibleCount] = useState(1);
 
-  // Stagger image requests so free image APIs don't rate-limit all 3 at once
+  const [avatarVideoUrl, setAvatarVideoUrl] = useState<string | null>(null);
+  const [videoLoading, setVideoLoading] = useState(false);
+  const [videoNote, setVideoNote] = useState<string | null>(null);
+
+  // Stagger product image requests so free image APIs don't rate-limit
   useEffect(() => {
     if (!open || cards.length === 0) return;
     setVisibleCount(1);
@@ -54,20 +62,57 @@ export function GaniVisualStage({
     };
   }, [open, cards]);
 
+  // Clear previous video when caption changes
+  useEffect(() => {
+    setAvatarVideoUrl(null);
+    setVideoNote(null);
+  }, [caption]);
+
+  const handleGenerateAvatarVideo = async () => {
+    if (videoLoading || !caption.trim()) return;
+    setVideoLoading(true);
+    setVideoNote(null);
+    try {
+      const res = await fetch("/api/gani/avatar-video", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: caption }),
+      });
+      const data = (await res.json()) as {
+        videoUrl?: string | null;
+        fallback?: boolean;
+        reason?: string;
+      };
+      if (data?.videoUrl) {
+        setAvatarVideoUrl(data.videoUrl);
+      } else {
+        setVideoNote("Video unavailable (using voice + photo)");
+      }
+    } catch {
+      setVideoNote("Video unavailable (using voice + photo)");
+    } finally {
+      setVideoLoading(false);
+    }
+  };
+
   if (!open) return null;
 
-  const statusLabel =
-    status === "speaking"
-      ? "GANI live · Speaking"
-      : status === "listening"
-        ? "GANI live · Listening"
-        : status === "thinking"
-          ? "GANI live · Thinking"
-          : "GANI live · Active";
+  const statusLabel = videoLoading
+    ? "Rendering lip-sync..."
+    : avatarVideoUrl
+      ? "GANI live · Video"
+      : status === "speaking"
+        ? "GANI live · Speaking"
+        : status === "listening"
+          ? "GANI live · Listening"
+          : status === "thinking"
+            ? "GANI live · Thinking"
+            : "GANI live · Active";
 
-  const isActive = status !== "idle";
+  const isActive = status !== "idle" || videoLoading || Boolean(avatarVideoUrl);
 
   const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (avatarVideoUrl) return;
     const rect = e.currentTarget.getBoundingClientRect();
     const nx = ((e.clientX - rect.left) / Math.max(rect.width, 1)) * 2 - 1;
     const ny = ((e.clientY - rect.top) / Math.max(rect.height, 1)) * 2 - 1;
@@ -85,7 +130,7 @@ export function GaniVisualStage({
               GANI Visual Stage
             </span>
             <span className="rounded-full border border-[#4285F4]/30 bg-[#4285F4]/10 px-2 py-0.5 text-[10px] font-semibold text-[#2563EB]">
-              AI Visual Engine
+              D-ID Lip-Sync + AI Visuals
             </span>
           </div>
           <button
@@ -99,8 +144,8 @@ export function GaniVisualStage({
         </div>
 
         {/* Body */}
-        <div className="grid gap-4 p-4 md:grid-cols-[205px_1fr]">
-          {/* Full-Body Presenter with Interactive 3D Perspective Tilt */}
+        <div className="grid gap-4 p-4 md:grid-cols-[220px_1fr]">
+          {/* Presenter Slot: Real D-ID Talking Video OR Interactive Full-Body Photo */}
           <div className="flex flex-col items-center">
             <div
               onMouseMove={handleMouseMove}
@@ -112,23 +157,41 @@ export function GaniVisualStage({
               }`}
               style={{ perspective: "900px" }}
             >
-              <img
-                src="/images/gani-presenter.png"
-                alt="GANI Executive Presenter"
-                className="h-full w-full object-cover object-top transition-transform duration-300 ease-out"
-                style={{
-                  transform: `rotateX(${tilt.x}deg) rotateY(${tilt.y}deg) scale(${
-                    isActive ? 1.04 : 1.01
-                  })`,
-                }}
-              />
-              {isActive && (
-                <div className="pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-[#4285F4]/25 to-transparent" />
+              {avatarVideoUrl ? (
+                <video
+                  key={avatarVideoUrl}
+                  src={avatarVideoUrl}
+                  autoPlay
+                  controls
+                  playsInline
+                  className="h-full w-full object-cover object-top"
+                  onEnded={() => setAvatarVideoUrl(null)}
+                />
+              ) : (
+                <img
+                  src="/images/gani-presenter.png"
+                  alt="GANI Executive Presenter"
+                  className="h-full w-full object-cover object-top transition-transform duration-300 ease-out"
+                  style={{
+                    transform: `rotateX(${tilt.x}deg) rotateY(${tilt.y}deg) scale(${
+                      isActive ? 1.04 : 1.01
+                    })`,
+                  }}
+                />
+              )}
+
+              {videoLoading && (
+                <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/45 text-white backdrop-blur-[2px]">
+                  <Sparkles className="h-5 w-5 animate-pulse text-[#60A5FA]" />
+                  <span className="mt-1.5 text-[10px] font-semibold">
+                    Generating video...
+                  </span>
+                </div>
               )}
             </div>
 
             {/* Live Waveform */}
-            <div className="mt-2.5 flex h-5 items-center justify-center gap-1">
+            <div className="mt-2 flex h-4 items-center justify-center gap-1">
               {[0.35, 0.7, 1, 0.6, 0.85, 0.45, 0.9, 0.55].map((h, i) => (
                 <span
                   key={i}
@@ -137,8 +200,8 @@ export function GaniVisualStage({
                   }`}
                   style={{
                     height: isActive
-                      ? `${Math.max(6, Math.round(h * 18))}px`
-                      : "5px",
+                      ? `${Math.max(5, Math.round(h * 15))}px`
+                      : "4px",
                     animationDelay: `${i * 90}ms`,
                     animationDuration: "0.7s",
                   }}
@@ -146,9 +209,27 @@ export function GaniVisualStage({
               ))}
             </div>
 
-            <span className="mt-1 rounded-full border border-[var(--admin-border)] bg-[var(--admin-surface-2)] px-2.5 py-0.5 text-[10px] font-semibold text-[var(--admin-text)]">
-              {statusLabel}
-            </span>
+            <div className="mt-1 flex items-center gap-1.5">
+              <span className="rounded-full border border-[var(--admin-border)] bg-[var(--admin-surface-2)] px-2.5 py-0.5 text-[10px] font-semibold text-[var(--admin-text)]">
+                {statusLabel}
+              </span>
+            </div>
+
+            <button
+              type="button"
+              disabled={videoLoading}
+              onClick={handleGenerateAvatarVideo}
+              className="mt-2 inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-gradient-to-r from-[#4285F4] via-[#8B5CF6] to-[#06B6D4] px-2.5 py-1.5 text-[11px] font-semibold text-white shadow-sm transition hover:opacity-90 disabled:opacity-50"
+            >
+              <Video className="h-3.5 w-3.5" />
+              <span>{videoLoading ? "Creating Video..." : "Talk in Real Video"}</span>
+            </button>
+
+            {videoNote && (
+              <p className="mt-1 text-center text-[10px] text-[var(--admin-muted)]">
+                {videoNote}
+              </p>
+            )}
           </div>
 
           {/* Caption + Staggered Product Visual Cards */}
