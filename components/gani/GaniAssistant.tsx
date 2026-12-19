@@ -20,6 +20,7 @@ interface ChatMsg {
 }
 
 export interface GaniAssistantProps {
+  onNavigateTab?: (target: string) => void;
   onNavigate?: (section: string) => void;
   activeSection?: string;
   storeSnapshot?: Record<string, unknown>;
@@ -131,9 +132,11 @@ async function speakText(text: string): Promise<void> {
 }
 
 export function GaniAssistant({
+  onNavigateTab,
   onNavigate,
   storeSnapshot,
 }: GaniAssistantProps) {
+  const goTab = onNavigateTab || onNavigate;
   // Phase: "intro" (center 2/4 screen standing up) -> "roam" (whole screen organic glide)
   const [phase, setPhase] = useState<"intro" | "roam">("intro");
   const [roamEnabled, setRoamEnabled] = useState(true);
