@@ -1,353 +1,287 @@
 "use client";
 
-import React, { Component, Suspense, useEffect, useRef } from "react";
+import React, { Suspense, useEffect, useMemo, useRef } from "react";
 import { Canvas, useFrame } from "@react-three/fiber";
-import { Environment, OrbitControls, useGLTF, useTexture } from "@react-three/drei";
-import { Box3, SRGBColorSpace, Vector3 } from "three";
-import type { Bone, Group, Mesh, MeshStandardMaterial, SkinnedMesh } from "three";
+import { Environment, OrbitControls, useFBX } from "@react-three/drei";
+import * as THREE from "three";
 
-const GANI_HEAD_COLOR_URL =
+const HEAD_TEX_URL =
   "https://res.cloudinary.com/vn9omrij/image/upload/v1797598467/Code_Generated_Image.jpg";
-const GANI_BODY_COLOR_URL =
+const BODY_TEX_URL =
   "https://res.cloudinary.com/vn9omrij/image/upload/v1797598467/Code_Generated_Image_1.jpg";
 
+export type GaniAnimMode = "standup" | "talk" | "roam";
+
 interface Gani3DAvatarProps {
-  modelUrl: string;
+  mode: GaniAnimMode;
   isSpeaking?: boolean;
-  isListening?: boolean;
-  isBossVerified?: boolean;
-  onTapBody?: () => void;
+  facingYaw?: number;
+  onStandupComplete?: () => void;
+  className?: string;
 }
 
-class ModelErrorBoundary extends Component<
-  { fallback: React.ReactNode; children: React.ReactNode },
-  { hasError: boolean }
-> {
-  constructor(props: { fallback: React.ReactNode; children: React.ReactNode }) {
-    super(props);
-    this.state = { hasError: false };
-  }
-  static getDerivedStateFromError() {
-    return { hasError: true };
-  }
-  render() {
-    if (this.state.hasError) return this.props.fallback;
-    return this.props.children;
-  }
+function applyPoMaterials(
+  root: THREE.Object3D,
+  headTex: THREE.Texture,
+  bodyTex: THREE.Texture
+) {
+  root.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+
+    const mats = Array.isArray(mesh.material)
+      ? mesh.material
+      : [mesh.material];
+
+    mats.forEach((raw) => {
+      if (!raw) return;
+      const mat = raw as THREE.MeshStandardMaterial;
+      const name = `${mesh.name || ""} ${mat.name || ""}`.toLowerCase();
+
+      // Force glossy jet-black eyes
+      if (
+        name.includes("eye") ||
+        name.includes("pupil") ||
+        name.includes("iris") ||
+        name.includes("cornea") ||
+        name.includes("sclera")
+      ) {
+        mat.map = null;
+        mat.emissiveMap = null;
+        mat.color = new THREE.Color("#0A0A0E");
+        mat.emissive = new THREE.Color("#000000");
+        mat.roughness = 0.08;
+        mat.metalness = 0.12;
+        mat.needsUpdate = true;
+        return;
+      }
+
+      // Apply full-color head vs body diffuse maps
+      const isHead =
+        name.includes("head") ||
+        name.includes("face") ||
+        name.includes("ear") ||
+        name.includes("jaw") ||
+        name.includes("snout");
+      mat.map = isHead ? headTex : bodyTex;
+      mat.color = new THREE.Color("#FFFFFF");
+      mat.roughness = isHead ? 0.65 : 0.72;
+      mat.metalness = 0.04;
+      mat.side = THREE.DoubleSide;
+      mat.needsUpdate = true;
+    });
+  });
 }
 
-interface RigRefs {
-  head?: Bone;
-  neck?: Bone;
-  spine?: Bone;
-  leftArm?: Bone;
-  rightArm?: Bone;
-  leftForeArm?: Bone;
-  rightForeArm?: Bone;
-  baseRot: Map<Bone, { x: number; y: number; z: number }>;
+function normalizeCharacter(root: THREE.Object3D, targetHeight = 2.15) {
+  root.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(root);
+  const size = new THREE.Vector3();
+  const center = new THREE.Vector3();
+  box.getSize(size);
+  box.getCenter(center);
+
+  const safeH = size.y > 0.001 ? size.y : 1;
+  const scale = targetHeight / safeH;
+  root.scale.setScalar(scale);
+
+  root.position.set(
+    -center.x * scale,
+    -box.min.y * scale - targetHeight / 2,
+    -center.z * scale
+  );
+  root.updateMatrixWorld(true);
 }
 
-interface MorphTargetRef {
-  mesh: Mesh | SkinnedMesh;
-  index: number;
-  kind: "mouth" | "smile" | "frown" | "blink";
-}
-
-function LivingPoBody({
-  url,
+function PoMixamoRig({
+  mode,
   isSpeaking,
-  isListening,
-  isBossVerified,
+  facingYaw = 0,
+  onStandupComplete,
 }: {
-  url: string;
-  isSpeaking?: boolean;
-  isListening?: boolean;
-  isBossVerified?: boolean;
+  mode: GaniAnimMode;
+  isSpeaking: boolean;
+  facingYaw: number;
+  onStandupComplete?: () => void;
 }) {
-  const gltf = useGLTF(url);
-  const [headTex, bodyTex] = useTexture([
-    GANI_HEAD_COLOR_URL,
-    GANI_BODY_COLOR_URL,
-  ]);
-  const rootRef = useRef<Group>(null);
-  const rigRef = useRef<RigRefs>({ baseRot: new Map() });
-  const morphsRef = useRef<MorphTargetRef[]>([]);
-  const mouseRef = useRef({ x: 0, y: 0 });
+  const groupRef = useRef<THREE.Group>(null);
+  const standupDoneRef = useRef(false);
+  const mixerRef = useRef<THREE.AnimationMixer | null>(null);
+  const actionsRef = useRef<{
+    standup: THREE.AnimationAction | null;
+    talk: THREE.AnimationAction | null;
+  }>({ standup: null, talk: null });
 
-  useEffect(() => {
-    const onMove = (e: PointerEvent) => {
-      mouseRef.current.x = (e.clientX / Math.max(window.innerWidth, 1)) * 2 - 1;
-      mouseRef.current.y = (e.clientY / Math.max(window.innerHeight, 1)) * 2 - 1;
-    };
-    window.addEventListener("pointermove", onMove, { passive: true });
-    return () => window.removeEventListener("pointermove", onMove);
+  const standupFbx = useFBX("/gani-standup.fbx");
+  const talkFbx = useFBX("/gani-talk.fbx");
+
+  const { headTex, bodyTex } = useMemo(() => {
+    const loader = new THREE.TextureLoader();
+    loader.setCrossOrigin("anonymous");
+    const h = loader.load(HEAD_TEX_URL);
+    const b = loader.load(BODY_TEX_URL);
+    h.colorSpace = THREE.SRGBColorSpace;
+    b.colorSpace = THREE.SRGBColorSpace;
+    h.flipY = true;
+    b.flipY = true;
+    return { headTex: h, bodyTex: b };
   }, []);
 
   useEffect(() => {
-    const scene = gltf.scene;
+    applyPoMaterials(standupFbx, headTex, bodyTex);
+    normalizeCharacter(standupFbx, 2.15);
 
-    headTex.flipY = false;
-    headTex.colorSpace = SRGBColorSpace;
-    headTex.needsUpdate = true;
+    const mixer = new THREE.AnimationMixer(standupFbx);
+    mixerRef.current = mixer;
 
-    bodyTex.flipY = false;
-    bodyTex.colorSpace = SRGBColorSpace;
-    bodyTex.needsUpdate = true;
+    const standClip = standupFbx.animations[0] || null;
+    const talkClip = talkFbx.animations[0] || null;
 
-    // Auto-scale so Po stands tall & centered
-    const box = new Box3().setFromObject(scene);
-    const size = new Vector3();
-    const center = new Vector3();
-    box.getSize(size);
-    box.getCenter(center);
+    if (standClip) {
+      const a = mixer.clipAction(standClip);
+      a.setLoop(THREE.LoopOnce, 1);
+      a.clampWhenFinished = true;
+      actionsRef.current.standup = a;
+    }
 
-    const maxDim = Math.max(size.x, size.y, size.z, 0.001);
-    const targetHeight = 2.65;
-    const computedScale = targetHeight / maxDim;
+    if (talkClip) {
+      const t = mixer.clipAction(talkClip);
+      t.setLoop(THREE.LoopRepeat, Infinity);
+      actionsRef.current.talk = t;
+    }
 
-    scene.position.set(
-      -center.x * computedScale,
-      -center.y * computedScale,
-      -center.z * computedScale
-    );
-    scene.scale.setScalar(computedScale);
-
-    const rig: RigRefs = { baseRot: new Map() };
-    const foundMorphs: MorphTargetRef[] = [];
-
-    const saveBone = (b: Bone) => {
-      if (!rig.baseRot.has(b)) {
-        rig.baseRot.set(b, {
-          x: b.rotation.x,
-          y: b.rotation.y,
-          z: b.rotation.z,
-        });
+    const handleFinished = (e: THREE.Event & { action?: THREE.AnimationAction }) => {
+      if (
+        e.action &&
+        e.action === actionsRef.current.standup &&
+        !standupDoneRef.current
+      ) {
+        standupDoneRef.current = true;
+        onStandupComplete?.();
       }
     };
 
-    scene.traverse((obj) => {
-      const asBone = obj as Bone;
-      if (asBone.isBone) {
-        const n = (asBone.name || "").toLowerCase();
-        if (!rig.head && n.includes("head") && !n.includes("end") && !n.includes("top")) {
-          rig.head = asBone;
-          saveBone(asBone);
-        } else if (!rig.neck && n.includes("neck")) {
-          rig.neck = asBone;
-          saveBone(asBone);
-        } else if (
-          !rig.spine &&
-          (n.includes("spine_02") || n.includes("spine2") || n.includes("spine_01") || n === "spine")
-        ) {
-          rig.spine = asBone;
-          saveBone(asBone);
-        } else if (!rig.leftArm && (n.includes("upperarm_l") || n.includes("leftarm") || n.includes("l_upperarm"))) {
-          rig.leftArm = asBone;
-          saveBone(asBone);
-        } else if (!rig.rightArm && (n.includes("upperarm_r") || n.includes("rightarm") || n.includes("r_upperarm"))) {
-          rig.rightArm = asBone;
-          saveBone(asBone);
-        } else if (!rig.leftForeArm && (n.includes("lowerarm_l") || n.includes("leftforearm") || n.includes("l_forearm"))) {
-          rig.leftForeArm = asBone;
-          saveBone(asBone);
-        } else if (!rig.rightForeArm && (n.includes("lowerarm_r") || n.includes("rightforearm") || n.includes("r_forearm"))) {
-          rig.rightForeArm = asBone;
-          saveBone(asBone);
-        }
+    mixer.addEventListener("finished", handleFinished);
+
+    // Kick off stand-up intro immediately
+    if (actionsRef.current.standup) {
+      actionsRef.current.standup.reset().fadeIn(0.2).play();
+    } else if (!standupDoneRef.current) {
+      standupDoneRef.current = true;
+      onStandupComplete?.();
+    }
+
+    return () => {
+      mixer.removeEventListener("finished", handleFinished);
+      mixer.stopAllAction();
+      mixer.uncacheRoot(standupFbx);
+    };
+  }, [standupFbx, talkFbx, headTex, bodyTex, onStandupComplete]);
+
+  // Smooth cross-fade between standup / talk / calm roam
+  useEffect(() => {
+    const { standup, talk } = actionsRef.current;
+    if (mode === "standup") {
+      if (standup && !standupDoneRef.current) {
+        talk?.fadeOut(0.25);
+        standup.reset().fadeIn(0.2).play();
       }
+      return;
+    }
 
-      const mesh = obj as Mesh;
-      if (!mesh.isMesh) return;
-
-      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-      for (let m = 0; m < mats.length; m++) {
-        const mat = mats[m] as MeshStandardMaterial | undefined;
-        if (!mat) continue;
-        const label = `${mesh.name || ""} ${mat.name || ""}`.toLowerCase();
-
-        // Force glossy jet-black eyes (removes yellow/white UV artifacts!)
-        const isEye =
-          label.includes("eye") ||
-          label.includes("pupil") ||
-          label.includes("iris") ||
-          label.includes("cornea") ||
-          label.includes("eyeball");
-
-        if (isEye) {
-          mat.map = null;
-          mat.emissive.set("#000000");
-          mat.emissiveIntensity = 0;
-          mat.color.set("#0E0E12");
-          mat.roughness = 0.1;
-          mat.metalness = 0.25;
-          mat.needsUpdate = true;
-          continue;
-        }
-
-        const isHead =
-          label.includes("head") ||
-          label.includes("face") ||
-          label.includes("mouth") ||
-          label.includes("teeth") ||
-          label.includes("jaw");
-
-        mat.map = isHead ? headTex : bodyTex;
-        mat.color.set("#FFFFFF");
-        mat.roughness = 0.65;
-        mat.metalness = 0.08;
-        mat.needsUpdate = true;
+    if (mode === "talk" || isSpeaking) {
+      if (talk) {
+        standup?.fadeOut(0.35);
+        talk.reset().fadeIn(0.35).play();
       }
+      return;
+    }
 
-      if (mesh.morphTargetDictionary && mesh.morphTargetInfluences) {
-        const keys = Object.keys(mesh.morphTargetDictionary);
-        for (let i = 0; i < keys.length; i++) {
-          const key = keys[i];
-          const low = key.toLowerCase();
-          const idx = mesh.morphTargetDictionary[key];
-          if (low.includes("jaw") || low.includes("mouthopen") || low.includes("open") || low.includes("aa") || low.includes("oh")) {
-            foundMorphs.push({ mesh, index: idx, kind: "mouth" });
-          } else if (low.includes("smile") || low.includes("happy") || low.includes("joy")) {
-            foundMorphs.push({ mesh, index: idx, kind: "smile" });
-          } else if (low.includes("frown") || low.includes("angry") || low.includes("serious") || low.includes("sad")) {
-            foundMorphs.push({ mesh, index: idx, kind: "frown" });
-          } else if (low.includes("blink") || low.includes("eyeclose") || low.includes("eyesclose")) {
-            foundMorphs.push({ mesh, index: idx, kind: "blink" });
-          }
-        }
-      }
-    });
+    // Roam mode: keep natural standing pose with subtle alive motion
+    if (talk && talk.isRunning()) {
+      talk.fadeOut(0.45);
+    }
+    if (standup && standupDoneRef.current) {
+      standup.fadeIn(0.35);
+      standup.paused = false;
+    }
+  }, [mode, isSpeaking]);
 
-    rigRef.current = rig;
-    morphsRef.current = foundMorphs;
-  }, [gltf, headTex, bodyTex]);
+  useFrame((state, delta) => {
+    mixerRef.current?.update(Math.min(delta, 0.05));
 
-  useFrame((state) => {
+    if (!groupRef.current) return;
     const t = state.clock.getElapsedTime();
-    const rig = rigRef.current;
 
-    if (rootRef.current) {
-      rootRef.current.position.y =
-        Math.sin(t * 2.1) * 0.06 + (isSpeaking ? Math.sin(t * 10) * 0.025 : 0);
-      rootRef.current.rotation.y =
-        Math.sin(t * 0.6) * 0.18 + mouseRef.current.x * 0.2;
-    }
+    // Smoothly turn 3D body toward roaming direction
+    const targetYaw = mode === "standup" ? 0 : facingYaw;
+    groupRef.current.rotation.y = THREE.MathUtils.lerp(
+      groupRef.current.rotation.y,
+      targetYaw,
+      0.06
+    );
 
-    if (rig.head) {
-      const b = rig.baseRot.get(rig.head);
-      if (b) {
-        const nod = isSpeaking ? Math.sin(t * 7.5) * 0.09 : Math.sin(t * 1.4) * 0.03;
-        rig.head.rotation.y = b.y + mouseRef.current.x * 0.28;
-        rig.head.rotation.x = b.x + mouseRef.current.y * 0.14 + nod;
-      }
-    }
-
-    if (rig.spine) {
-      const b = rig.baseRot.get(rig.spine);
-      if (b) {
-        rig.spine.rotation.x = b.x + Math.sin(t * 2.1) * 0.04;
-        rig.spine.rotation.z = b.z + Math.sin(t * 0.9) * 0.03;
-      }
-    }
-
-    if (rig.rightArm) {
-      const b = rig.baseRot.get(rig.rightArm);
-      if (b) {
-        const wave = isSpeaking
-          ? Math.sin(t * 5.2) * 0.3
-          : isListening
-          ? 0.16
-          : Math.sin(t * 1.6) * 0.08;
-        rig.rightArm.rotation.z = b.z - wave;
-      }
-    }
-    if (rig.leftArm) {
-      const b = rig.baseRot.get(rig.leftArm);
-      if (b) {
-        const wave = isSpeaking
-          ? Math.cos(t * 4.6) * 0.24
-          : Math.sin(t * 1.6 + 1) * 0.07;
-        rig.leftArm.rotation.z = b.z + wave;
-      }
-    }
-    if (rig.rightForeArm && isSpeaking) {
-      const b = rig.baseRot.get(rig.rightForeArm);
-      if (b) {
-        rig.rightForeArm.rotation.x = b.x + Math.sin(t * 6.5) * 0.24;
-      }
-    }
-
-    const blinkWave = Math.sin(t * 0.95);
-    const blinkVal = blinkWave > 0.98 ? 1 : 0;
-    const talkVal = isSpeaking
-      ? Math.max(0, (Math.sin(t * 19) * 0.5 + 0.5) * 0.85)
-      : 0;
-
-    const morphs = morphsRef.current;
-    for (let i = 0; i < morphs.length; i++) {
-      const entry = morphs[i];
-      const inf = entry.mesh.morphTargetInfluences;
-      if (!inf) continue;
-      if (entry.kind === "mouth") {
-        inf[entry.index] = talkVal;
-      } else if (entry.kind === "smile") {
-        inf[entry.index] = isBossVerified ? 0.72 : 0.0;
-      } else if (entry.kind === "frown") {
-        inf[entry.index] = isBossVerified ? 0.0 : 0.45;
-      } else if (entry.kind === "blink") {
-        inf[entry.index] = blinkVal;
-      }
-    }
+    // Subtle organic floating bob while roaming across the screen
+    const bob = mode === "roam" ? Math.sin(t * 1.9) * 0.045 : 0;
+    const sway = mode === "roam" ? Math.sin(t * 1.1) * 0.035 : 0;
+    groupRef.current.position.y = bob;
+    groupRef.current.rotation.z = THREE.MathUtils.lerp(
+      groupRef.current.rotation.z,
+      sway,
+      0.05
+    );
   });
 
   return (
-    <group ref={rootRef}>
-      <primitive object={gltf.scene} />
+    <group ref={groupRef}>
+      <primitive object={standupFbx} />
     </group>
   );
 }
 
 export default function Gani3DAvatar({
-  modelUrl,
-  isSpeaking,
-  isListening,
-  isBossVerified,
-  onTapBody,
+  mode,
+  isSpeaking = false,
+  facingYaw = 0,
+  onStandupComplete,
+  className = "",
 }: Gani3DAvatarProps) {
   return (
-    <div
-      className="relative w-full h-full cursor-grab active:cursor-grabbing select-none"
-      style={{ touchAction: "none" }}
-      onDoubleClick={onTapBody}
-    >
+    <div className={`w-full h-full select-none ${className}`}>
       <Canvas
-        camera={{ position: [0, 0.15, 4.1], fov: 38 }}
+        shadows
+        dpr={[1, 2]}
+        camera={{ position: [0, 0.25, 4.1], fov: 36 }}
         gl={{ alpha: true, antialias: true }}
       >
-        <ambientLight intensity={1.15} />
-        <directionalLight position={[4, 6, 6]} intensity={1.85} color="#FFFFFF" />
-        <pointLight
-          position={[-3, 2, 4]}
-          intensity={1.5}
-          color={isBossVerified ? "#C084FC" : "#FFD54A"}
+        <ambientLight intensity={0.9} />
+        <directionalLight
+          position={[3.5, 5, 4]}
+          intensity={1.55}
+          color="#FFF7E8"
+          castShadow
         />
-
+        <directionalLight
+          position={[-3, 2, -2]}
+          intensity={0.65}
+          color="#C084FC"
+        />
         <Suspense fallback={null}>
-          <Environment preset="city" />
-          <ModelErrorBoundary fallback={null}>
-            <LivingPoBody
-              url={modelUrl}
-              isSpeaking={isSpeaking}
-              isListening={isListening}
-              isBossVerified={isBossVerified}
-            />
-          </ModelErrorBoundary>
+          <PoMixamoRig
+            mode={mode}
+            isSpeaking={isSpeaking}
+            facingYaw={facingYaw}
+            onStandupComplete={onStandupComplete}
+          />
+          <Environment preset="studio" />
         </Suspense>
-
         <OrbitControls
-          enableZoom={false}
           enablePan={false}
-          minPolarAngle={Math.PI / 3.2}
-          maxPolarAngle={(Math.PI * 2) / 3}
+          enableZoom={false}
+          minPolarAngle={Math.PI / 2.6}
+          maxPolarAngle={Math.PI / 1.9}
         />
       </Canvas>
     </div>
