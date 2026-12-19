@@ -1,114 +1,134 @@
 import { NextRequest, NextResponse } from "next/server";
 
 export const runtime = "nodejs";
-export const maxDuration = 30;
+export const dynamic = "force-dynamic";
 
-const MODELS = ["gemini-3.5-flash-lite", "gemini-4-hydrogen"];
-
-function buildSystemInstruction(storeSnapshot: Record<string, unknown>) {
-  const istNow = new Date().toLocaleString("en-IN", {
-    timeZone: "Asia/Kolkata",
-    dateStyle: "full",
-    timeStyle: "short",
-  });
-  return `You are GANI, the smart AI Executive Officer & Operations Manager for LENKA STORES (Lenka Ventures), serving Founder Lenka Vardhan Sai ("Boss") exclusively.
-Current IST time: ${istNow}.
-Live store snapshot: ${JSON.stringify(storeSnapshot || {})}.
-Language & Typos: Boss speaks mixed Telugu + English (Tanglish/Tenglish) and often types fast with spelling mistakes (e.g., "upplaod", "fedback", "bussines", "revnue"). Always understand intent effortlessly and reply in warm, crisp, natural Telugu-mixed English (2–4 sentences unless asked for detail).
-Knowledge: Answer BOTH Lenka Stores operations AND general world/business/tech questions accurately.
-Navigation: If Boss asks to open an admin page, append one tag at the end: [NAVIGATE:orders], [NAVIGATE:products], [NAVIGATE:ads], [NAVIGATE:coupons], [NAVIGATE:customers], or [NAVIGATE:feedback].
-Safety: Never claim to auto-execute destructive actions (price changes, deletions, refunds, confirming bank UTRs, publishing ads) without Boss's approval.`;
+interface ChatMessage {
+  role: "user" | "assistant" | "model";
+  content: string;
 }
 
-function handleInstantLocalIntent(
-  message: string,
-  snapshot: Record<string, unknown>
-): { reply: string; navigateTo?: string | null } | null {
-  const q = message.trim().toLowerCase().replace(/[^a-z0-9\s]/g, "");
-  const revenue = Number(snapshot?.totalRevenue ?? snapshot?.collectedRevenue ?? 0);
-  const orders = Number(snapshot?.totalOrders ?? snapshot?.ordersCount ?? 0);
-  const pending = Number(snapshot?.pendingUtr ?? snapshot?.pendingOrders ?? 0);
-  const lowStock = Number(snapshot?.lowStockCount ?? 0);
-
-  // Instant greetings
-  if (
-    /^(hi|hii|hiii|hello|hey|hai|namaste|good morning|good evening|good afternoon|gm|ge|yo|bro)$/.test(
-      q
-    )
-  ) {
-    return {
-      reply: `Hi Boss! Nenu ready ga unna. Live status: Revenue ₹${revenue}, Orders ${orders}, Pending UTRs ${pending}. Em cheymantaru?`,
-    };
-  }
-
-  if (/^(how are you|ela unnav|ela unaru|emi chestunav|whats up|wassup)$/.test(q)) {
-    return {
-      reply:
-        "Super active ga unna Boss! Store live monitoring running smooth ga undhi. Emina check cheyala?",
-    };
-  }
-
-  // Fuzzy Telugu + English navigation with typo tolerance
-  if (/(^|\s)(ads?|banner|popup|promo|upplaod|upload ad)(\s|$)/.test(q) && /open|go|show|chup|pet|vel|page|ad/.test(q)) {
-    return {
-      reply: "Done Boss! Ads page open chesa. Akada kotha banner/ad add cheyachu — help kavalante cheppandi!",
-      navigateTo: "ads",
-    };
-  }
-  if (/(^|\s)(feedback|fedback|feeback|review|reviw)(\s|$)/.test(q) && /open|go|check|show|chud|chup|page/.test(q)) {
-    return {
-      reply: "Done Boss! Feedback page open chesa. Customer reviews anni ikkade kanipisthay.",
-      navigateTo: "feedback",
-    };
-  }
-  if (/(^|\s)(product|produt|catalog|stock|3d)(\s|$)/.test(q) && /open|go|check|show|page/.test(q)) {
-    return {
-      reply: `Done Boss! Products page open chesa. Low/out-of-stock count: ${lowStock}.`,
-      navigateTo: "products",
-    };
-  }
-  if (/(^|\s)(order|odrs|utr|payment|dispatch)(\s|$)/.test(q) && /open|go|check|show|page/.test(q)) {
-    return {
-      reply: `Done Boss! Orders page open chesa. Total orders ${orders}, Pending UTRs ${pending}.`,
-      navigateTo: "orders",
-    };
-  }
-  if (/(^|\s)(coupon|cupon|code|discount|offer)(\s|$)/.test(q) && /open|go|check|show|page/.test(q)) {
-    return {
-      reply: "Done Boss! Coupons page open chesa.",
-      navigateTo: "coupons",
-    };
-  }
-  if (/(^|\s)(customer|custmer|user|member)(\s|$)/.test(q) && /open|go|check|show|page/.test(q)) {
-    return {
-      reply: "Done Boss! Customers page open chesa.",
-      navigateTo: "customers",
-    };
-  }
-
-  return null;
+interface StoreSnapshot {
+  totalRevenue?: number;
+  totalOrders?: number;
+  pendingUtr?: number;
+  confirmedOrdersCount?: number;
+  lowStockCount?: number;
+  currentTab?: string;
 }
 
-function needsLiveWebSearch(message: string): boolean {
-  return /\b(today|latest|news|weather|score|cricket|gold rate|stock price|sensex|nifty|dollar|current|live|2026|2027|recent|happened)\b/i.test(
-    message
-  );
+const VALID_TABS = [
+  "overview",
+  "orders",
+  "sheets",
+  "products",
+  "ads",
+  "coupons",
+  "customers",
+  "feedback",
+];
+
+function buildSystemPrompt(snapshot?: StoreSnapshot): string {
+  const rev = Number(snapshot?.totalRevenue || 0).toLocaleString("en-IN");
+  const orders = Number(snapshot?.totalOrders || 0);
+  const pendingUtr = Number(snapshot?.pendingUtr || 0);
+  const confirmed = Number(snapshot?.confirmedOrdersCount || 0);
+  const lowStock = Number(snapshot?.lowStockCount || 0);
+  const currentTab = snapshot?.currentTab || "overview";
+
+  return `You are GANI, the personal AI Executive Officer and intelligent partner for Lenka Vardhan Sai (Boss), founder of LENKA STORES (under Lenka Ventures, Hyderabad, India).
+
+LANGUAGE & VOICE STYLE (CRITICAL):
+- Always reply in clear, natural, warm, confident INDIAN ENGLISH.
+- Do NOT write romanized Telugu words (like "cheymantaru", "cheppandi", "kosam") because your reply is read aloud by a voice engine.
+- Understand everything Boss writes even if it is in Telugu, Tenglish/Tanglish, short slang, or contains typos.
+- Smart typo awareness:
+  * If Boss types "futures" in a store/assistant context, treat it as "features" (NOT stock market futures, unless he explicitly mentions Nifty, trading, options, or share market).
+  * If Boss says "stock list" or "low stock" inside the store, treat it as product inventory (NOT stock market).
+- Keep answers concise, sharp, and voice-friendly (2-4 crisp sentences for normal replies; structured bullets when Boss explicitly asks for a list, plan, or detailed research).
+- Avoid markdown asterisks or raw symbols when possible so speech synthesis reads smoothly.
+
+LIVE LENKA STORES SNAPSHOT:
+- Collected Revenue: Rs ${rev}
+- Total Orders: ${orders}
+- Pending UTR Verifications: ${pendingUtr}
+- Confirmed Orders (to pack): ${confirmed}
+- Out-of-Stock / Low-Stock Products: ${lowStock}
+- Current Admin Tab Open: ${currentTab}
+
+INTELLIGENCE & NAVIGATION RULES:
+- You are a full general-purpose AI with world knowledge AND live internet search when needed. Answer ANY question (business strategy, marketing, coding, science, news, weather, prices, advice, daily tasks, or store operations) intelligently and directly.
+- NEVER switch tabs just because Boss mentions a word like "products", "orders", or "stock list" in a question or request to create a list.
+- ONLY include a navigation tag at the very end of your reply when Boss EXPLICITLY asks to open, go to, switch to, or navigate to a specific Admin tab.
+  Allowed tags:
+  [NAVIGATE:overview] [NAVIGATE:orders] [NAVIGATE:sheets] [NAVIGATE:products] [NAVIGATE:ads] [NAVIGATE:coupons] [NAVIGATE:customers] [NAVIGATE:feedback]
+- When Boss asks about Lenka Stores numbers, use the Live Snapshot above honestly. If exact product-by-product names are not in the snapshot, say so clearly and offer to open the Products tab or help create a template checklist.
+- Always address the founder respectfully as "Boss".`;
 }
 
-async function callGeminiModel(
+function needsLiveSearch(text: string): boolean {
+  const t = text.toLowerCase();
+  const livePatterns = [
+    /\btoday\b/,
+    /\byesterday\b/,
+    /\blatest\b/,
+    /\bnews\b/,
+    /\bweather\b/,
+    /\bprice\b/,
+    /\brate\b/,
+    /\bgold\b/,
+    /\bsilver\b/,
+    /\bbitcoin\b/,
+    /\bnifty\b/,
+    /\bsensex\b/,
+    /\bcurrent\b/,
+    /\bscore\b/,
+    /\bmatch\b/,
+    /\bwho is\b/,
+    /\bsearch\b/,
+    /\binternet\b/,
+    /\bgoogle\b/,
+    /\b2026\b/,
+    /\b2027\b/,
+    /\bupdate\b/,
+    /\brelease\b/,
+  ];
+  return livePatterns.some((re) => re.test(t));
+}
+
+function extractNavigateTag(raw: string): {
+  reply: string;
+  navigateTab: string | null;
+} {
+  const match = raw.match(/\[NAVIGATE:([a-z]+)\]/i);
+  if (match && VALID_TABS.includes(match[1].toLowerCase())) {
+    return {
+      reply: raw.replace(/\[NAVIGATE:[a-z]+\]/gi, "").trim(),
+      navigateTab: match[1].toLowerCase(),
+    };
+  }
+  return { reply: raw.trim(), navigateTab: null };
+}
+
+async function callGemini(
   apiKey: string,
   model: string,
-  systemText: string,
-  contents: Array<{ role: string; parts: Array<{ text: string }> }>,
+  systemPrompt: string,
+  messages: ChatMessage[],
   useSearch: boolean
-): Promise<{ ok: boolean; status: number; text: string; errorText: string }> {
-  const payload: Record<string, unknown> = {
-    systemInstruction: { parts: [{ text: systemText }] },
+): Promise<{ ok: boolean; text?: string; status?: number; error?: string }> {
+  const contents = messages.map((m) => ({
+    role: m.role === "assistant" || m.role === "model" ? "model" : "user",
+    parts: [{ text: m.content }],
+  }));
+
+  const body: Record<string, unknown> = {
+    systemInstruction: { parts: [{ text: systemPrompt }] },
     contents,
-    generationConfig: { maxOutputTokens: 500 },
   };
+
   if (useSearch) {
-    payload.tools = [{ google_search: {} }];
+    body.tools = [{ google_search: {} }];
   }
 
   const res = await fetch(
@@ -118,134 +138,171 @@ async function callGeminiModel(
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
+      body: JSON.stringify(body),
     }
   );
 
-  if (res.ok) {
-    const data = await res.json();
-    const text =
-      data?.candidates?.[0]?.content?.parts
-        ?.map((p: { text?: string }) => p?.text || "")
-        .join("")
-        .trim() || "";
-    return { ok: Boolean(text), status: res.status, text, errorText: "" };
+  if (!res.ok) {
+    const errText = await res.text().catch(() => "");
+    return { ok: false, status: res.status, error: errText };
   }
 
-  return {
-    ok: false,
-    status: res.status,
-    text: "",
-    errorText: await res.text(),
+  const data = (await res.json()) as {
+    candidates?: Array<{
+      content?: { parts?: Array<{ text?: string }> };
+    }>;
   };
+
+  const text =
+    data.candidates?.[0]?.content?.parts
+      ?.map((p) => p.text || "")
+      .join("")
+      .trim() || "";
+
+  if (!text) {
+    return { ok: false, status: 502, error: "Empty model response" };
+  }
+
+  return { ok: true, text };
+}
+
+async function callGroqFallback(
+  systemPrompt: string,
+  messages: ChatMessage[]
+): Promise<string | null> {
+  const groqKey = process.env.GROQ_API_KEY;
+  if (!groqKey) return null;
+
+  try {
+    const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${groqKey}`,
+      },
+      body: JSON.stringify({
+        model: "llama-3.3-70b-versatile",
+        messages: [
+          { role: "system", content: systemPrompt },
+          ...messages.map((m) => ({
+            role: m.role === "model" ? "assistant" : m.role,
+            content: m.content,
+          })),
+        ],
+      }),
+    });
+
+    if (!res.ok) return null;
+    const data = (await res.json()) as {
+      choices?: Array<{ message?: { content?: string } }>;
+    };
+    return data.choices?.[0]?.message?.content?.trim() || null;
+  } catch {
+    return null;
+  }
 }
 
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json();
-    const message = String(body?.message || "").trim();
-    const history = Array.isArray(body?.history) ? body.history : [];
-    const storeSnapshot =
-      body?.storeSnapshot && typeof body.storeSnapshot === "object"
-        ? body.storeSnapshot
-        : {};
+    const body = (await req.json()) as {
+      messages?: ChatMessage[];
+      message?: string;
+      storeSnapshot?: StoreSnapshot;
+    };
 
-    if (!message) {
+    const incomingMessages: ChatMessage[] = Array.isArray(body.messages)
+      ? body.messages
+          .filter((m) => m && typeof m.content === "string" && m.content.trim())
+          .slice(-12)
+      : body.message && body.message.trim()
+        ? [{ role: "user", content: body.message.trim() }]
+        : [];
+
+    if (incomingMessages.length === 0) {
       return NextResponse.json(
-        { reply: "Boss, em adagalanukunnaro cheppandi!" },
+        { reply: "Boss, please type or say something so I can help." },
         { status: 400 }
       );
     }
 
-    // 1. Instant local brain (zero API quota, handles greetings + typos + nav)
-    const local = handleInstantLocalIntent(message, storeSnapshot);
-    if (local) {
-      return NextResponse.json(local);
+    const latestUserText =
+      [...incomingMessages].reverse().find((m) => m.role === "user")?.content ||
+      "";
+    const systemPrompt = buildSystemPrompt(body.storeSnapshot);
+    const geminiKey = process.env.GEMINI_API_KEY;
+    const wantSearch = needsLiveSearch(latestUserText);
+
+    if (geminiKey) {
+      const models = ["gemini-3.5-flash-lite", "gemini-4-hydrogen"];
+
+      for (const model of models) {
+        // First try with Google Search grounding when query needs live web info
+        if (wantSearch) {
+          const withSearch = await callGemini(
+            geminiKey,
+            model,
+            systemPrompt,
+            incomingMessages,
+            true
+          );
+          if (withSearch.ok && withSearch.text) {
+            const { reply, navigateTab } = extractNavigateTag(withSearch.text);
+            return NextResponse.json({
+              reply,
+              navigateTab,
+              model,
+              searchUsed: true,
+            });
+          }
+        }
+
+        // Plain high-speed Gemini fallback (never burns search quota unnecessarily)
+        const plain = await callGemini(
+          geminiKey,
+          model,
+          systemPrompt,
+          incomingMessages,
+          false
+        );
+        if (plain.ok && plain.text) {
+          const { reply, navigateTab } = extractNavigateTag(plain.text);
+          return NextResponse.json({
+            reply,
+            navigateTab,
+            model,
+            searchUsed: false,
+          });
+        }
+      }
     }
 
-    const apiKey = process.env.GEMINI_API_KEY;
-    if (!apiKey) {
-      return NextResponse.json(
-        { reply: "Boss, Vercel lo GEMINI_API_KEY missing undhi." },
-        { status: 500 }
-      );
-    }
-
-    const systemText = buildSystemInstruction(storeSnapshot);
-    const contents: Array<{ role: string; parts: Array<{ text: string }> }> = [];
-    for (const h of history.slice(-8)) {
-      const text = String(h?.content || "").trim();
-      if (!text) continue;
-      contents.push({
-        role: h?.role === "assistant" ? "model" : "user",
-        parts: [{ text: text.slice(0, 1500) }],
+    // Optional backup AI (Groq Llama 3.3) if Gemini quota hits 429
+    const groqText = await callGroqFallback(systemPrompt, incomingMessages);
+    if (groqText) {
+      const { reply, navigateTab } = extractNavigateTag(groqText);
+      return NextResponse.json({
+        reply,
+        navigateTab,
+        model: "groq-llama-3.3-70b",
+        searchUsed: false,
       });
     }
-    contents.push({ role: "user", parts: [{ text: message.slice(0, 2000) }] });
 
-    const wantsSearch = needsLiveWebSearch(message);
-    let rawReply = "";
-    let lastStatus = 500;
-
-    // 2. Try live search ONLY if needed, and ALWAYS fall back to plain free-tier model
-    for (const model of MODELS) {
-      if (wantsSearch) {
-        const sr = await callGeminiModel(
-          apiKey,
-          model,
-          systemText,
-          contents,
-          true
-        );
-        if (sr.ok) {
-          rawReply = sr.text;
-          break;
-        }
-        lastStatus = sr.status;
-      }
-
-      const plain = await callGeminiModel(
-        apiKey,
-        model,
-        systemText,
-        contents,
-        false
-      );
-      if (plain.ok) {
-        rawReply = plain.text;
-        break;
-      }
-      lastStatus = plain.status;
-    }
-
-    if (!rawReply) {
-      if (lastStatus === 429) {
-        return NextResponse.json({
-          reply:
-            "Boss, Gemini free daily quota ayipoyindhi (429). Store commands (Orders, Products, Ads, Coupons, Customers, Feedback) normal ga work avthay — konni minutes taruvatha / kotha free key tho mallie normal AI answers start avthay.",
-        });
-      }
-      return NextResponse.json(
-        {
-          reply:
-            "Boss, temporary AI server issue vachindhi. Oka sari mallie try cheyandi.",
-        },
-        { status: 502 }
-      );
-    }
-
-    let cleanReply = rawReply;
-    let navigateTo: string | null = null;
-    const navMatch = cleanReply.match(/\[\[?NAVIGATE:([a-z-]+)\]?\]/i);
-    if (navMatch) {
-      navigateTo = navMatch[1].toLowerCase();
-      cleanReply = cleanReply.replace(navMatch[0], "").trim();
-    }
-
-    return NextResponse.json({ reply: cleanReply, navigateTo });
-  } catch {
     return NextResponse.json(
-      { reply: "Boss, server temporary error vachindhi. Mallie try cheyandi." },
+      {
+        reply:
+          "Boss, I am temporarily hitting my AI rate limit. Please wait a few seconds and try again.",
+        navigateTab: null,
+      },
+      { status: 503 }
+    );
+  } catch (err) {
+    console.error("GANI chat route error:", err);
+    return NextResponse.json(
+      {
+        reply: "Boss, something went wrong on my side. Please try again.",
+        navigateTab: null,
+      },
       { status: 500 }
     );
   }
