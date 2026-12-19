@@ -78,13 +78,26 @@ function buildMorningBriefing(snapshot?: Record<string, unknown>): string {
 }
 
 function detectLocalNavigation(text: string): string | null {
-  const q = text.toLowerCase();
-  if (/(^|\s)(ads?|banner|popup|promo)(\s|$)/.test(q)) return "ads";
-  if (/(^|\s)(product|catalog|stock|3d)(\s|$)/.test(q)) return "products";
-  if (/(^|\s)(order|utr|dispatch|payment)(\s|$)/.test(q)) return "orders";
-  if (/(^|\s)(coupon|code|discount|offer)(\s|$)/.test(q)) return "coupons";
-  if (/(^|\s)(customer|user|account|member)(\s|$)/.test(q)) return "customers";
-  if (/(^|\s)(feedback|review|check|rating)(\s|$)/.test(q)) return "feedback";
+  const q = text.trim().toLowerCase();
+  // Never hijack create/prepare/list/explain/plan requests!
+  if (
+    /\b(create|creatye|prepare|make|list|write|plan|suggest|idea|why|how|what|explain|report|pdf|excel|sheet|calculate)\b/.test(
+      q
+    )
+  ) {
+    return null;
+  }
+  const hasNavIntent =
+    /^(go to|open|show|switch to|navigate to|vel|chupinchu)\b/.test(q) ||
+    /^(orders?|products?|ads?|coupons?|customers?|feedback)(\s+page)?$/.test(q);
+  if (!hasNavIntent) return null;
+
+  if (/\b(ads?|banner|popup|promo)\b/.test(q)) return "ads";
+  if (/\b(products?|catalog|stock|3d)\b/.test(q)) return "products";
+  if (/\b(orders?|utr|dispatch|payment)\b/.test(q)) return "orders";
+  if (/\b(coupons?|code|discount|offer)\b/.test(q)) return "coupons";
+  if (/\b(customers?|user|account|member)\b/.test(q)) return "customers";
+  if (/\b(feedback|review|rating)\b/.test(q)) return "feedback";
   return null;
 }
 
