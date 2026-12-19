@@ -13,7 +13,6 @@ import {
   Pause,
 } from "lucide-react";
 import Gani3DAvatar, { type GaniAnimMode } from "./Gani3DAvatar";
-import { speakWithGani, stopGaniSpeech } from "@/lib/gani/voice";
 
 interface ChatMsg {
   role: "user" | "assistant";
@@ -64,7 +63,74 @@ function cubicBezier(
   );
 }
 
-export default function GaniAssistant({
+let activeAudio: HTMLAudioElement | null = null;
+
+function stopSpeechNow() {
+  if (activeAudio) {
+    activeAudio.pause();
+    activeAudio = null;
+  }
+  if (typeof window !== "undefined" && "speechSynthesis" in window) {
+    window.speechSynthesis.cancel();
+  }
+}
+
+async function speakText(text: string): Promise<void> {
+  if (typeof window === "undefined" || !text.trim()) return;
+  stopSpeechNow();
+
+  // 1. Try ElevenLabs TTS proxy first
+  try {
+    const res = await fetch("/api/gani/speak", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: text.slice(0, 500) }),
+    });
+    if (res.ok) {
+      const blob = await res.blob();
+      if (blob.size > 200) {
+        const url = URL.createObjectURL(blob);
+        const audio = new Audio(url);
+        activeAudio = audio;
+        await new Promise<void>((resolve) => {
+          audio.onended = () => {
+            URL.revokeObjectURL(url);
+            if (activeAudio === audio) activeAudio = null;
+            resolve();
+          };
+          audio.onerror = () => {
+            URL.revokeObjectURL(url);
+            if (activeAudio === audio) activeAudio = null;
+            resolve();
+          };
+          audio.play().catch(() => resolve());
+        });
+        return;
+      }
+    }
+  } catch {
+    // Fall through to browser speech
+  }
+
+  // 2. Browser adult male voice fallback
+  if (!("speechSynthesis" in window)) return;
+  await new Promise<void>((resolve) => {
+    const utter = new SpeechSynthesisUtterance(text);
+    const voices = window.speechSynthesis.getVoices();
+    const preferred =
+      voices.find((v) => /en-in|te-in/i.test(v.lang) && /male|ravi|prabhat/i.test(v.name)) ||
+      voices.find((v) => /en-in/i.test(v.lang)) ||
+      voices.find((v) => /male|david|mark|google uk english male/i.test(v.name));
+    if (preferred) utter.voice = preferred;
+    utter.rate = 0.98;
+    utter.pitch = 0.88;
+    utter.onend = () => resolve();
+    utter.onerror = () => resolve();
+    window.speechSynthesis.speak(utter);
+  });
+}
+
+export function GaniAssistant({
   onNavigate,
   storeSnapshot,
 }: GaniAssistantProps) {
@@ -90,7 +156,6 @@ export default function GaniAssistant({
     },
   ]);
 
-  // Smooth whole-screen roaming state
   const containerRef = useRef<HTMLDivElement>(null);
   const posRef = useRef({ x: 0, y: 0 });
   const initDoneRef = useRef(false);
@@ -103,9 +168,7 @@ export default function GaniAssistant({
       if (muted) return;
       setIsSpeaking(true);
       try {
-        await speakWithGani(text);
-      } catch {
-        // Fallback already handled inside voice helper
+        await speakText(text);
       } finally {
         setIsSpeaking(false);
       }
@@ -113,7 +176,7 @@ export default function GaniAssistant({
     [muted]
   );
 
-  // Fallback timer so intro always finishes cleanly even if event misses
+  // Fallback timer so intro always transitions smoothly into roaming
   const finishStandup = useCallback(() => {
     setPhase((prev) => {
       if (prev === "roam") return prev;
@@ -204,7 +267,6 @@ export default function GaniAssistant({
       }
 
       const rawT = Math.min(1, (now - segStart) / segDuration);
-      // Smooth ease-in-out
       const t = rawT < 0.5 ? 2 * rawT * rawT : 1 - Math.pow(-2 * rawT + 2, 2) / 2;
 
       const x = cubicBezier(t, startX, ctrl1.x, ctrl2.x, target.x);
@@ -223,7 +285,6 @@ export default function GaniAssistant({
         containerRef.current.style.top = `${clampedY}px`;
       }
 
-      // Gently face toward horizontal glide direction in 3D
       if (Math.abs(moveDx) > 0.12) {
         setFacingYaw(moveDx > 0 ? 0.38 : -0.38);
       }
@@ -253,7 +314,6 @@ export default function GaniAssistant({
       setInputText("");
       setMessages((prev) => [...prev, { role: "user", content: text }]);
 
-      // Security Boss gate
       if (!verified) {
         const norm = text.toLowerCase();
         const ok = BOSS_ALIASES.some((alias) => norm.includes(alias));
@@ -275,7 +335,6 @@ export default function GaniAssistant({
         return;
       }
 
-      // Instant local admin navigation
       const navTarget = detectLocalNavigation(text);
       if (navTarget && onNavigate) {
         onNavigate(navTarget);
@@ -288,7 +347,6 @@ export default function GaniAssistant({
         return;
       }
 
-      // Call GANI cloud brain
       setThinking(true);
       try {
         const res = await fetch("/api/gani/chat", {
@@ -382,7 +440,7 @@ export default function GaniAssistant({
 
   return (
     <>
-      {/* GANI Floating 3D Character (Center 2/4 screen on open -> Whole-screen organic roam) */}
+      {/* GANI Floating 3D Character */}
       <div
         ref={containerRef}
         className="fixed z-40 flex flex-col items-center pointer-events-none"
@@ -415,7 +473,7 @@ export default function GaniAssistant({
                 }
         }
       >
-        {/* Compact speech bubble */}
+        {/* Speech Bubble */}
         <div className="mb-1 max-w-[260px] rounded-xl border border-[#472847] bg-[#16101B]/90 px-3 py-1.5 text-center text-[11px] leading-snug text-[#F8F6FA] shadow-lg backdrop-blur-md">
           <span className="mr-1 font-semibold text-[#FFD54A]">
             {verified ? "GANI" : "SECURITY"}:
@@ -423,7 +481,7 @@ export default function GaniAssistant({
           {bubble.length > 105 ? `${bubble.slice(0, 102)}...` : bubble}
         </div>
 
-        {/* Fixed non-shrinking 3D Viewport */}
+        {/* Fixed 3D Viewport */}
         <div className="relative w-full flex-1 min-h-0 pointer-events-auto">
           <Gani3DAvatar
             mode={animMode}
@@ -461,7 +519,7 @@ export default function GaniAssistant({
           <button
             type="button"
             onClick={() => {
-              if (!muted) stopGaniSpeech();
+              if (!muted) stopSpeechNow();
               setMuted((m) => !m);
             }}
             title={muted ? "Unmute" : "Mute"}
@@ -552,3 +610,5 @@ export default function GaniAssistant({
     </>
   );
 }
+
+export default GaniAssistant;
