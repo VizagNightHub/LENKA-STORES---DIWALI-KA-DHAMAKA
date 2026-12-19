@@ -17,6 +17,12 @@ interface StoreSnapshot {
   currentTab?: string;
 }
 
+export interface VisualCard {
+  title: string;
+  subtitle: string;
+  prompt: string;
+}
+
 const VALID_TABS = [
   "overview",
   "orders",
@@ -36,39 +42,41 @@ function buildSystemPrompt(snapshot?: StoreSnapshot): string {
   const lowStock = Number(snapshot?.lowStockCount || 0);
   const currentTab = snapshot?.currentTab || "overview";
 
-  return `You are GANI, the personal AI Executive Officer and intelligent partner for Lenka Vardhan Sai (Boss), founder of LENKA STORES (under Lenka Ventures, Hyderabad, India).
+  return `You are GANI, the personal AI Executive Officer for Lenka Vardhan Sai (Boss), founder of LENKA STORES (Hyderabad, India).
 
 LANGUAGE & VOICE STYLE (CRITICAL):
-- Always reply in clear, natural, warm, confident INDIAN ENGLISH.
-- Do NOT write romanized Telugu words (like "cheymantaru", "cheppandi", "kosam") because your reply is read aloud by a voice engine.
-- Understand everything Boss writes even if it is in Telugu, Tenglish/Tanglish, short slang, or contains typos.
-- Smart typo awareness:
-  * If Boss types "futures" in a store/assistant context, treat it as "features" (NOT stock market futures, unless he explicitly mentions Nifty, trading, options, or share market).
-  * If Boss says "stock list" or "low stock" inside the store, treat it as product inventory (NOT stock market).
-- Keep answers concise, sharp, and voice-friendly (2-4 crisp sentences for normal replies; structured bullets when Boss explicitly asks for a list, plan, or detailed research).
-- Avoid markdown asterisks or raw symbols when possible so speech synthesis reads smoothly.
+- Always reply in clear, warm, natural, confident INDIAN ENGLISH.
+- Do NOT write romanized Telugu words because your reply is read aloud by a voice engine.
+- Understand Telugu, Tenglish/Tanglish, slang, and typos fluently.
+- Smart typo rules:
+  * "futures" in store/assistant context means "features" (NOT stock market futures).
+  * "stock list" or "low stock" means product inventory (NOT stock market).
+- Keep normal replies concise (2-4 crisp sentences), voice-friendly, and free of markdown asterisks.
 
 LIVE LENKA STORES SNAPSHOT:
 - Collected Revenue: Rs ${rev}
 - Total Orders: ${orders}
 - Pending UTR Verifications: ${pendingUtr}
 - Confirmed Orders (to pack): ${confirmed}
-- Out-of-Stock / Low-Stock Products: ${lowStock}
+- Out-of-Stock Products: ${lowStock}
 - Current Admin Tab Open: ${currentTab}
 
-INTELLIGENCE & NAVIGATION RULES:
-- You are a full general-purpose AI with world knowledge AND live internet search when needed. Answer ANY question (business strategy, marketing, coding, science, news, weather, prices, advice, daily tasks, or store operations) intelligently and directly.
-- NEVER switch tabs just because Boss mentions a word like "products", "orders", or "stock list" in a question or request to create a list.
-- ONLY include a navigation tag at the very end of your reply when Boss EXPLICITLY asks to open, go to, switch to, or navigate to a specific Admin tab.
-  Allowed tags:
-  [NAVIGATE:overview] [NAVIGATE:orders] [NAVIGATE:sheets] [NAVIGATE:products] [NAVIGATE:ads] [NAVIGATE:coupons] [NAVIGATE:customers] [NAVIGATE:feedback]
-- When Boss asks about Lenka Stores numbers, use the Live Snapshot above honestly. If exact product-by-product names are not in the snapshot, say so clearly and offer to open the Products tab or help create a template checklist.
-- Always address the founder respectfully as "Boss".`;
+VISUAL STAGE POWER (IMPORTANT):
+- Whenever Boss asks for product suggestions, seasonal products, gift ideas, images, visuals, ads, or campaigns, include up to 3 visual cards inside a single tag at the very end of your reply using EXACT valid JSON:
+  [VISUALS:[{"title":"Oversized Hoodie","subtitle":"Cozy winter streetwear","prompt":"minimalist beige oversized fleece hoodie on wooden hanger studio e-commerce photography"},{"title":"Thermal Flask","subtitle":"Insulated matte travel bottle","prompt":"sleek matte ceramic thermal water flask on stone desk warm daylight product photography"},{"title":"Sunset Lamp","subtitle":"Ambient gift & room decor","prompt":"modern LED amber sunset projection lamp glowing warmly in minimalist bedroom product photography"}]]
+- Only emit [VISUALS:...] when visuals/products/ideas/images are relevant. Keep prompts descriptive, clean, studio product photography style.
+
+NAVIGATION RULE:
+- NEVER switch tabs just because Boss mentions "products", "orders", or "stock list" when asking for advice or lists.
+- ONLY include [NAVIGATE:tab] at the end if Boss explicitly asks to open/go to/switch to a tab.
+  Allowed: [NAVIGATE:overview] [NAVIGATE:orders] [NAVIGATE:sheets] [NAVIGATE:products] [NAVIGATE:ads] [NAVIGATE:coupons] [NAVIGATE:customers] [NAVIGATE:feedback]
+
+Always address the founder respectfully as "Boss".`;
 }
 
 function needsLiveSearch(text: string): boolean {
   const t = text.toLowerCase();
-  const livePatterns = [
+  return [
     /\btoday\b/,
     /\byesterday\b/,
     /\blatest\b/,
@@ -82,32 +90,59 @@ function needsLiveSearch(text: string): boolean {
     /\bnifty\b/,
     /\bsensex\b/,
     /\bcurrent\b/,
-    /\bscore\b/,
-    /\bmatch\b/,
     /\bwho is\b/,
     /\bsearch\b/,
     /\binternet\b/,
     /\bgoogle\b/,
     /\b2026\b/,
     /\b2027\b/,
-    /\bupdate\b/,
-    /\brelease\b/,
-  ];
-  return livePatterns.some((re) => re.test(t));
+    /\bseason\b/,
+    /\btrending\b/,
+  ].some((re) => re.test(t));
 }
 
-function extractNavigateTag(raw: string): {
+function parseTags(raw: string): {
   reply: string;
   navigateTab: string | null;
+  visualCards: VisualCard[];
 } {
-  const match = raw.match(/\[NAVIGATE:([a-z]+)\]/i);
-  if (match && VALID_TABS.includes(match[1].toLowerCase())) {
-    return {
-      reply: raw.replace(/\[NAVIGATE:[a-z]+\]/gi, "").trim(),
-      navigateTab: match[1].toLowerCase(),
-    };
+  let text = raw;
+  let navigateTab: string | null = null;
+  let visualCards: VisualCard[] = [];
+
+  const navMatch = text.match(/\[NAVIGATE:([a-z]+)\]/i);
+  if (navMatch && VALID_TABS.includes(navMatch[1].toLowerCase())) {
+    navigateTab = navMatch[1].toLowerCase();
   }
-  return { reply: raw.trim(), navigateTab: null };
+  text = text.replace(/\[NAVIGATE:[a-z]+\]/gi, "");
+
+  const visMatch = text.match(/\[VISUALS:(\[[\s\S]*?\])\]/i);
+  if (visMatch) {
+    try {
+      const parsed = JSON.parse(visMatch[1]) as unknown;
+      if (Array.isArray(parsed)) {
+        visualCards = parsed
+          .filter(
+            (c): c is VisualCard =>
+              typeof c === "object" &&
+              c !== null &&
+              typeof (c as VisualCard).title === "string" &&
+              typeof (c as VisualCard).prompt === "string"
+          )
+          .slice(0, 3)
+          .map((c) => ({
+            title: c.title.slice(0, 48),
+            subtitle: (c.subtitle || "Visual preview").slice(0, 70),
+            prompt: c.prompt.slice(0, 220),
+          }));
+      }
+    } catch {
+      visualCards = [];
+    }
+    text = text.replace(/\[VISUALS:(\[[\s\S]*?\])\]/gi, "");
+  }
+
+  return { reply: text.trim(), navigateTab, visualCards };
 }
 
 async function callGemini(
@@ -116,7 +151,7 @@ async function callGemini(
   systemPrompt: string,
   messages: ChatMessage[],
   useSearch: boolean
-): Promise<{ ok: boolean; text?: string; status?: number; error?: string }> {
+): Promise<{ ok: boolean; text?: string }> {
   const contents = messages.map((m) => ({
     role: m.role === "assistant" || m.role === "model" ? "model" : "user",
     parts: [{ text: m.content }],
@@ -126,7 +161,6 @@ async function callGemini(
     systemInstruction: { parts: [{ text: systemPrompt }] },
     contents,
   };
-
   if (useSearch) {
     body.tools = [{ google_search: {} }];
   }
@@ -141,29 +175,20 @@ async function callGemini(
       body: JSON.stringify(body),
     }
   );
-
-  if (!res.ok) {
-    const errText = await res.text().catch(() => "");
-    return { ok: false, status: res.status, error: errText };
-  }
+  if (!res.ok) return { ok: false };
 
   const data = (await res.json()) as {
     candidates?: Array<{
       content?: { parts?: Array<{ text?: string }> };
     }>;
   };
-
   const text =
     data.candidates?.[0]?.content?.parts
       ?.map((p) => p.text || "")
       .join("")
       .trim() || "";
 
-  if (!text) {
-    return { ok: false, status: 502, error: "Empty model response" };
-  }
-
-  return { ok: true, text };
+  return text ? { ok: true, text } : { ok: false };
 }
 
 async function callGroqFallback(
@@ -172,7 +197,6 @@ async function callGroqFallback(
 ): Promise<string | null> {
   const groqKey = process.env.GROQ_API_KEY;
   if (!groqKey) return null;
-
   try {
     const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
       method: "POST",
@@ -191,7 +215,6 @@ async function callGroqFallback(
         ],
       }),
     });
-
     if (!res.ok) return null;
     const data = (await res.json()) as {
       choices?: Array<{ message?: { content?: string } }>;
@@ -234,9 +257,7 @@ export async function POST(req: NextRequest) {
 
     if (geminiKey) {
       const models = ["gemini-3.5-flash-lite", "gemini-4-hydrogen"];
-
       for (const model of models) {
-        // First try with Google Search grounding when query needs live web info
         if (wantSearch) {
           const withSearch = await callGemini(
             geminiKey,
@@ -246,17 +267,14 @@ export async function POST(req: NextRequest) {
             true
           );
           if (withSearch.ok && withSearch.text) {
-            const { reply, navigateTab } = extractNavigateTag(withSearch.text);
             return NextResponse.json({
-              reply,
-              navigateTab,
+              ...parseTags(withSearch.text),
               model,
               searchUsed: true,
             });
           }
         }
 
-        // Plain high-speed Gemini fallback (never burns search quota unnecessarily)
         const plain = await callGemini(
           geminiKey,
           model,
@@ -265,10 +283,8 @@ export async function POST(req: NextRequest) {
           false
         );
         if (plain.ok && plain.text) {
-          const { reply, navigateTab } = extractNavigateTag(plain.text);
           return NextResponse.json({
-            reply,
-            navigateTab,
+            ...parseTags(plain.text),
             model,
             searchUsed: false,
           });
@@ -276,13 +292,10 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    // Optional backup AI (Groq Llama 3.3) if Gemini quota hits 429
     const groqText = await callGroqFallback(systemPrompt, incomingMessages);
     if (groqText) {
-      const { reply, navigateTab } = extractNavigateTag(groqText);
       return NextResponse.json({
-        reply,
-        navigateTab,
+        ...parseTags(groqText),
         model: "groq-llama-3.3-70b",
         searchUsed: false,
       });
@@ -293,6 +306,7 @@ export async function POST(req: NextRequest) {
         reply:
           "Boss, I am temporarily hitting my AI rate limit. Please wait a few seconds and try again.",
         navigateTab: null,
+        visualCards: [],
       },
       { status: 503 }
     );
@@ -302,6 +316,7 @@ export async function POST(req: NextRequest) {
       {
         reply: "Boss, something went wrong on my side. Please try again.",
         navigateTab: null,
+        visualCards: [],
       },
       { status: 500 }
     );
