@@ -8,6 +8,8 @@ import {
   CheckCircle2,
   Clock,
   FileSpreadsheet,
+  ScanLine,
+  Loader2,
 } from "lucide-react";
 
 export interface PaymentOrderRow {
@@ -26,6 +28,19 @@ export interface PaymentOrderRow {
   paymentScreenshot?: string;
 }
 
+interface AiCheckResult {
+  status:
+    | "MATCH"
+    | "AMOUNT_MISMATCH"
+    | "UTR_MISMATCH"
+    | "DUPLICATE_UTR"
+    | "UNREADABLE";
+  extractedUtr: string;
+  extractedAmount: number | null;
+  paymentApp: string;
+  note: string;
+}
+
 type SheetTab = "pending" | "confirmed" | "flagged" | "summary";
 
 function getAmount(o: PaymentOrderRow): number {
@@ -34,6 +49,10 @@ function getAmount(o: PaymentOrderRow): number {
 
 function getUtr(o: PaymentOrderRow): string {
   return String(o.utr ?? o.utrNumber ?? "").trim();
+}
+
+function getShotUrl(o: PaymentOrderRow): string {
+  return String(o.screenshotUrl ?? o.paymentScreenshot ?? "").trim();
 }
 
 function formatDate(raw: unknown): string {
@@ -68,6 +87,8 @@ function downloadCsv(filename: string, rows: string[][]) {
 export function PaymentSheets({ orders = [] }: { orders?: PaymentOrderRow[] }) {
   const [sheet, setSheet] = useState<SheetTab>("pending");
   const [search, setSearch] = useState("");
+  const [verifyingId, setVerifyingId] = useState<string | null>(null);
+  const [aiResults, setAiResults] = useState<Record<string, AiCheckResult>>({});
 
   const {
     pending,
@@ -147,6 +168,47 @@ export function PaymentSheets({ orders = [] }: { orders?: PaymentOrderRow[] }) {
     });
   }, [sheet, pending, confirmed, flagged, search]);
 
+  const handleAiVerify = async (o: PaymentOrderRow) => {
+    const shotUrl = getShotUrl(o);
+    if (!shotUrl || verifyingId) return;
+
+    setVerifyingId(o.id);
+    try {
+      const otherUtrs = orders
+        .filter((x) => x.id !== o.id)
+        .map((x) => getUtr(x))
+        .filter(Boolean);
+
+      const res = await fetch("/api/gani/verify-utr", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          screenshotUrl: shotUrl,
+          expectedAmount: getAmount(o),
+          submittedUtr: getUtr(o),
+          existingUtrs: otherUtrs,
+        }),
+      });
+      const data = await res.json();
+      if (data?.status) {
+        setAiResults((prev) => ({ ...prev, [o.id]: data as AiCheckResult }));
+      }
+    } catch {
+      setAiResults((prev) => ({
+        ...prev,
+        [o.id]: {
+          status: "UNREADABLE",
+          extractedUtr: "",
+          extractedAmount: null,
+          paymentApp: "Unknown",
+          note: "Network issue — try again.",
+        },
+      }));
+    } finally {
+      setVerifyingId(null);
+    }
+  };
+
   const handleExport = () => {
     const headers = [
       "Order ID",
@@ -157,10 +219,12 @@ export function PaymentSheets({ orders = [] }: { orders?: PaymentOrderRow[] }) {
       "Status",
       "Date (IST)",
       "Duplicate Flag",
+      "AI Check",
     ];
     const source = sheet === "summary" ? orders : activeRows;
     const rows = source.map((o) => {
       const u = getUtr(o).toUpperCase();
+      const ai = aiResults[o.id];
       return [
         String(o.orderId || o.id),
         String(o.customerName || "-"),
@@ -170,27 +234,28 @@ export function PaymentSheets({ orders = [] }: { orders?: PaymentOrderRow[] }) {
         String(o.paymentStatus || o.status || "Pending"),
         formatDate(o.createdAt),
         u && duplicateUtrs.has(u) ? "DUPLICATE UTR" : "OK",
+        ai ? `${ai.status} (${ai.paymentApp})` : "-",
       ];
     });
     downloadCsv(`lenka-payments-${sheet}.csv`, [headers, ...rows]);
   };
 
   return (
-    <div className="space-y-4 rounded-2xl border border-[#E5E7EB] bg-white p-5 text-[#111827] shadow-sm">
+    <div className="space-y-4 rounded-2xl border-[1.5px] border-[#1F2937] bg-white p-5 text-[#111827] shadow-sm">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-base font-semibold text-[#111827]">
+          <h2 className="text-base font-bold text-[#111827]">
             Payment Verification Sheets
           </h2>
           <p className="text-xs text-[#6B7280]">
-            Clean Excel-style ledger with automatic duplicate UTR detection
+            Excel-style ledger with duplicate UTR detection &amp; AI screenshot verification
           </p>
         </div>
 
         <button
           type="button"
           onClick={handleExport}
-          className="flex items-center gap-1.5 rounded-lg bg-[#2563EB] px-3.5 py-2 text-xs font-medium text-white transition hover:bg-[#1D4ED8]"
+          className="flex cursor-pointer items-center gap-1.5 rounded-lg bg-[#2563EB] px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-[#1D4ED8]"
         >
           <Download size={14} />
           Export CSV
@@ -222,10 +287,10 @@ export function PaymentSheets({ orders = [] }: { orders?: PaymentOrderRow[] }) {
               key={tab.id}
               type="button"
               onClick={() => setSheet(tab.id)}
-              className={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
+              className={`flex cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
                 active
                   ? "border-[#2563EB] bg-[#EFF6FF] text-[#2563EB]"
-                  : "border-[#E5E7EB] bg-white text-[#4B5563] hover:bg-[#F3F4F6]"
+                  : "border-[#1F2937]/40 bg-white text-[#4B5563] hover:bg-[#F3F4F6]"
               }`}
             >
               <Icon size={13} />
@@ -237,7 +302,7 @@ export function PaymentSheets({ orders = [] }: { orders?: PaymentOrderRow[] }) {
 
       {sheet === "summary" ? (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] p-4">
+          <div className="rounded-xl border border-[#1F2937]/50 bg-[#F9FAFB] p-4">
             <p className="text-[11px] font-medium text-[#6B7280]">
               Confirmed Revenue
             </p>
@@ -245,7 +310,7 @@ export function PaymentSheets({ orders = [] }: { orders?: PaymentOrderRow[] }) {
               ₹{totalConfirmed.toLocaleString("en-IN")}
             </p>
           </div>
-          <div className="rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] p-4">
+          <div className="rounded-xl border border-[#1F2937]/50 bg-[#F9FAFB] p-4">
             <p className="text-[11px] font-medium text-[#6B7280]">
               Pending Verification
             </p>
@@ -253,7 +318,7 @@ export function PaymentSheets({ orders = [] }: { orders?: PaymentOrderRow[] }) {
               ₹{totalPending.toLocaleString("en-IN")}
             </p>
           </div>
-          <div className="rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] p-4">
+          <div className="rounded-xl border border-[#1F2937]/50 bg-[#F9FAFB] p-4">
             <p className="text-[11px] font-medium text-[#6B7280]">
               Duplicate UTR Alerts
             </p>
@@ -261,7 +326,7 @@ export function PaymentSheets({ orders = [] }: { orders?: PaymentOrderRow[] }) {
               {duplicateUtrs.size}
             </p>
           </div>
-          <div className="rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] p-4">
+          <div className="rounded-xl border border-[#1F2937]/50 bg-[#F9FAFB] p-4">
             <p className="text-[11px] font-medium text-[#6B7280]">
               Total Tracked Orders
             </p>
@@ -272,8 +337,8 @@ export function PaymentSheets({ orders = [] }: { orders?: PaymentOrderRow[] }) {
         </div>
       ) : (
         <>
-          <div className="flex items-center gap-2 rounded-lg border border-[#E5E7EB] bg-[#F9FAFB] px-3 py-2">
-            <Search size={14} className="text-[#9CA3AF]" />
+          <div className="flex items-center gap-2 rounded-lg border border-[#1F2937]/50 bg-[#F9FAFB] px-3 py-2">
+            <Search size={14} className="text-[#6B7280]" />
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
@@ -282,23 +347,24 @@ export function PaymentSheets({ orders = [] }: { orders?: PaymentOrderRow[] }) {
             />
           </div>
 
-          <div className="overflow-x-auto rounded-xl border border-[#E5E7EB]">
+          <div className="overflow-x-auto rounded-xl border border-[#1F2937]/50">
             <table className="w-full text-left text-xs">
-              <thead className="bg-[#F9FAFB] text-[#6B7280]">
+              <thead className="bg-[#F9FAFB] text-[#374151]">
                 <tr>
-                  <th className="px-3.5 py-2.5 font-medium">Order ID</th>
-                  <th className="px-3.5 py-2.5 font-medium">Customer</th>
-                  <th className="px-3.5 py-2.5 font-medium">Amount</th>
-                  <th className="px-3.5 py-2.5 font-medium">UTR</th>
-                  <th className="px-3.5 py-2.5 font-medium">Status</th>
-                  <th className="px-3.5 py-2.5 font-medium">Date (IST)</th>
+                  <th className="px-3.5 py-2.5 font-semibold">Order ID</th>
+                  <th className="px-3.5 py-2.5 font-semibold">Customer</th>
+                  <th className="px-3.5 py-2.5 font-semibold">Amount</th>
+                  <th className="px-3.5 py-2.5 font-semibold">UTR</th>
+                  <th className="px-3.5 py-2.5 font-semibold">Status</th>
+                  <th className="px-3.5 py-2.5 font-semibold">AI Check</th>
+                  <th className="px-3.5 py-2.5 font-semibold">Date (IST)</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E5E7EB] bg-white">
                 {activeRows.length === 0 ? (
                   <tr>
                     <td
-                      colSpan={6}
+                      colSpan={7}
                       className="px-3.5 py-8 text-center text-[#6B7280]"
                     >
                       No records in this sheet right now.
@@ -310,9 +376,12 @@ export function PaymentSheets({ orders = [] }: { orders?: PaymentOrderRow[] }) {
                     const isDupe = u && duplicateUtrs.has(u);
                     const st = String(o.paymentStatus || o.status || "Pending");
                     const isConf = /confirm|paid|deliver|dispatch|pack/i.test(st);
+                    const shotUrl = getShotUrl(o);
+                    const ai = aiResults[o.id];
+
                     return (
                       <tr key={o.id} className="hover:bg-[#F9FAFB]">
-                        <td className="px-3.5 py-2.5 font-mono font-medium text-[#111827]">
+                        <td className="px-3.5 py-2.5 font-mono font-semibold text-[#111827]">
                           {o.orderId || o.id}
                         </td>
                         <td className="px-3.5 py-2.5">
@@ -329,7 +398,7 @@ export function PaymentSheets({ orders = [] }: { orders?: PaymentOrderRow[] }) {
                         <td className="px-3.5 py-2.5 font-mono text-[#374151]">
                           {getUtr(o) || "-"}
                           {isDupe && (
-                            <span className="ml-1.5 rounded bg-[#FEE2E2] px-1.5 py-0.5 text-[10px] font-medium text-[#DC2626]">
+                            <span className="ml-1.5 rounded bg-[#FEE2E2] px-1.5 py-0.5 text-[10px] font-semibold text-[#DC2626]">
                               DUPE
                             </span>
                           )}
@@ -346,6 +415,44 @@ export function PaymentSheets({ orders = [] }: { orders?: PaymentOrderRow[] }) {
                           >
                             {st}
                           </span>
+                        </td>
+                        <td className="px-3.5 py-2.5">
+                          {ai ? (
+                            <div title={ai.note} className="space-y-0.5">
+                              <span
+                                className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                                  ai.status === "MATCH"
+                                    ? "bg-[#DCFCE7] text-[#16A34A]"
+                                    : "bg-[#FEE2E2] text-[#DC2626]"
+                                }`}
+                              >
+                                {ai.status}
+                              </span>
+                              {ai.extractedAmount !== null && (
+                                <div className="text-[10px] text-[#6B7280]">
+                                  ₹{ai.extractedAmount} · {ai.paymentApp}
+                                </div>
+                              )}
+                            </div>
+                          ) : shotUrl ? (
+                            <button
+                              type="button"
+                              disabled={verifyingId === o.id}
+                              onClick={() => handleAiVerify(o)}
+                              className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[#2563EB] bg-[#EFF6FF] px-2.5 py-1 text-[10px] font-semibold text-[#2563EB] transition hover:bg-[#DBEAFE] disabled:opacity-50"
+                            >
+                              {verifyingId === o.id ? (
+                                <Loader2 size={11} className="animate-spin" />
+                              ) : (
+                                <ScanLine size={11} />
+                              )}
+                              AI Verify
+                            </button>
+                          ) : (
+                            <span className="text-[10px] text-[#9CA3AF]">
+                              No image
+                            </span>
+                          )}
                         </td>
                         <td className="px-3.5 py-2.5 text-[11px] text-[#6B7280]">
                           {formatDate(o.createdAt)}
