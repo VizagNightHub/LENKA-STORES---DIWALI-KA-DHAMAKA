@@ -1,109 +1,85 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
-import dynamic from "next/dynamic";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
-  addDoc,
-  collection,
-  doc,
-  onSnapshot,
-  orderBy,
-  query,
-  setDoc,
-} from "firebase/firestore";
-import {
-  Bell,
-  Lock,
-  MessageSquare,
   Mic,
   MicOff,
-  Minimize2,
+  MessageSquare,
+  X,
   Send,
-  ShieldCheck,
-  Sparkles,
   Volume2,
   VolumeX,
-  X,
+  Move,
+  Pause,
 } from "lucide-react";
-import { db } from "@/lib/firebase";
-import { GANI_CONFIG, GaniDashboardContext } from "@/lib/gani/config";
-import {
-  isSpeechRecognitionSupported,
-  speakAsGani,
-  startListeningOnce,
-  stopGaniVoice,
-} from "@/lib/gani/voice";
-
-const Gani3DAvatar = dynamic(() => import("@/components/gani/Gani3DAvatar"), {
-  ssr: false,
-});
-
-const GANI_3D_MODEL_URL = "/gani.glb";
+import Gani3DAvatar, { type GaniAnimMode } from "./Gani3DAvatar";
+import { speakWithGani, stopGaniSpeech } from "@/lib/gani/voice";
 
 interface ChatMsg {
   role: "user" | "assistant";
   content: string;
 }
 
-interface ReminderDoc {
-  id: string;
-  text: string;
-  done?: boolean;
-  createdAt?: number;
+export interface GaniAssistantProps {
+  onNavigate?: (section: string) => void;
+  activeSection?: string;
+  storeSnapshot?: Record<string, unknown>;
+  [key: string]: unknown;
 }
 
-interface GaniAssistantProps {
-  context?: GaniDashboardContext;
-  onNavigateTab?: (tab: string) => void;
-}
-
-function isBossMatch(input: string): boolean {
-  const normalized = input.toLowerCase().replace(/[^a-z\s]/g, " ").trim();
-  if (!normalized) return false;
-  for (let i = 0; i < GANI_CONFIG.bossAliases.length; i++) {
-    if (normalized.includes(GANI_CONFIG.bossAliases[i])) return true;
-  }
-  return false;
-}
-
-function detectSpeechLang(text: string): "en-IN" | "te-IN" {
-  return /[\u0C00-\u0C7F]/.test(text) ? "te-IN" : "en-IN";
-}
+const BOSS_ALIASES = [
+  "lenka vardhan sai",
+  "vardhan sai",
+  "lenka vardhan",
+  "vardhan",
+  "lenka",
+  "sai",
+  "gani lenka",
+];
 
 function detectLocalNavigation(text: string): string | null {
-  const low = text.toLowerCase();
-  const wantsNav =
-    low.includes("open") ||
-    low.includes("go to") ||
-    low.includes("check") ||
-    low.includes("veldam") ||
-    low.includes("vellu") ||
-    low.includes("chupinchu") ||
-    low.includes("show") ||
-    low.includes("page");
-  if (!wantsNav) return null;
-  if (low.includes("ad") && !low.includes("upload") && !low.includes("add")) return "ads";
-  if (low.includes("order")) return "orders";
-  if (low.includes("product") || low.includes("catalog") || low.includes("stock")) return "products";
-  if (low.includes("coupon") || low.includes("offer") || low.includes("charge")) return "coupons";
-  if (low.includes("customer") || low.includes("user")) return "customers";
-  if (low.includes("feedback") || low.includes("review")) return "feedback";
+  const q = text.toLowerCase();
+  if (/(^|\s)(ads?|banner|popup|promo)(\s|$)/.test(q)) return "ads";
+  if (/(^|\s)(product|catalog|stock|3d)(\s|$)/.test(q)) return "products";
+  if (/(^|\s)(order|utr|dispatch|payment)(\s|$)/.test(q)) return "orders";
+  if (/(^|\s)(coupon|code|discount|offer)(\s|$)/.test(q)) return "coupons";
+  if (/(^|\s)(customer|user|account|member)(\s|$)/.test(q)) return "customers";
+  if (/(^|\s)(feedback|review|check|rating)(\s|$)/.test(q)) return "feedback";
   return null;
 }
 
-export function GaniAssistant({ context, onNavigateTab }: GaniAssistantProps) {
-  const [showStage, setShowStage] = useState(true);
-  const [showChat, setShowChat] = useState(false);
-  const [isBossVerified, setIsBossVerified] = useState(false);
-  const [voiceEnabled, setVoiceEnabled] = useState(true);
-  const [isListening, setIsListening] = useState(false);
+function cubicBezier(
+  t: number,
+  p0: number,
+  p1: number,
+  p2: number,
+  p3: number
+) {
+  const u = 1 - t;
+  return (
+    u * u * u * p0 +
+    3 * u * u * t * p1 +
+    3 * u * t * t * p2 +
+    t * t * t * p3
+  );
+}
+
+export default function GaniAssistant({
+  onNavigate,
+  storeSnapshot,
+}: GaniAssistantProps) {
+  // Phase: "intro" (center 2/4 screen standing up) -> "roam" (whole screen organic glide)
+  const [phase, setPhase] = useState<"intro" | "roam">("intro");
+  const [roamEnabled, setRoamEnabled] = useState(true);
+  const [verified, setVerified] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
+  const [muted, setMuted] = useState(false);
+  const [listening, setListening] = useState(false);
+  const [thinking, setThinking] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
-  const [isLoading, setIsLoading] = useState(false);
-  const [input, setInput] = useState("");
-  const [reminders, setReminders] = useState<ReminderDoc[]>([]);
-  const [entered, setEntered] = useState(false);
-  const [glidingLeft, setGlidingLeft] = useState(false);
-  const [lastSpokenLine, setLastSpokenLine] = useState(
+  const [inputText, setInputText] = useState("");
+  const [facingYaw, setFacingYaw] = useState(0);
+  const [bubble, setBubble] = useState(
     "Hey Mister! Nenu GANI. Mee name cheppandi!"
   );
   const [messages, setMessages] = useState<ChatMsg[]>([
@@ -114,477 +90,465 @@ export function GaniAssistant({ context, onNavigateTab }: GaniAssistantProps) {
     },
   ]);
 
-  const stopListenRef = useRef<(() => void) | null>(null);
-  const messagesEndRef = useRef<HTMLDivElement | null>(null);
-  const greetedRef = useRef(false);
+  // Smooth whole-screen roaming state
+  const containerRef = useRef<HTMLDivElement>(null);
+  const posRef = useRef({ x: 0, y: 0 });
+  const initDoneRef = useRef(false);
+  const recognitionRef = useRef<{ stop: () => void } | null>(null);
+  const endChatRef = useRef<HTMLDivElement>(null);
 
-  // Smooth executive entry from right edge
-  useEffect(() => {
-    const enterTimer = setTimeout(() => setEntered(true), 120);
-    return () => clearTimeout(enterTimer);
-  }, []);
+  const sayText = useCallback(
+    async (text: string) => {
+      setBubble(text);
+      if (muted) return;
+      setIsSpeaking(true);
+      try {
+        await speakWithGani(text);
+      } catch {
+        // Fallback already handled inside voice helper
+      } finally {
+        setIsSpeaking(false);
+      }
+    },
+    [muted]
+  );
 
-  // Reset 3-hour inactivity tracker
-  useEffect(() => {
-    try {
-      setDoc(
-        doc(db, "gani_state", "admin_activity"),
-        {
-          lastAdminSeenAtMs: Date.now(),
-          updatedAt: new Date().toISOString(),
-        },
-        { merge: true }
-      ).catch(() => {});
-    } catch {
-      // ignore
-    }
-  }, []);
-
-  // Live reminders listener
-  useEffect(() => {
-    try {
-      const q = query(
-        collection(db, "gani_reminders"),
-        orderBy("createdAt", "desc")
-      );
-      const unsub = onSnapshot(
-        q,
-        (snap) => {
-          const rows: ReminderDoc[] = [];
-          snap.forEach((d) => {
-            const data = d.data();
-            if (!data?.done) {
-              rows.push({
-                id: d.id,
-                text: String(data?.text || ""),
-                done: Boolean(data?.done),
-                createdAt: Number(data?.createdAt || 0),
-              });
-            }
-          });
-          setReminders(rows);
-        },
-        () => {}
-      );
-      return () => unsub();
-    } catch {
-      return undefined;
-    }
-  }, []);
-
-  const say = (text: string) => {
-    setLastSpokenLine(text);
-    if (!voiceEnabled) return;
-    setIsSpeaking(true);
-    speakAsGani(text, {
-      lang: detectSpeechLang(text),
-      onEnd: () => setIsSpeaking(false),
+  // Fallback timer so intro always finishes cleanly even if event misses
+  const finishStandup = useCallback(() => {
+    setPhase((prev) => {
+      if (prev === "roam") return prev;
+      if (typeof window !== "undefined") {
+        posRef.current = {
+          x: Math.max(window.innerWidth - 280, 280),
+          y: Math.max(window.innerHeight - 310, 120),
+        };
+      }
+      return "roam";
     });
-  };
-
-  useEffect(() => {
-    if (greetedRef.current) return;
-    greetedRef.current = true;
-    const timer = setTimeout(() => {
-      say("Hey Mister! Nenu GANI. Mee name cheppandi!");
-    }, 750);
-    return () => clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages, showChat]);
+    if (phase !== "intro") return;
+    const timer = window.setTimeout(finishStandup, 6800);
+    return () => window.clearTimeout(timer);
+  }, [phase, finishStandup]);
 
-  const buildBriefingLine = (): string => {
-    const pendingUtr = context?.pendingUtrCount ?? 0;
-    const lowStock = context?.lowStockItems?.length ?? 0;
-    const revenue = context?.collectedRevenue ?? 0;
-    const remCount = reminders.length;
-    return `Ha Boss! Welcome back ${GANI_CONFIG.bossName}! Revenue ₹${revenue}, Pending UTRs ${pendingUtr}, Low stock ${lowStock}, Reminders ${remCount}. Em cheymantaru Boss?`;
-  };
+  // Organic curved-path whole-screen roaming engine ("GANI House")
+  useEffect(() => {
+    if (phase !== "roam" || !roamEnabled || chatOpen) return;
 
-  const navigateWithGlide = (tab: string) => {
-    if (!onNavigateTab) return;
-    setGlidingLeft(true);
-    onNavigateTab(tab);
-    setTimeout(() => setGlidingLeft(false), 1800);
-  };
+    let rafId = 0;
+    const winW = () => window.innerWidth;
+    const winH = () => window.innerHeight;
+    const leftSafe = () => (winW() >= 900 ? 255 : 16);
+    const charW = 215;
+    const charH = 265;
 
-  const sendMessage = async (rawText: string) => {
-    const text = rawText.trim();
-    if (!text || isLoading) return;
+    const pickTarget = () => {
+      const minX = leftSafe();
+      const maxX = Math.max(minX + 60, winW() - charW - 18);
+      const minY = 64;
+      const maxY = Math.max(minY + 60, winH() - charH - 18);
+      return {
+        x: minX + Math.random() * (maxX - minX),
+        y: minY + Math.random() * (maxY - minY),
+      };
+    };
 
-    setMessages((prev) => [...prev, { role: "user", content: text }]);
-    setInput("");
+    if (!initDoneRef.current) {
+      initDoneRef.current = true;
+      posRef.current = {
+        x: Math.max(leftSafe(), (winW() - charW) / 2),
+        y: Math.max(70, (winH() - charH) / 2),
+      };
+    }
 
-    if (!isBossVerified) {
-      if (isBossMatch(text)) {
-        setIsBossVerified(true);
-        const welcome = buildBriefingLine();
+    let startX = posRef.current.x;
+    let startY = posRef.current.y;
+    let target = pickTarget();
+    let ctrl1 = { x: startX, y: startY };
+    let ctrl2 = { x: target.x, y: target.y };
+    let segStart = performance.now();
+    let segDuration = 4200 + Math.random() * 2600;
+    let pauseUntil = 0;
+
+    const buildCurve = () => {
+      startX = posRef.current.x;
+      startY = posRef.current.y;
+      target = pickTarget();
+      const dx = target.x - startX;
+      const dy = target.y - startY;
+      const dist = Math.hypot(dx, dy) || 1;
+      const nx = -dy / dist;
+      const ny = dx / dist;
+      const bend = (Math.random() > 0.5 ? 1 : -1) * Math.min(220, dist * 0.42);
+
+      ctrl1 = {
+        x: startX + dx * 0.32 + nx * bend,
+        y: startY + dy * 0.32 + ny * bend,
+      };
+      ctrl2 = {
+        x: startX + dx * 0.68 - nx * (bend * 0.55),
+        y: startY + dy * 0.68 - ny * (bend * 0.55),
+      };
+      segStart = performance.now();
+      segDuration = Math.max(3600, Math.min(7200, dist * 7.2));
+    };
+
+    buildCurve();
+
+    const tick = (now: number) => {
+      if (pauseUntil > now) {
+        rafId = requestAnimationFrame(tick);
+        return;
+      }
+
+      const rawT = Math.min(1, (now - segStart) / segDuration);
+      // Smooth ease-in-out
+      const t = rawT < 0.5 ? 2 * rawT * rawT : 1 - Math.pow(-2 * rawT + 2, 2) / 2;
+
+      const x = cubicBezier(t, startX, ctrl1.x, ctrl2.x, target.x);
+      const y = cubicBezier(t, startY, ctrl1.y, ctrl2.y, target.y);
+
+      const moveDx = x - posRef.current.x;
+      posRef.current = { x, y };
+
+      if (containerRef.current) {
+        const clampedX = Math.max(
+          leftSafe(),
+          Math.min(winW() - charW - 12, x)
+        );
+        const clampedY = Math.max(54, Math.min(winH() - charH - 12, y));
+        containerRef.current.style.left = `${clampedX}px`;
+        containerRef.current.style.top = `${clampedY}px`;
+      }
+
+      // Gently face toward horizontal glide direction in 3D
+      if (Math.abs(moveDx) > 0.12) {
+        setFacingYaw(moveDx > 0 ? 0.38 : -0.38);
+      }
+
+      if (rawT >= 1) {
+        setFacingYaw(0);
+        pauseUntil = now + 1800 + Math.random() * 2400;
+        buildCurve();
+      }
+
+      rafId = requestAnimationFrame(tick);
+    };
+
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [phase, roamEnabled, chatOpen]);
+
+  useEffect(() => {
+    endChatRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages, chatOpen]);
+
+  const handleSend = useCallback(
+    async (rawText: string) => {
+      const text = rawText.trim();
+      if (!text || thinking) return;
+
+      setInputText("");
+      setMessages((prev) => [...prev, { role: "user", content: text }]);
+
+      // Security Boss gate
+      if (!verified) {
+        const norm = text.toLowerCase();
+        const ok = BOSS_ALIASES.some((alias) => norm.includes(alias));
+        if (ok) {
+          setVerified(true);
+          const welcome =
+            "Ha Boss! Welcome back Lenka Vardhan Sai! Nenu ready — em cheymantaru?";
+          setMessages((prev) => [
+            ...prev,
+            { role: "assistant", content: welcome },
+          ]);
+          await sayText(welcome);
+        } else {
+          const deny =
+            "Sorry, boss security match kaledhu. Mee correct name cheppandi!";
+          setMessages((prev) => [...prev, { role: "assistant", content: deny }]);
+          await sayText(deny);
+        }
+        return;
+      }
+
+      // Instant local admin navigation
+      const navTarget = detectLocalNavigation(text);
+      if (navTarget && onNavigate) {
+        onNavigate(navTarget);
+        const navReply = `Done Boss! ${navTarget.toUpperCase()} page open chesa. Inkemi cheymantaru?`;
         setMessages((prev) => [
           ...prev,
-          { role: "assistant", content: welcome },
+          { role: "assistant", content: navReply },
         ]);
-        say(welcome);
-      } else {
-        const deny =
-          "Sorry, meeru maa Boss kaadhu! LENKA STORES access locked undhi.";
-        setMessages((prev) => [...prev, { role: "assistant", content: deny }]);
-        say(deny);
-      }
-      return;
-    }
-
-    const localTab = detectLocalNavigation(text);
-    if (localTab) {
-      navigateWithGlide(localTab);
-      const navReply = `Done Boss! ${localTab.toUpperCase()} page open chesa. Inkemi cheymantaru?`;
-      setMessages((prev) => [
-        ...prev,
-        { role: "assistant", content: navReply },
-      ]);
-      say(navReply);
-      return;
-    }
-
-    setIsLoading(true);
-    try {
-      const mergedContext: GaniDashboardContext = {
-        ...context,
-        pendingReminders: reminders.map((r) => r.text),
-      };
-
-      const res = await fetch("/api/gani/chat", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          message: text,
-          history: messages.slice(-6),
-          context: mergedContext,
-        }),
-      });
-
-      const data = await res.json();
-      const reply =
-        data?.reply ||
-        data?.error ||
-        "Sorry Boss, ipudu small issue undhi. Oka sari malli cheppandi.";
-
-      setMessages((prev) => [...prev, { role: "assistant", content: reply }]);
-      say(reply);
-
-      if (data?.navigateTo) {
-        navigateWithGlide(String(data.navigateTo));
+        await sayText(navReply);
+        return;
       }
 
-      if (data?.reminderText) {
-        addDoc(collection(db, "gani_reminders"), {
-          text: String(data.reminderText),
-          done: false,
-          createdAt: Date.now(),
-        }).catch(() => {});
+      // Call GANI cloud brain
+      setThinking(true);
+      try {
+        const res = await fetch("/api/gani/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            message: text,
+            history: messages.slice(-8),
+            storeSnapshot: storeSnapshot || {},
+          }),
+        });
+        const data = await res.json();
+        const reply =
+          data?.reply || "Boss, temporary server issue vachindhi. Try again!";
+        if (data?.navigateTo && onNavigate) {
+          onNavigate(String(data.navigateTo));
+        }
+        setMessages((prev) => [...prev, { role: "assistant", content: reply }]);
+        await sayText(reply);
+      } catch {
+        const errText = "Boss, network check chesi malli try cheyandi.";
+        setMessages((prev) => [
+          ...prev,
+          { role: "assistant", content: errText },
+        ]);
+        await sayText(errText);
+      } finally {
+        setThinking(false);
       }
-    } catch {
-      const errReply =
-        "Boss, connection drop ayyindhi. Internet check chesi malli try cheyandi.";
-      setMessages((prev) => [
-        ...prev,
-        { role: "assistant", content: errReply },
-      ]);
-      say(errReply);
-    } finally {
-      setIsLoading(false);
-    }
-  };
+    },
+    [thinking, verified, messages, onNavigate, storeSnapshot, sayText]
+  );
 
   const toggleMic = () => {
-    if (isListening) {
-      stopListenRef.current?.();
-      setIsListening(false);
+    if (listening) {
+      recognitionRef.current?.stop();
+      setListening(false);
       return;
     }
 
-    if (!isSpeechRecognitionSupported()) {
-      setShowChat(true);
-      setMessages((prev) => [
-        ...prev,
-        {
-          role: "assistant",
-          content:
-            "Boss, ee browser lo mic support ledhu — Chrome / Edge use cheyandi.",
-        },
-      ]);
+    const w = window as unknown as {
+      SpeechRecognition?: new () => {
+        lang: string;
+        interimResults: boolean;
+        onresult: (e: {
+          results: ArrayLike<ArrayLike<{ transcript: string }>>;
+        }) => void;
+        onerror: () => void;
+        onend: () => void;
+        start: () => void;
+        stop: () => void;
+      };
+      webkitSpeechRecognition?: new () => {
+        lang: string;
+        interimResults: boolean;
+        onresult: (e: {
+          results: ArrayLike<ArrayLike<{ transcript: string }>>;
+        }) => void;
+        onerror: () => void;
+        onend: () => void;
+        start: () => void;
+        stop: () => void;
+      };
+    };
+
+    const SR = w.SpeechRecognition || w.webkitSpeechRecognition;
+    if (!SR) {
+      setBubble("Boss, browser mic support ledhu — chat box lo type cheyandi.");
+      setChatOpen(true);
       return;
     }
 
-    stopGaniVoice();
-    setIsSpeaking(false);
-    setIsListening(true);
-    setShowStage(true);
-
-    stopListenRef.current = startListeningOnce({
-      lang: "en-IN",
-      onResult: (transcript) => {
-        setIsListening(false);
-        sendMessage(transcript);
-      },
-      onError: () => setIsListening(false),
-      onEnd: () => setIsListening(false),
-    });
+    const rec = new SR();
+    rec.lang = "en-IN";
+    rec.interimResults = false;
+    rec.onresult = (e) => {
+      const heard = e.results?.[0]?.[0]?.transcript || "";
+      if (heard) handleSend(heard);
+    };
+    rec.onerror = () => setListening(false);
+    rec.onend = () => setListening(false);
+    recognitionRef.current = rec;
+    setListening(true);
+    rec.start();
   };
 
-  const hasAlerts =
-    (context?.pendingUtrCount ?? 0) > 0 ||
-    (context?.lowStockItems?.length ?? 0) > 0;
+  const animMode: GaniAnimMode =
+    phase === "intro" ? "standup" : isSpeaking || thinking ? "talk" : "roam";
 
-  if (!showStage) {
-    return (
-      <div className="fixed bottom-4 right-4 z-50 flex items-center gap-2">
-        <button
-          type="button"
-          onClick={toggleMic}
-          title="Speak to GANI"
-          className={`h-11 w-11 rounded-full flex items-center justify-center border shadow-xl transition-all ${
-            isListening
-              ? "bg-red-600 border-red-300 text-white animate-pulse"
-              : "bg-[#1A1322]/95 border-[#472847] text-[#E9D5FF] hover:border-[#C084FC]"
-          }`}
-        >
-          {isListening ? (
-            <MicOff className="w-4 h-4" />
-          ) : (
-            <Mic className="w-4 h-4" />
-          )}
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setShowStage(true)}
-          className={`flex items-center gap-2 rounded-full px-4 py-2.5 border backdrop-blur-md shadow-[0_12px_35px_rgba(0,0,0,0.55)] transition-all hover:scale-[1.03] ${
-            hasAlerts
-              ? "bg-[#2E1A2E]/95 border-[#FFD54A]/70 text-[#F8F6FA]"
-              : "bg-[#1A1322]/95 border-[#C084FC]/60 text-[#F8F6FA]"
-          }`}
-        >
-          <span className="relative flex h-2.5 w-2.5">
-            <span
-              className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${
-                hasAlerts ? "bg-[#FFD54A]" : "bg-[#C084FC]"
-              }`}
-            />
-            <span
-              className={`relative inline-flex rounded-full h-2.5 w-2.5 ${
-                hasAlerts ? "bg-[#FFD54A]" : "bg-[#C084FC]"
-              }`}
-            />
-          </span>
-          <span className="text-xs font-black tracking-wider">GANI</span>
-        </button>
-      </div>
-    );
-  }
+  const isIntro = phase === "intro";
 
   return (
     <>
-      {/* Optional Chat Drawer (Neatly beside GANI, never collides!) */}
-      {showChat && (
-        <div className="fixed bottom-4 right-[270px] z-[60] hidden sm:flex w-[360px] max-h-[58vh] flex-col rounded-2xl border border-[#472847] bg-[#131018]/95 backdrop-blur-xl shadow-[0_24px_80px_rgba(0,0,0,0.7)] overflow-hidden text-[#F8F6FA]">
-          <div className="flex items-center justify-between px-3.5 py-2.5 border-b border-[#472847]/80 bg-[#23152A]">
-            <span className="text-xs font-bold tracking-wide text-[#F3E8FF]">
-              GANI Transcript &amp; Live Chat
+      {/* GANI Floating 3D Character (Center 2/4 screen on open -> Whole-screen organic roam) */}
+      <div
+        ref={containerRef}
+        className="fixed z-40 flex flex-col items-center pointer-events-none"
+        style={
+          isIntro
+            ? {
+                left: "50%",
+                top: "50%",
+                transform: "translate(-50%, -50%)",
+                width: "min(440px, 52vw)",
+                height: "min(560px, 56vh)",
+                transition: "all 0.9s cubic-bezier(0.22, 1, 0.36, 1)",
+              }
+            : chatOpen
+              ? {
+                  right: "20px",
+                  bottom: "20px",
+                  left: "auto",
+                  top: "auto",
+                  width: "215px",
+                  height: "275px",
+                  transition: "all 0.7s cubic-bezier(0.22, 1, 0.36, 1)",
+                }
+              : {
+                  width: "215px",
+                  height: "265px",
+                  left: `${posRef.current.x || 320}px`,
+                  top: `${posRef.current.y || 220}px`,
+                  transition: "width 0.7s ease, height 0.7s ease",
+                }
+        }
+      >
+        {/* Compact speech bubble */}
+        <div className="mb-1 max-w-[260px] rounded-xl border border-[#472847] bg-[#16101B]/90 px-3 py-1.5 text-center text-[11px] leading-snug text-[#F8F6FA] shadow-lg backdrop-blur-md">
+          <span className="mr-1 font-semibold text-[#FFD54A]">
+            {verified ? "GANI" : "SECURITY"}:
+          </span>
+          {bubble.length > 105 ? `${bubble.slice(0, 102)}...` : bubble}
+        </div>
+
+        {/* Fixed non-shrinking 3D Viewport */}
+        <div className="relative w-full flex-1 min-h-0 pointer-events-auto">
+          <Gani3DAvatar
+            mode={animMode}
+            isSpeaking={isSpeaking || thinking}
+            facingYaw={facingYaw}
+            onStandupComplete={finishStandup}
+          />
+        </div>
+
+        {/* Mini Control Pill */}
+        <div className="mt-1 flex items-center gap-1.5 rounded-full border border-[#472847] bg-[#1A1120]/95 px-2.5 py-1 shadow-lg pointer-events-auto">
+          <button
+            type="button"
+            onClick={toggleMic}
+            title="Voice Talk"
+            className={`flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium transition ${
+              listening
+                ? "bg-[#FFD54A] text-[#101316]"
+                : "bg-[#2B0B3D] text-[#F8F6FA] hover:bg-[#3B1254]"
+            }`}
+          >
+            {listening ? <MicOff size={12} /> : <Mic size={12} />}
+            {listening ? "Stop" : "Talk"}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setChatOpen((o) => !o)}
+            title="Chat Transcript"
+            className="rounded-full p-1.5 text-[#D8CEE0] hover:bg-[#2E1A2E] hover:text-[#FFD54A]"
+          >
+            <MessageSquare size={13} />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              if (!muted) stopGaniSpeech();
+              setMuted((m) => !m);
+            }}
+            title={muted ? "Unmute" : "Mute"}
+            className="rounded-full p-1.5 text-[#D8CEE0] hover:bg-[#2E1A2E] hover:text-[#FFD54A]"
+          >
+            {muted ? <VolumeX size={13} /> : <Volume2 size={13} />}
+          </button>
+
+          {!isIntro && (
+            <button
+              type="button"
+              onClick={() => setRoamEnabled((r) => !r)}
+              title={roamEnabled ? "Stay Here" : "Free Roam"}
+              className="rounded-full p-1.5 text-[#D8CEE0] hover:bg-[#2E1A2E] hover:text-[#FFD54A]"
+            >
+              {roamEnabled ? <Pause size={13} /> : <Move size={13} />}
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Collapsible Transcript & Chat Drawer */}
+      {chatOpen && (
+        <div className="fixed bottom-4 right-[245px] z-50 flex h-[430px] w-[330px] max-w-[90vw] flex-col overflow-hidden rounded-2xl border border-[#472847] bg-[#120E17]/95 shadow-2xl backdrop-blur-xl">
+          <div className="flex items-center justify-between border-b border-[#472847] bg-[#1C1223] px-4 py-2.5">
+            <span className="text-xs font-semibold tracking-wide text-[#FFD54A]">
+              GANI Transcript & Live Chat
             </span>
             <button
               type="button"
-              onClick={() => setShowChat(false)}
-              className="p-1 rounded-lg hover:bg-white/10 text-[#D8CEE0]"
+              onClick={() => setChatOpen(false)}
+              className="rounded-md p-1 text-[#C4B8CC] hover:bg-[#2E1A2E] hover:text-white"
             >
-              <X className="w-4 h-4" />
+              <X size={14} />
             </button>
           </div>
 
-          <div className="flex-1 overflow-y-auto px-3 py-2.5 space-y-2 min-h-[180px] max-h-[38vh]">
-            {messages.map((m, idx) => (
+          <div className="flex-1 space-y-2.5 overflow-y-auto p-3">
+            {messages.map((m, i) => (
               <div
-                key={idx}
+                key={i}
                 className={`flex ${
                   m.role === "user" ? "justify-end" : "justify-start"
                 }`}
               >
                 <div
-                  className={`max-w-[85%] rounded-2xl px-3 py-1.5 text-xs leading-relaxed whitespace-pre-wrap ${
+                  className={`max-w-[85%] rounded-2xl px-3 py-2 text-xs leading-relaxed ${
                     m.role === "user"
-                      ? "bg-[#3B1254] border border-[#C084FC]/40 text-white rounded-br-sm"
-                      : "bg-[#1D1626] border border-[#472847] text-[#E8E1EE] rounded-bl-sm"
+                      ? "bg-[#3B1254] text-[#F8F6FA]"
+                      : "border border-[#472847] bg-[#1D1425] text-[#E6DFEC]"
                   }`}
                 >
                   {m.content}
                 </div>
               </div>
             ))}
-            {isLoading && (
-              <div className="text-xs text-[#C084FC] flex items-center gap-1.5 px-1">
-                <Sparkles className="w-3.5 h-3.5 animate-spin" />
+            {thinking && (
+              <div className="text-[11px] italic text-[#C084FC]">
                 GANI thinking...
               </div>
             )}
-            <div ref={messagesEndRef} />
+            <div ref={endChatRef} />
           </div>
-
-          {isBossVerified && reminders.length > 0 && (
-            <div className="mx-3 mb-1.5 px-2.5 py-1 rounded-lg bg-[#FFD54A]/10 border border-[#FFD54A]/35 flex items-center gap-1.5 text-[10px] text-[#FFD54A]">
-              <Bell className="w-3 h-3 shrink-0" />
-              <span className="truncate">{reminders[0].text}</span>
-            </div>
-          )}
 
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              sendMessage(input);
+              handleSend(inputText);
             }}
-            className="p-2 border-t border-[#472847]/80 bg-[#0F0C14] flex items-center gap-1.5"
+            className="flex items-center gap-2 border-t border-[#472847] bg-[#17101E] p-2.5"
           >
             <input
-              type="text"
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              placeholder={
-                isBossVerified
-                  ? "Ask GANI anything..."
-                  : "Boss name (Lenka Vardhan Sai)..."
-              }
-              className="flex-1 bg-[#1A1423] border border-[#472847] focus:border-[#C084FC] outline-none rounded-xl px-3 py-2 text-xs text-[#F8F6FA] placeholder:text-[#C4B8CC]/50"
+              value={inputText}
+              onChange={(e) => setInputText(e.target.value)}
+              placeholder="Ask GANI anything (store or world)..."
+              className="flex-1 rounded-xl border border-[#472847] bg-[#100C15] px-3 py-2 text-xs text-[#F8F6FA] placeholder-[#8E7D9B] outline-none focus:border-[#C084FC]"
             />
             <button
               type="submit"
-              disabled={isLoading || !input.trim()}
-              className="h-9 w-9 shrink-0 rounded-xl flex items-center justify-center bg-[#2B0B3D] hover:bg-[#3B1254] border border-[#C084FC]/40 text-white disabled:opacity-40"
+              disabled={thinking || !inputText.trim()}
+              className="rounded-xl bg-[#2B0B3D] p-2 text-[#FFD54A] transition hover:bg-[#3B1254] disabled:opacity-40"
             >
-              <Send className="w-4 h-4" />
+              <Send size={14} />
             </button>
           </form>
         </div>
       )}
-
-      {/* Executive Anchored Full-Body 3D GANI (Fixed height, NEVER shrinks or overlaps!) */}
-      <div
-        className="fixed bottom-3 z-50 flex flex-col items-center pointer-events-none transition-transform duration-[1100ms] ease-out"
-        style={{
-          right: "16px",
-          transform: !entered
-            ? "translateX(360px)"
-            : glidingLeft
-            ? "translateX(-110px)"
-            : "translateX(0px)",
-        }}
-      >
-        {/* Clean Separated Speech Bubble (Above head, NEVER overlaps Po!) */}
-        {!showChat && (
-          <div className="pointer-events-auto shrink-0 w-[235px] mb-2 px-3 py-2 rounded-2xl border border-[#C084FC]/45 bg-[#150E1E]/90 backdrop-blur-lg shadow-[0_12px_32px_rgba(0,0,0,0.5)] text-[11px] leading-snug text-[#F3E8FF] text-center">
-            <div className="flex items-center justify-center gap-1 mb-0.5 text-[9px] font-bold uppercase tracking-wider text-[#FFD54A]">
-              {isBossVerified ? (
-                <>
-                  <ShieldCheck className="w-3 h-3 text-emerald-400" />
-                  <span className="text-emerald-300">GANI • Boss Verified</span>
-                </>
-              ) : (
-                <>
-                  <Lock className="w-3 h-3" />
-                  <span>GANI • Security Check</span>
-                </>
-              )}
-            </div>
-            <p className="line-clamp-3">
-              {isListening ? "Listening... cheppandi Boss!" : lastSpokenLine}
-            </p>
-          </div>
-        )}
-
-        {/* Fixed-Size Borderless 3D Body (Never shrinks!) */}
-        <div className="pointer-events-auto shrink-0 relative w-[240px] h-[270px]">
-          <div
-            aria-hidden="true"
-            className={`pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 w-36 h-10 rounded-full blur-2xl opacity-60 transition-colors ${
-              isListening
-                ? "bg-sky-400"
-                : isSpeaking
-                ? "bg-fuchsia-400"
-                : isBossVerified
-                ? "bg-purple-500"
-                : "bg-amber-400"
-            }`}
-          />
-          <Gani3DAvatar
-            modelUrl={GANI_3D_MODEL_URL}
-            isSpeaking={isSpeaking}
-            isListening={isListening}
-            isBossVerified={isBossVerified}
-            onTapBody={() => setShowChat((v) => !v)}
-          />
-        </div>
-
-        {/* Slim Executive Control Pill */}
-        <div className="pointer-events-auto shrink-0 -mt-2 flex items-center gap-1 px-2 py-1 rounded-full border border-[#472847]/90 bg-[#140F1C]/92 backdrop-blur-xl shadow-[0_12px_35px_rgba(0,0,0,0.6)]">
-          <button
-            type="button"
-            onClick={toggleMic}
-            className={`flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-bold transition-all ${
-              isListening
-                ? "bg-red-600 text-white animate-pulse"
-                : "bg-[#2B0B3D] hover:bg-[#3B1254] text-[#F8F6FA] border border-[#C084FC]/45"
-            }`}
-          >
-            {isListening ? (
-              <>
-                <MicOff className="w-3.5 h-3.5" /> Stop
-              </>
-            ) : (
-              <>
-                <Mic className="w-3.5 h-3.5" /> Talk
-              </>
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setShowChat((v) => !v)}
-            title="Open Chat Board"
-            className={`p-1.5 rounded-full transition-colors ${
-              showChat
-                ? "bg-[#C084FC]/30 text-white"
-                : "text-[#D8CEE0] hover:bg-white/10"
-            }`}
-          >
-            <MessageSquare className="w-3.5 h-3.5" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              if (voiceEnabled) stopGaniVoice();
-              setVoiceEnabled((v) => !v);
-            }}
-            title="Voice On/Off"
-            className="p-1.5 rounded-full text-[#D8CEE0] hover:bg-white/10"
-          >
-            {voiceEnabled ? (
-              <Volume2 className="w-3.5 h-3.5" />
-            ) : (
-              <VolumeX className="w-3.5 h-3.5 opacity-50" />
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setShowStage(false)}
-            title="Hide to Pill"
-            className="p-1.5 rounded-full text-[#D8CEE0] hover:bg-white/10"
-          >
-            <Minimize2 className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      </div>
     </>
   );
 }
