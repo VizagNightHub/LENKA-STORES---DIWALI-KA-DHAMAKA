@@ -118,8 +118,12 @@ export const AdminSidebar = ({
       {/* Brand Header */}
       <div className="flex items-center justify-between gap-2 border-b border-[#472847] px-5 py-5">
         <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-2xl border border-[#472847] bg-[#2B0B3D] text-[#FFD54A] shadow-[0_6px_18px_rgba(43,11,61,0.6)]">
-            <ShieldCheck className="h-5 w-5" />
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[#1F2937] bg-white p-0.5 shadow-sm">
+            <img
+              src="/images/lenka-stores.png"
+              alt="LENKA STORES Logo"
+              className="h-full w-full object-contain"
+            />
           </div>
           <div>
             <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#FFD54A]">
