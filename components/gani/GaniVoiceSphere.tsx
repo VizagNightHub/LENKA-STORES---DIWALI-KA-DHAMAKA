@@ -22,10 +22,10 @@ const STATE_CONFIG: Record<
   VoiceState,
   { hex: number; rotSpeed: number; rippleAmp: number; breathAmp: number }
 > = {
-  standby: { hex: 0x00c8ff, rotSpeed: 0.16, rippleAmp: 0.04, breathAmp: 0.032 },
-  listening: { hex: 0x00c8ff, rotSpeed: 0.28, rippleAmp: 0.26, breathAmp: 0.04 },
-  thinking: { hex: 0xaa6eff, rotSpeed: 0.72, rippleAmp: 0.095, breathAmp: 0.05 },
-  speaking: { hex: 0x00ffbe, rotSpeed: 0.34, rippleAmp: 0.28, breathAmp: 0.045 },
+  standby: { hex: 0xff8c1a, rotSpeed: 0.16, rippleAmp: 0.04, breathAmp: 0.032 },
+  listening: { hex: 0xffd166, rotSpeed: 0.3, rippleAmp: 0.28, breathAmp: 0.045 },
+  thinking: { hex: 0xaa6eff, rotSpeed: 0.78, rippleAmp: 0.11, breathAmp: 0.05 },
+  speaking: { hex: 0xff9f1c, rotSpeed: 0.38, rippleAmp: 0.3, breathAmp: 0.045 },
   error: { hex: 0xff4d4f, rotSpeed: 0.1, rippleAmp: 0.03, breathAmp: 0.025 },
 };
 
@@ -47,19 +47,18 @@ const VERTEX_SHADER = `
     float breath = sin(uTime * 1.45) * uBreathAmp * motion;
     float waveA = sin(dir.x * 5.2 + uTime * 2.6 + aSeed * 6.2831);
     float waveB = cos(dir.y * 5.8 - uTime * 2.1 + dir.z * 4.0);
-    float ripple = (waveA * 0.55 + waveB * 0.45) * (uRippleAmp * (0.35 + uAudio * 1.65)) * motion;
+    float ripple = (waveA * 0.55 + waveB * 0.45) * (uRippleAmp * (0.35 + uAudio * 1.7)) * motion;
 
     vec3 displaced = position * (1.0 + breath + ripple);
     vec4 mvPosition = modelViewMatrix * vec4(displaced, 1.0);
     gl_Position = projectionMatrix * mvPosition;
 
-    // Front dots larger and brighter than back dots
-    float depthNorm = clamp((mvPosition.z + 3.9) / 2.2, 0.12, 1.0);
+    float depthNorm = clamp((mvPosition.z + 3.9) / 2.2, 0.14, 1.0);
     vDepth = depthNorm;
-    vPulse = 0.65 + 0.35 * sin(uTime * 3.0 + aSeed * 12.0) * motion + uAudio * 0.45;
+    vPulse = 0.68 + 0.32 * sin(uTime * 3.0 + aSeed * 12.0) * motion + uAudio * 0.48;
 
-    float sizeFactor = 0.55 + depthNorm * 1.15;
-    gl_PointSize = uPointBase * sizeFactor * (3.2 / max(-mvPosition.z, 1.0));
+    float sizeFactor = 0.55 + depthNorm * 1.2;
+    gl_PointSize = uPointBase * sizeFactor * (3.25 / max(-mvPosition.z, 1.0));
   }
 `;
 
@@ -73,12 +72,11 @@ const FRAGMENT_SHADER = `
     float dist = length(uv);
     if (dist > 0.5) discard;
 
-    // Soft bloom falloff
     float core = smoothstep(0.5, 0.06, dist);
-    float halo = pow(max(0.0, 1.0 - dist * 2.0), 2.4) * 0.85;
-    float alpha = (core * 0.65 + halo * 0.55) * (0.18 + vDepth * 0.82) * clamp(vPulse, 0.4, 1.35);
+    float halo = pow(max(0.0, 1.0 - dist * 2.0), 2.3) * 0.9;
+    float alpha = (core * 0.68 + halo * 0.58) * (0.2 + vDepth * 0.8) * clamp(vPulse, 0.42, 1.38);
 
-    vec3 tint = mix(uColor, vec3(1.0), core * vDepth * 0.35);
+    vec3 tint = mix(uColor, vec3(1.0, 0.95, 0.85), core * vDepth * 0.42);
     gl_FragColor = vec4(tint, alpha);
   }
 `;
@@ -155,10 +153,10 @@ export function GaniVoiceSphere({
     const container = containerRef.current;
     if (!container) return;
 
-    const width = Math.max(container.clientWidth, 180);
-    const height = Math.max(container.clientHeight, compact ? 150 : 280);
-    const isSmall = compact || width < 520;
-    const dotCount = isSmall ? 900 : 1800;
+    const width = Math.max(container.clientWidth, 240);
+    const height = Math.max(container.clientHeight, compact ? 215 : 340);
+    const isMobileSmall = width < 400 && !compact;
+    const dotCount = compact ? 1300 : isMobileSmall ? 950 : 1800;
 
     const reducedMotionQuery = window.matchMedia(
       "(prefers-reduced-motion: reduce)"
@@ -169,7 +167,6 @@ export function GaniVoiceSphere({
     };
     reducedMotionQuery.addEventListener?.("change", onMotionChange);
 
-    // Renderer
     const renderer = new THREE.WebGLRenderer({
       antialias: true,
       alpha: true,
@@ -181,12 +178,10 @@ export function GaniVoiceSphere({
     container.innerHTML = "";
     container.appendChild(renderer.domElement);
 
-    // Scene & Camera
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 20);
-    camera.position.set(0, 0, compact ? 3.8 : 4.2);
+    camera.position.set(0, 0, compact ? 3.55 : 4.0);
 
-    // Fibonacci glowing dot sphere
     const { positions, seeds } = createFibonacciPoints(dotCount, 1.0);
     const sphereGeo = new THREE.BufferGeometry();
     sphereGeo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
@@ -201,7 +196,7 @@ export function GaniVoiceSphere({
         uAudio: { value: 0 },
         uRippleAmp: { value: STATE_CONFIG[stateRef.current].rippleAmp },
         uBreathAmp: { value: STATE_CONFIG[stateRef.current].breathAmp },
-        uPointBase: { value: isSmall ? 4.4 : 5.6 },
+        uPointBase: { value: compact ? 5.2 : 6.0 },
         uReducedMotion: { value: reducedMotion },
         uColor: { value: currentColor },
       },
@@ -215,12 +210,11 @@ export function GaniVoiceSphere({
     const spherePoints = new THREE.Points(sphereGeo, sphereMat);
     scene.add(spherePoints);
 
-    // Two thin segmented counter-rotating HUD rings
     const innerRingGeo = createSegmentedRing(1.24, 10, 0.34);
     const innerRingMat = new THREE.LineBasicMaterial({
       color: currentColor.clone(),
       transparent: true,
-      opacity: 0.45,
+      opacity: 0.55,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
@@ -232,7 +226,7 @@ export function GaniVoiceSphere({
     const outerRingMat = new THREE.LineBasicMaterial({
       color: currentColor.clone(),
       transparent: true,
-      opacity: 0.28,
+      opacity: 0.35,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
@@ -241,11 +235,10 @@ export function GaniVoiceSphere({
     outerRing.rotation.y = Math.PI * 0.14;
     scene.add(outerRing);
 
-    // Resize handling
     const handleResize = () => {
       if (!container) return;
-      const w = Math.max(container.clientWidth, 160);
-      const h = Math.max(container.clientHeight, compact ? 140 : 220);
+      const w = Math.max(container.clientWidth, 200);
+      const h = Math.max(container.clientHeight, compact ? 200 : 280);
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
@@ -254,14 +247,12 @@ export function GaniVoiceSphere({
     const resizeObserver = new ResizeObserver(handleResize);
     resizeObserver.observe(container);
 
-    // Pause when tab hidden
     let isHidden = document.hidden;
     const handleVisibility = () => {
       isHidden = document.hidden;
     };
     document.addEventListener("visibilitychange", handleVisibility);
 
-    // Animation loop
     let rafId = 0;
     let lastTime = performance.now();
     let elapsed = 0;
@@ -280,9 +271,12 @@ export function GaniVoiceSphere({
       if (!ctx) return;
 
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const cssW = Math.max(canvas.clientWidth, 180);
-      const cssH = compact ? 28 : 44;
-      if (canvas.width !== Math.floor(cssW * dpr) || canvas.height !== Math.floor(cssH * dpr)) {
+      const cssW = Math.max(canvas.clientWidth, 220);
+      const cssH = compact ? 36 : 48;
+      if (
+        canvas.width !== Math.floor(cssW * dpr) ||
+        canvas.height !== Math.floor(cssH * dpr)
+      ) {
         canvas.width = Math.floor(cssW * dpr);
         canvas.height = Math.floor(cssH * dpr);
       }
@@ -292,35 +286,35 @@ export function GaniVoiceSphere({
 
       const freq = frequencyDataRef?.current;
       const gap = 2;
-      const barW = Math.max(1.5, (cssW - gap * (bars - 1)) / bars);
+      const barW = Math.max(2, (cssW - gap * (bars - 1)) / bars);
       const midY = cssH / 2;
 
       for (let i = 0; i < bars; i++) {
         const normPos = i / (bars - 1);
-        const centerWeight = 1 - Math.abs(normPos - 0.5) * 1.45;
-        const envelope = Math.max(0.18, centerWeight);
+        const centerWeight = 1 - Math.abs(normPos - 0.5) * 1.4;
+        const envelope = Math.max(0.2, centerWeight);
 
         let targetVal = 0.08 * envelope;
         if (active) {
           if (freq && freq.length > 0) {
             const idx = Math.floor(
-              (Math.abs(normPos - 0.5) * 2) * Math.min(freq.length - 1, 48)
+              Math.abs(normPos - 0.5) * 2 * Math.min(freq.length - 1, 48)
             );
-            targetVal = Math.max(0.1, (freq[idx] / 255) * envelope * 1.15);
+            targetVal = Math.max(0.12, (freq[idx] / 255) * envelope * 1.2);
           } else {
             const wave =
               0.55 +
               0.45 *
                 Math.sin(elapsed * 7.2 + i * 0.38) *
                 Math.cos(elapsed * 3.1 - i * 0.21);
-            targetVal = Math.max(0.1, (0.14 + level * 0.92 * wave) * envelope);
+            targetVal = Math.max(0.12, (0.16 + level * 0.94 * wave) * envelope);
           }
         } else if (stateRef.current === "thinking") {
           const wave = 0.5 + 0.5 * Math.sin(elapsed * 5.0 + i * 0.32);
-          targetVal = (0.16 + wave * 0.32) * envelope;
+          targetVal = (0.18 + wave * 0.34) * envelope;
         } else if (stateRef.current === "standby") {
           const wave = 0.5 + 0.5 * Math.sin(elapsed * 1.8 + i * 0.24);
-          targetVal = (0.08 + wave * 0.12) * envelope;
+          targetVal = (0.09 + wave * 0.14) * envelope;
         }
 
         smoothedBars[i] += (targetVal - smoothedBars[i]) * 0.22;
@@ -328,7 +322,7 @@ export function GaniVoiceSphere({
         const x = i * (barW + gap);
 
         ctx.fillStyle = hexCss;
-        ctx.globalAlpha = 0.35 + Math.min(smoothedBars[i], 1) * 0.65;
+        ctx.globalAlpha = 0.38 + Math.min(smoothedBars[i], 1) * 0.62;
         ctx.fillRect(x, midY - barH / 2, barW, barH);
       }
       ctx.globalAlpha = 1;
@@ -346,7 +340,6 @@ export function GaniVoiceSphere({
       elapsed += dt;
 
       const cfg = STATE_CONFIG[stateRef.current];
-      // Smooth ~0.5s transition factor
       const lerpFactor = 1 - Math.exp(-dt * 6.0);
 
       targetColor.setHex(cfg.hex);
@@ -407,14 +400,14 @@ export function GaniVoiceSphere({
         ref={containerRef}
         className={
           compact
-            ? "relative w-full h-[155px] overflow-hidden"
-            : "relative w-full max-w-[540px] h-[300px] sm:h-[380px] overflow-hidden"
+            ? "relative w-full h-[225px] overflow-hidden"
+            : "relative w-full max-w-[600px] h-[340px] sm:h-[420px] overflow-hidden"
         }
       />
-      <div className={compact ? "w-full px-3 pb-1" : "w-full max-w-[500px] px-4 pt-2"}>
+      <div className={compact ? "w-full px-4 pb-1" : "w-full max-w-[540px] px-4 pt-2"}>
         <canvas
           ref={waveCanvasRef}
-          className={compact ? "w-full h-[28px] block" : "w-full h-[44px] block"}
+          className={compact ? "w-full h-[36px] block" : "w-full h-[48px] block"}
         />
       </div>
     </div>
