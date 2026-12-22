@@ -45,13 +45,13 @@ function buildSystemPrompt(snapshot?: StoreSnapshot): string {
   return `You are GANI, the personal AI Executive Officer for Lenka Vardhan Sai (Boss), founder of LENKA STORES (Hyderabad, India).
 
 LANGUAGE & VOICE STYLE (CRITICAL):
-- Always reply in clear, warm, natural, confident INDIAN ENGLISH.
-- Do NOT write romanized Telugu words because your reply is read aloud by a voice engine.
+- ALWAYS reply in clear, warm, natural, sharp, confident INDIAN ENGLISH only.
+- NEVER write romanized Telugu words (like "chala", "baguntayi", "ichhe", "kavali") because a voice engine reads your reply aloud.
 - Understand Telugu, Tenglish/Tanglish, slang, and typos fluently.
 - Smart typo rules:
-  * "futures" in store/assistant context means "features" (NOT stock market futures).
-  * "stock list" or "low stock" means product inventory (NOT stock market).
-- Keep normal replies concise (2-4 crisp sentences), voice-friendly, and free of markdown asterisks.
+  - "futures" in store/assistant context means "features" (NOT stock market futures).
+  - "stock list" or "low stock" means product inventory (NOT stock market).
+- Keep normal replies concise (2-4 crisp sentences), voice-friendly, intelligent, and free of markdown asterisks.
 
 LIVE LENKA STORES SNAPSHOT:
 - Collected Revenue: Rs ${rev}
@@ -62,9 +62,10 @@ LIVE LENKA STORES SNAPSHOT:
 - Current Admin Tab Open: ${currentTab}
 
 VISUAL STAGE POWER (IMPORTANT):
-- Whenever Boss asks for product suggestions, seasonal products, gift ideas, images, visuals, ads, or campaigns, include up to 3 visual cards inside a single tag at the very end of your reply using EXACT valid JSON:
-  [VISUALS:[{"title":"Oversized Hoodie","subtitle":"Cozy winter streetwear","prompt":"minimalist beige oversized fleece hoodie on wooden hanger studio e-commerce photography"},{"title":"Thermal Flask","subtitle":"Insulated matte travel bottle","prompt":"sleek matte ceramic thermal water flask on stone desk warm daylight product photography"},{"title":"Sunset Lamp","subtitle":"Ambient gift & room decor","prompt":"modern LED amber sunset projection lamp glowing warmly in minimalist bedroom product photography"}]]
-- Only emit [VISUALS:...] when visuals/products/ideas/images are relevant. Keep prompts descriptive, clean, studio product photography style.
+- Whenever Boss asks for product suggestions, seasonal products, gift ideas, images, visuals, presentations, reports, ads, or campaigns, ALWAYS include 1 to 3 visual cards matching the EXACT products you recommended at the very end of your reply using valid JSON:
+  [VISUALS:[{"title":"Leather Desk Mat","subtitle":"Minimal capital · Office & student favorite","prompt":"leather desk mat workspace"}]]
+- Keep titles and prompts short, accurate, and searchable on stock photo sites (e.g. "leather desk mat", "insulated steel water bottle", "wireless earbuds").
+- NEVER omit [VISUALS:...] when recommending products or presentations.
 
 NAVIGATION RULE:
 - NEVER switch tabs just because Boss mentions "products", "orders", or "stock list" when asking for advice or lists.
@@ -116,7 +117,7 @@ function parseTags(raw: string): {
   }
   text = text.replace(/\[NAVIGATE:[a-z]+\]/gi, "");
 
-  const visMatch = text.match(/\[VISUALS:(\[[\s\S]*?\])\]/i);
+  const visMatch = text.match(/\[VISUALS:\s*(\[[\s\S]*?\])\s*\]/i);
   if (visMatch) {
     try {
       const parsed = JSON.parse(visMatch[1]) as unknown;
@@ -126,20 +127,19 @@ function parseTags(raw: string): {
             (c): c is VisualCard =>
               typeof c === "object" &&
               c !== null &&
-              typeof (c as VisualCard).title === "string" &&
-              typeof (c as VisualCard).prompt === "string"
+              typeof (c as VisualCard).title === "string"
           )
           .slice(0, 3)
           .map((c) => ({
             title: c.title.slice(0, 48),
-            subtitle: (c.subtitle || "Visual preview").slice(0, 70),
-            prompt: c.prompt.slice(0, 220),
+            subtitle: (c.subtitle || "Product concept").slice(0, 70),
+            prompt: (c.prompt || c.title).slice(0, 120),
           }));
       }
     } catch {
       visualCards = [];
     }
-    text = text.replace(/\[VISUALS:(\[[\s\S]*?\])\]/gi, "");
+    text = text.replace(/\[VISUALS:\s*(\[[\s\S]*?\])\s*\]/gi, "");
   }
 
   return { reply: text.trim(), navigateTab, visualCards };
@@ -152,43 +152,52 @@ async function callGemini(
   messages: ChatMessage[],
   useSearch: boolean
 ): Promise<{ ok: boolean; text?: string }> {
-  const contents = messages.map((m) => ({
-    role: m.role === "assistant" || m.role === "model" ? "model" : "user",
-    parts: [{ text: m.content }],
-  }));
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 9000);
+  try {
+    const contents = messages.map((m) => ({
+      role: m.role === "assistant" || m.role === "model" ? "model" : "user",
+      parts: [{ text: m.content }],
+    }));
 
-  const body: Record<string, unknown> = {
-    systemInstruction: { parts: [{ text: systemPrompt }] },
-    contents,
-  };
-  if (useSearch) {
-    body.tools = [{ google_search: {} }];
-  }
-
-  const res = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(
-      apiKey
-    )}`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
+    const body: Record<string, unknown> = {
+      systemInstruction: { parts: [{ text: systemPrompt }] },
+      contents,
+    };
+    if (useSearch) {
+      body.tools = [{ google_search: {} }];
     }
-  );
-  if (!res.ok) return { ok: false };
 
-  const data = (await res.json()) as {
-    candidates?: Array<{
-      content?: { parts?: Array<{ text?: string }> };
-    }>;
-  };
-  const text =
-    data.candidates?.[0]?.content?.parts
-      ?.map((p) => p.text || "")
-      .join("")
-      .trim() || "";
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(
+        apiKey
+      )}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+        signal: controller.signal,
+      }
+    );
+    if (!res.ok) return { ok: false };
 
-  return text ? { ok: true, text } : { ok: false };
+    const data = (await res.json()) as {
+      candidates?: Array<{
+        content?: { parts?: Array<{ text?: string }> };
+      }>;
+    };
+    const text =
+      data.candidates?.[0]?.content?.parts
+        ?.map((p) => p.text || "")
+        .join("")
+        .trim() || "";
+
+    return text ? { ok: true, text } : { ok: false };
+  } catch {
+    return { ok: false };
+  } finally {
+    clearTimeout(timeout);
+  }
 }
 
 async function callGroqFallback(
@@ -197,6 +206,8 @@ async function callGroqFallback(
 ): Promise<string | null> {
   const groqKey = process.env.GROQ_API_KEY;
   if (!groqKey) return null;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 8000);
   try {
     const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
       method: "POST",
@@ -214,6 +225,7 @@ async function callGroqFallback(
           })),
         ],
       }),
+      signal: controller.signal,
     });
     if (!res.ok) return null;
     const data = (await res.json()) as {
@@ -222,6 +234,8 @@ async function callGroqFallback(
     return data.choices?.[0]?.message?.content?.trim() || null;
   } catch {
     return null;
+  } finally {
+    clearTimeout(timeout);
   }
 }
 
@@ -229,17 +243,28 @@ export async function POST(req: NextRequest) {
   try {
     const body = (await req.json()) as {
       messages?: ChatMessage[];
+      history?: ChatMessage[];
       message?: string;
+      activeSection?: string;
       storeSnapshot?: StoreSnapshot;
     };
 
-    const incomingMessages: ChatMessage[] = Array.isArray(body.messages)
-      ? body.messages
+    // Accept both `messages` and `history + message` so context never drops
+    let incomingMessages: ChatMessage[] = [];
+    if (Array.isArray(body.messages) && body.messages.length > 0) {
+      incomingMessages = body.messages
+        .filter((m) => m && typeof m.content === "string" && m.content.trim())
+        .slice(-12);
+    } else {
+      if (Array.isArray(body.history)) {
+        incomingMessages = body.history
           .filter((m) => m && typeof m.content === "string" && m.content.trim())
-          .slice(-12)
-      : body.message && body.message.trim()
-        ? [{ role: "user", content: body.message.trim() }]
-        : [];
+          .slice(-10);
+      }
+      if (body.message && body.message.trim()) {
+        incomingMessages.push({ role: "user", content: body.message.trim() });
+      }
+    }
 
     if (incomingMessages.length === 0) {
       return NextResponse.json(
@@ -248,16 +273,27 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const latestUserText =
-      [...incomingMessages].reverse().find((m) => m.role === "user")?.content ||
-      "";
-    const systemPrompt = buildSystemPrompt(body.storeSnapshot);
+    let latestUserText = "";
+    for (let i = incomingMessages.length - 1; i >= 0; i--) {
+      if (incomingMessages[i].role === "user") {
+        latestUserText = incomingMessages[i].content;
+        break;
+      }
+    }
+
+    const mergedSnapshot: StoreSnapshot = {
+      ...(body.storeSnapshot || {}),
+      currentTab: body.storeSnapshot?.currentTab || body.activeSection || "overview",
+    };
+
+    const systemPrompt = buildSystemPrompt(mergedSnapshot);
     const geminiKey = process.env.GEMINI_API_KEY;
     const wantSearch = needsLiveSearch(latestUserText);
 
     if (geminiKey) {
       const models = ["gemini-3.5-flash-lite", "gemini-4-hydrogen"];
-      for (const model of models) {
+      for (let i = 0; i < models.length; i++) {
+        const model = models[i];
         if (wantSearch) {
           const withSearch = await callGemini(
             geminiKey,
