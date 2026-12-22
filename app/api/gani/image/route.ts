@@ -47,32 +47,26 @@ function makeBrandedSvg(title: string): string {
 </svg>`;
 }
 
-async function tryPexelsPhoto(query: string): Promise<Response | null> {
-  const apiKey = process.env.PEXELS_API_KEY;
+async function tryPixabayPhoto(query: string): Promise<Response | null> {
+  const apiKey = process.env.PIXABAY_API_KEY;
   if (!apiKey || !query) return null;
 
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 5000);
   try {
-    const url = `https://api.pexels.com/v1/search?query=${encodeURIComponent(
-      query
-    )}&per_page=3&orientation=square`;
-    const res = await fetch(url, {
-      signal: controller.signal,
-      headers: { Authorization: apiKey },
-    });
+    const url = `https://pixabay.com/api/?key=${encodeURIComponent(
+      apiKey
+    )}&q=${encodeURIComponent(query)}&image_type=photo&safesearch=true&per_page=5`;
+
+    const res = await fetch(url, { signal: controller.signal });
     if (!res.ok) return null;
 
     const data = (await res.json()) as {
-      photos?: Array<{
-        src?: { medium?: string; large?: string; original?: string };
-      }>;
+      hits?: Array<{ webformatURL?: string; largeImageURL?: string }>;
     };
 
     const photoUrl =
-      data?.photos?.[0]?.src?.large ||
-      data?.photos?.[0]?.src?.medium ||
-      data?.photos?.[0]?.src?.original;
+      data?.hits?.[0]?.webformatURL || data?.hits?.[0]?.largeImageURL;
     if (!photoUrl) return null;
 
     const imgRes = await fetch(photoUrl, { signal: controller.signal });
@@ -166,9 +160,9 @@ export async function GET(req: NextRequest) {
   const title = searchParams.get("title") || rawPrompt || "Product";
   const keyword = cleanQuery(title) || cleanQuery(rawPrompt);
 
-  // 1) Primary: Lifetime-free real HD product photos from Pexels
-  const pexelsRes = await tryPexelsPhoto(keyword);
-  if (pexelsRes) return pexelsRes;
+  // 1) Primary: Lifetime-free real HD product photos from Pixabay
+  const pixabayRes = await tryPixabayPhoto(keyword);
+  if (pixabayRes) return pixabayRes;
 
   // 2) Secondary: Wikimedia Commons
   const wikiRes = await tryWikimediaPhoto(keyword);
