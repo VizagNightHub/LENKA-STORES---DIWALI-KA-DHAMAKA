@@ -661,16 +661,21 @@ export function GaniAssistant({
           text?: string;
           message?: string;
           error?: string;
+          visualCards?: VisualCardItem[];
+          navigateTab?: string | null;
         };
 
         const rawReply =
           data.reply || data.text || data.message || data.error || "";
         if (!rawReply) throw new Error("Empty response from GANI");
 
-        const { cleanText, visuals, navigateTab } = parseAssistantPayload(
-          rawReply,
-          text
-        );
+        const parsed = parseAssistantPayload(rawReply, text);
+        const cleanText = parsed.cleanText;
+        const visuals =
+          Array.isArray(data.visualCards) && data.visualCards.length > 0
+            ? data.visualCards
+            : parsed.visuals;
+        const navigateTab = data.navigateTab || parsed.navigateTab;
 
         setMessages((prev) => [
           ...prev,
