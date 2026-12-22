@@ -420,7 +420,7 @@ export function GaniAssistant({
       try {
         const controller = new AbortController();
         const timeout = window.setTimeout(() => controller.abort(), 12000);
-        const res = await fetch("/api/gani/tts", {
+        const res = await fetch("/api/gani/speak", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ text }),
