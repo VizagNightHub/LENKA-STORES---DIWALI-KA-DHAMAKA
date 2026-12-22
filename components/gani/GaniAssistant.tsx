@@ -949,7 +949,7 @@ export function GaniAssistant({
           </div>
 
           {/* Quick Action Chips */}
-          <div className="mt-2.5 flex gap-1.5 overflow-x-auto pb-0.5">
+          <div className="mt-2.5 flex flex-wrap gap-1.5">
             {QUICK_CHIPS.map((chip) => (
               <button
                 key={chip}
