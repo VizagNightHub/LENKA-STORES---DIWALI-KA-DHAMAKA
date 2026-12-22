@@ -41,8 +41,8 @@ export interface GaniAssistantProps {
   [key: string]: unknown;
 }
 
-const CHAT_STORAGE_KEY = "lenka_gani_chat_v5";
-const VERIFIED_STORAGE_KEY = "lenka_gani_verified_v5";
+const CHAT_STORAGE_KEY = "lenka_gani_chat_v6";
+const VERIFIED_STORAGE_KEY = "lenka_gani_verified_v6";
 
 const INITIAL_GREETING =
   "Hey! I am GANI, your AI Executive Officer for LENKA STORES. Please tell me your name for the security check.";
@@ -107,58 +107,79 @@ function buildMorningBriefing(snapshot?: Record<string, unknown>): string {
   )} rupees, total orders ${orders}, pending UTRs ${pending}, and out of stock products ${lowStock}. ${getNextFestivalLine()}. How can I help you today?`;
 }
 
-function extractFallbackVisuals(
-  aiText: string,
-  userPrompt: string
-): VisualCardItem[] {
-  const text = `${aiText} ${userPrompt}`.toLowerCase();
+function extractFallbackVisuals(aiText: string): VisualCardItem[] {
+  const text = (aiText || "").toLowerCase();
   const candidates: Array<{ match: RegExp; item: VisualCardItem }> = [
     {
-      match: /popsocket|pop socket|phone grip/i,
+      match: /\b(desk mat|mouse pad|leather mat|desk mats)\b/i,
+      item: {
+        title: "Custom Leather Desk Mat",
+        subtitle: "Minimal capital · IT & student favorite",
+        prompt: "aesthetic leather desk mat workspace",
+      },
+    },
+    {
+      match: /\b(popsocket|pop socket|popsockets|phone grip)\b/i,
       item: {
         title: "Custom Mobile PopSocket",
         subtitle: "High margin · Low investment",
-        prompt: "custom printed mobile phone popsocket grip product",
+        prompt: "custom printed mobile phone popsocket grip",
       },
     },
     {
-      match: /cable organizer|silicone cable|cord holder/i,
+      match: /\b(cable organizer|silicone cable|cord holder)\b/i,
       item: {
         title: "Silicone Cable Organizer",
         subtitle: "Daily utility · Youth favorite",
-        prompt: "silicone desk cable organizer holder product",
+        prompt: "silicone desk cable organizer holder",
       },
     },
     {
-      match: /led|lamp|sunset|ambient/i,
+      match: /\b(led lamp|sunset lamp|ambient lamp)\b/i,
       item: {
         title: "Ambient LED Lamp",
         subtitle: "Trending gift & room decor",
-        prompt: "modern sunset ambient LED lamp product",
+        prompt: "modern sunset ambient LED lamp",
       },
     },
     {
-      match: /flask|bottle|thermal/i,
+      match: /\b(thermal flask|water bottle|insulated flask)\b/i,
       item: {
         title: "Insulated Thermal Flask",
         subtitle: "All-season bestseller",
-        prompt: "matte insulated stainless steel water bottle flask",
+        prompt: "matte insulated stainless steel water bottle",
       },
     },
     {
-      match: /hoodie|winter|jacket/i,
+      match: /\b(hoodie|winter wear|jacket)\b/i,
       item: {
         title: "Oversized Hoodie",
         subtitle: "Seasonal apparel demand",
-        prompt: "minimalist oversized cotton hoodie apparel",
+        prompt: "minimalist oversized cotton hoodie",
       },
     },
     {
-      match: /sunglass|uv|fan/i,
+      match: /\b(mini fan|portable fan|usb fan)\b/i,
       item: {
         title: "Mini Portable Fan",
         subtitle: "Summer impulse bestseller",
         prompt: "rechargeable mini handheld portable USB fan",
+      },
+    },
+    {
+      match: /\b(smart watch|smartwatch)\b/i,
+      item: {
+        title: "Smart Watch",
+        subtitle: "High demand gadget",
+        prompt: "modern minimalist smartwatch product",
+      },
+    },
+    {
+      match: /\b(earbuds|earphones|tws)\b/i,
+      item: {
+        title: "Wireless Earbuds",
+        subtitle: "Fast moving audio accessory",
+        prompt: "wireless bluetooth earbuds charging case",
       },
     },
   ];
@@ -171,32 +192,12 @@ function extractFallbackVisuals(
     if (found.length >= 3) break;
   }
 
-  if (found.length === 0 && PRESENTATION_TRIGGER.test(userPrompt)) {
-    return [
-      {
-        title: "Custom Mobile PopSocket",
-        subtitle: "Low cost · High margin starter",
-        prompt: "custom printed mobile phone popsocket",
-      },
-      {
-        title: "Silicone Cable Organizer",
-        subtitle: "Fast moving tech accessory",
-        prompt: "silicone cable organizer desk holder",
-      },
-      {
-        title: "Insulated Thermal Flask",
-        subtitle: "Premium repeat-order product",
-        prompt: "stainless steel thermal water bottle",
-      },
-    ];
-  }
-
   return found;
 }
 
 function parseAssistantPayload(
   raw: string,
-  userPrompt: string
+  _userPrompt: string
 ): {
   cleanText: string;
   visuals: VisualCardItem[];
@@ -231,12 +232,8 @@ function parseAssistantPayload(
 
   const cleanText = text.replace(/\n{3,}/g, "\n\n").trim();
 
-  if (
-    visuals.length === 0 &&
-    (PRESENTATION_TRIGGER.test(userPrompt) ||
-      /visual card|presentation|slide|on your screen/i.test(cleanText))
-  ) {
-    visuals = extractFallbackVisuals(cleanText, userPrompt);
+  if (visuals.length === 0) {
+    visuals = extractFallbackVisuals(cleanText);
   }
 
   return { cleanText, visuals, navigateTab };
@@ -300,7 +297,6 @@ export function GaniAssistant({
     mutedRef.current = muted;
   }, [muted]);
 
-  // Auto-advance presentation slides when playing
   useEffect(() => {
     if (!deckSlides || deckSlides.length <= 1 || !deckAutoPlay) return;
     const id = window.setInterval(() => {
@@ -415,7 +411,6 @@ export function GaniAssistant({
     audioRafRef.current = window.requestAnimationFrame(tick);
   }, []);
 
-  // Speak using ElevenLabs HD voice first (never permanently disabled on 1 timeout)
   const speakText = useCallback(
     async (text: string) => {
       if (mutedRef.current || !text.trim()) return;
@@ -472,7 +467,7 @@ export function GaniAssistant({
           return;
         }
       } catch {
-        // fall through to browser voice only for this utterance
+        // fallback only for this utterance
       }
 
       setVoiceSource("web");
@@ -649,7 +644,7 @@ export function GaniAssistant({
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            message: `${text}\n[SYSTEM NOTE: Reply strictly in crisp, executive Indian English only (zero Telugu words). Always include [VISUALS:[{"title":"...","subtitle":"...","prompt":"..."}]] JSON when suggesting products, reports, or presentations.]`,
+            message: `${text}\n[SYSTEM NOTE: Reply strictly in crisp, executive Indian English only (zero Telugu words). Always include [VISUALS:[{"title":"...","subtitle":"...","prompt":"..."}]] JSON matching the exact products you recommend.]`,
             history: messages.slice(-8).map((m) => ({
               role: m.role,
               content: m.content,
@@ -838,7 +833,6 @@ export function GaniAssistant({
 
   return (
     <>
-      {/* Slide Open Handle */}
       {!panelOpen && (
         <button
           type="button"
@@ -851,27 +845,27 @@ export function GaniAssistant({
         </button>
       )}
 
-      {/* Spacious Right-Side Slide Panel (Near Double Size) */}
       <aside
         className={`fixed top-0 right-0 z-40 h-screen w-full sm:w-[440px] lg:w-[490px] flex flex-col border-l border-[#FF8C1A]/30 bg-[#090706] text-slate-100 shadow-[-16px_0_48px_rgba(0,0,0,0.55)] transition-transform duration-300 ease-out ${
           panelOpen ? "translate-x-0" : "translate-x-full pointer-events-none"
         }`}
       >
-        {/* Header */}
         <div className="flex items-center justify-between px-4 py-3 border-b border-amber-500/15 bg-[#030305]">
           <div className="flex items-center gap-2.5 min-w-0">
             <span className={`h-2.5 w-2.5 rounded-full ${statusDotColor} shrink-0`} />
             <div className="truncate">
               <div className="flex items-center gap-2">
                 <span className="text-xs font-bold tracking-[0.16em] text-amber-50">
-                  J.A.R.V.I.S · GANI
+                  GANI
                 </span>
                 <span className="rounded px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider bg-amber-500/15 text-amber-300 border border-amber-500/30">
                   {voiceSource === "hd" ? "HD Voice" : "Web Voice"}
                 </span>
               </div>
               <div className="text-[11px] text-slate-400 truncate">
-                {verified ? "Boss Verified · Lenka Vardhan Sai" : "Security Check Required"}
+                {verified
+                  ? "Boss Verified · Lenka Vardhan Sai"
+                  : "Security Check Required"}
               </div>
             </div>
           </div>
@@ -919,7 +913,7 @@ export function GaniAssistant({
           </div>
         </div>
 
-        {/* Fixed Top TV Display Screen (Large J.A.R.V.I.S. Orange Sphere) */}
+        {/* Fixed Top TV Display Screen (GANI Orange Sphere) */}
         <div className="relative shrink-0 bg-[#050404] border-b border-amber-500/20 px-3 pt-3 pb-2.5">
           <div className="relative rounded-2xl border border-[#FF8C1A]/25 bg-[#030306] overflow-hidden shadow-[inset_0_0_40px_rgba(255,140,26,0.08)]">
             <GaniVoiceSphere
@@ -948,7 +942,6 @@ export function GaniAssistant({
             </div>
           </div>
 
-          {/* Quick Action Chips */}
           <div className="mt-2.5 flex flex-wrap gap-1.5">
             {QUICK_CHIPS.map((chip) => (
               <button
@@ -963,7 +956,6 @@ export function GaniAssistant({
           </div>
         </div>
 
-        {/* Preparing Report Banner */}
         {preparingReport && (
           <div className="mx-3 mt-2.5 flex items-center gap-2.5 rounded-xl border border-[#FF8C1A]/40 bg-amber-950/35 px-3 py-2 text-xs text-amber-100">
             <Loader2 className="h-4 w-4 animate-spin text-[#FF8C1A] shrink-0" />
@@ -971,7 +963,6 @@ export function GaniAssistant({
           </div>
         )}
 
-        {/* Confirmation Guard */}
         {pendingConfirm && (
           <div className="mx-3 mt-2.5 rounded-xl border border-amber-500/50 bg-amber-950/50 p-3 text-xs text-amber-100">
             <div className="flex items-start gap-2">
@@ -1006,7 +997,6 @@ export function GaniAssistant({
           </div>
         )}
 
-        {/* Chat Stream + Inline Visual Cards + Play Presentation Button */}
         <div className="flex-1 overflow-y-auto px-3.5 py-3.5 space-y-3.5">
           {messages.map((m, idx) => (
             <div
@@ -1072,7 +1062,6 @@ export function GaniAssistant({
           <div ref={chatEndRef} />
         </div>
 
-        {/* Bottom Input Bar */}
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -1120,7 +1109,6 @@ export function GaniAssistant({
         </form>
       </aside>
 
-      {/* Full-Screen Voice Overlay */}
       {voiceOverlayOpen && (
         <div
           role="dialog"
@@ -1130,7 +1118,7 @@ export function GaniAssistant({
         >
           <div className="w-full max-w-4xl flex items-center justify-between">
             <div className="text-sm sm:text-base font-semibold tracking-[0.24em] text-[#FF8C1A] uppercase">
-              J.A.R.V.I.S · Lenka Stores
+              GANI · Lenka Stores
             </div>
             <button
               type="button"
@@ -1232,7 +1220,6 @@ export function GaniAssistant({
         </div>
       )}
 
-      {/* Full-Screen Product Presentation Deck Modal */}
       {deckSlides && deckSlides.length > 0 && (
         <div
           role="dialog"
@@ -1240,7 +1227,6 @@ export function GaniAssistant({
           className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#030306]/95 backdrop-blur-sm p-4 sm:p-8"
         >
           <div className="w-full max-w-4xl rounded-3xl border border-[#FF8C1A]/35 bg-[#0b0907] shadow-[0_30px_90px_rgba(255,140,26,0.18)] overflow-hidden">
-            {/* Deck Header */}
             <div className="flex items-center justify-between px-5 py-4 border-b border-amber-500/20 bg-[#050404]">
               <div className="flex items-center gap-2.5">
                 <Presentation className="h-5 w-5 text-[#FF8C1A]" />
@@ -1279,7 +1265,6 @@ export function GaniAssistant({
               </div>
             </div>
 
-            {/* Active Slide */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6 p-6 items-center">
               <div className="aspect-square w-full max-w-[360px] mx-auto rounded-2xl border border-amber-500/25 bg-[#050404] overflow-hidden">
                 <img
