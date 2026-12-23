@@ -2,23 +2,41 @@
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
-  ChevronLeft,
+  Brain,
   ChevronRight,
+  Download,
   Loader2,
   Maximize2,
   Mic,
   MicOff,
   Pause,
   Play,
+  Plus,
   Presentation,
+  Radio,
   RotateCcw,
   Send,
   ShieldAlert,
+  Sparkles,
   Trash2,
   Volume2,
   VolumeX,
   X,
 } from "lucide-react";
+import {
+  addDoc,
+  collection,
+  deleteDoc,
+  doc,
+  getDocs,
+  limit,
+  onSnapshot,
+  orderBy,
+  query,
+  serverTimestamp,
+  writeBatch,
+} from "firebase/firestore";
+import { db } from "@/lib/firebase";
 import { GaniVoiceSphere, type VoiceState } from "./GaniVoiceSphere";
 
 export interface VisualCardItem {
@@ -33,6 +51,12 @@ interface ChatMsg {
   visuals?: VisualCardItem[];
 }
 
+interface MemoryItem {
+  id: string;
+  text: string;
+  createdAt?: unknown;
+}
+
 export interface GaniAssistantProps {
   onNavigateTab?: (target: string) => void;
   onNavigate?: (section: string) => void;
@@ -41,7 +65,7 @@ export interface GaniAssistantProps {
   [key: string]: unknown;
 }
 
-const CHAT_STORAGE_KEY = "lenka_gani_chat_v6";
+const CHAT_STORAGE_KEY = "lenka_gani_chat_v7";
 const VERIFIED_STORAGE_KEY = "lenka_gani_verified_v6";
 
 const INITIAL_GREETING =
@@ -58,8 +82,8 @@ const QUICK_CHIPS = [
   "Today Summary",
   "Pending UTRs",
   "Low Stock List",
+  "Live Site Health",
   "Top Seasonal Products",
-  "Play Product Presentation",
 ];
 
 const DESTRUCTIVE_PATTERN =
@@ -195,23 +219,30 @@ function extractFallbackVisuals(aiText: string): VisualCardItem[] {
   return found;
 }
 
-function parseAssistantPayload(
-  raw: string,
-  _userPrompt: string
-): {
+function parseAssistantPayload(raw: string): {
   cleanText: string;
   visuals: VisualCardItem[];
   navigateTab: string | null;
+  memoryFacts: string[];
 } {
   let text = raw || "";
   let visuals: VisualCardItem[] = [];
   let navigateTab: string | null = null;
+  const memoryFacts: string[] = [];
 
   const navMatch = text.match(/\[NAVIGATE:([a-zA-Z0-9_-]+)\]/i);
   if (navMatch?.[1]) {
     navigateTab = navMatch[1].toLowerCase();
     text = text.replace(navMatch[0], "");
   }
+
+  const memRegex = /\[MEMORY:([^\]]+)\]/gi;
+  let memMatch: RegExpExecArray | null;
+  while ((memMatch = memRegex.exec(text)) !== null) {
+    const fact = (memMatch[1] || "").trim();
+    if (fact) memoryFacts.push(fact);
+  }
+  text = text.replace(/\[MEMORY:[^\]]+\]/gi, "");
 
   const visMatch = text.match(/\[VISUALS:\s*(\[[\s\S]*?\])\s*\]/i);
   if (visMatch?.[1]) {
@@ -236,7 +267,7 @@ function parseAssistantPayload(
     visuals = extractFallbackVisuals(cleanText);
   }
 
-  return { cleanText, visuals, navigateTab };
+  return { cleanText, visuals, navigateTab, memoryFacts };
 }
 
 function buildImageUrl(card: VisualCardItem, idx: number): string {
@@ -254,8 +285,12 @@ export function GaniAssistant({
   activeSection,
   storeSnapshot,
 }: GaniAssistantProps) {
-  const [panelOpen, setPanelOpen] = useState(true);
+  const [panelOpen, setPanelOpen] = useState(false);
   const [voiceOverlayOpen, setVoiceOverlayOpen] = useState(false);
+  const [memoryDrawerOpen, setMemoryDrawerOpen] = useState(false);
+  const [answerMode, setAnswerMode] = useState<"short" | "deep">("short");
+  const [handsFree, setHandsFree] = useState(false);
+
   const [voiceState, setVoiceState] = useState<VoiceState>("standby");
   const [voiceSource, setVoiceSource] = useState<"hd" | "web">("hd");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -277,6 +312,8 @@ export function GaniAssistant({
   const [messages, setMessages] = useState<ChatMsg[]>([
     { role: "assistant", content: INITIAL_GREETING },
   ]);
+  const [memories, setMemories] = useState<MemoryItem[]>([]);
+  const [newMemoryInput, setNewMemoryInput] = useState("");
   const [pendingConfirm, setPendingConfirm] = useState<string | null>(null);
   const [lastRetryText, setLastRetryText] = useState<string | null>(null);
 
@@ -291,20 +328,52 @@ export function GaniAssistant({
   const recognitionRef = useRef<any>(null);
   const chatEndRef = useRef<HTMLDivElement | null>(null);
   const mutedRef = useRef<boolean>(false);
-  const greetedRef = useRef<boolean>(false);
+  const handsFreeRef = useRef<boolean>(false);
+  const loadingRef = useRef<boolean>(false);
+  const speakingRef = useRef<boolean>(false);
+  const restartTimerRef = useRef<number | null>(null);
+  const startListeningLoopRef = useRef<() => void>(() => {});
+  const firestoreChatsLoadedRef = useRef<boolean>(false);
 
   useEffect(() => {
     mutedRef.current = muted;
   }, [muted]);
 
   useEffect(() => {
-    if (!deckSlides || deckSlides.length <= 1 || !deckAutoPlay) return;
-    const id = window.setInterval(() => {
-      setSlideIndex((prev) => (prev + 1) % deckSlides.length);
-    }, 3600);
-    return () => window.clearInterval(id);
-  }, [deckSlides, deckAutoPlay]);
+    handsFreeRef.current = handsFree;
+  }, [handsFree]);
 
+  useEffect(() => {
+    loadingRef.current = loading;
+  }, [loading]);
+
+  // Separate Firestore Memory Vault (NEVER wiped on Clear Chat)
+  useEffect(() => {
+    const q = query(
+      collection(db, "gani_memory"),
+      orderBy("createdAt", "desc"),
+      limit(60)
+    );
+    const unsub = onSnapshot(
+      q,
+      (snap) => {
+        const list: MemoryItem[] = snap.docs
+          .map((d) => ({
+            id: d.id,
+            text: String(d.data()?.text || "").trim(),
+            createdAt: d.data()?.createdAt,
+          }))
+          .filter((m) => m.text.length > 0);
+        setMemories(list);
+      },
+      () => {
+        // Ignore permission errors gracefully
+      }
+    );
+    return () => unsub();
+  }, []);
+
+  // Load saved verification & local chat cache
   useEffect(() => {
     try {
       const savedVerified = window.sessionStorage.getItem(VERIFIED_STORAGE_KEY);
@@ -324,6 +393,51 @@ export function GaniAssistant({
     }
   }, []);
 
+  // Load recent chat history from Firestore `gani_chats` once
+  useEffect(() => {
+    if (firestoreChatsLoadedRef.current) return;
+    firestoreChatsLoadedRef.current = true;
+    const loadChats = async () => {
+      try {
+        const q = query(
+          collection(db, "gani_chats"),
+          orderBy("createdAt", "asc"),
+          limit(40)
+        );
+        const snap = await getDocs(q);
+        if (!snap.empty) {
+          const loaded: ChatMsg[] = snap.docs
+            .map((d) => {
+              const data = d.data() as {
+                role?: string;
+                content?: string;
+                visuals?: VisualCardItem[];
+              };
+              return {
+                role:
+                  data.role === "user"
+                    ? ("user" as const)
+                    : ("assistant" as const),
+                content: String(data.content || ""),
+                visuals: Array.isArray(data.visuals) ? data.visuals : undefined,
+              };
+            })
+            .filter((m) => m.content.trim().length > 0);
+          if (loaded.length > 0) {
+            setMessages(loaded);
+            const lastBot = loaded[loaded.length - 1];
+            if (lastBot?.role === "assistant") {
+              setLiveBotCaption(lastBot.content);
+            }
+          }
+        }
+      } catch {
+        // Fallback silently to localStorage cache
+      }
+    };
+    loadChats();
+  }, []);
+
   useEffect(() => {
     try {
       window.localStorage.setItem(
@@ -335,6 +449,48 @@ export function GaniAssistant({
     }
     chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
+
+  useEffect(() => {
+    if (!deckSlides || deckSlides.length <= 1 || !deckAutoPlay) return;
+    const id = window.setInterval(() => {
+      setSlideIndex((prev) => (prev + 1) % deckSlides.length);
+    }, 3600);
+    return () => window.clearInterval(id);
+  }, [deckSlides, deckAutoPlay]);
+
+  const persistChatMessage = useCallback(async (msg: ChatMsg) => {
+    try {
+      await addDoc(collection(db, "gani_chats"), {
+        role: msg.role,
+        content: msg.content,
+        visuals: msg.visuals || [],
+        createdAt: serverTimestamp(),
+      });
+    } catch {
+      // Ignore offline/rules errors
+    }
+  }, []);
+
+  const saveMemoryFact = useCallback(async (fact: string) => {
+    const clean = fact.trim();
+    if (!clean) return;
+    try {
+      await addDoc(collection(db, "gani_memory"), {
+        text: clean,
+        createdAt: serverTimestamp(),
+      });
+    } catch {
+      // Ignore offline/rules errors
+    }
+  }, []);
+
+  const deleteMemoryFact = useCallback(async (id: string) => {
+    try {
+      await deleteDoc(doc(db, "gani_memory", id));
+    } catch {
+      // Ignore errors
+    }
+  }, []);
 
   const stopAudioMeter = useCallback(() => {
     if (audioRafRef.current) {
@@ -349,7 +505,11 @@ export function GaniAssistant({
     frequencyDataRef.current = null;
   }, []);
 
-  const stopMicrophone = useCallback(() => {
+  const stopRecognitionOnly = useCallback(() => {
+    if (restartTimerRef.current !== null) {
+      window.clearTimeout(restartTimerRef.current);
+      restartTimerRef.current = null;
+    }
     try {
       if (recognitionRef.current) {
         recognitionRef.current.onresult = null;
@@ -361,16 +521,26 @@ export function GaniAssistant({
     } catch {
       // ignore
     }
-    if (micStreamRef.current) {
-      const tracks = micStreamRef.current.getTracks();
-      for (let i = 0; i < tracks.length; i++) tracks[i].stop();
-      micStreamRef.current = null;
-    }
-    setIsMicOn(false);
-    stopAudioMeter();
-  }, [stopAudioMeter]);
+  }, []);
+
+  const stopMicrophone = useCallback(
+    (keepStreamForHandsFree = false) => {
+      stopRecognitionOnly();
+      if (!keepStreamForHandsFree && micStreamRef.current) {
+        const tracks = micStreamRef.current.getTracks();
+        for (let i = 0; i < tracks.length; i++) tracks[i].stop();
+        micStreamRef.current = null;
+      }
+      if (!keepStreamForHandsFree) {
+        setIsMicOn(false);
+        stopAudioMeter();
+      }
+    },
+    [stopAudioMeter, stopRecognitionOnly]
+  );
 
   const stopSpeech = useCallback(() => {
+    speakingRef.current = false;
     if (activeAudioElRef.current) {
       activeAudioElRef.current.pause();
       activeAudioElRef.current = null;
@@ -411,10 +581,29 @@ export function GaniAssistant({
     audioRafRef.current = window.requestAnimationFrame(tick);
   }, []);
 
+  const resumeHandsFreeIfNeeded = useCallback(() => {
+    if (handsFreeRef.current && !loadingRef.current && !speakingRef.current) {
+      restartTimerRef.current = window.setTimeout(() => {
+        if (
+          handsFreeRef.current &&
+          !loadingRef.current &&
+          !speakingRef.current
+        ) {
+          startListeningLoopRef.current();
+        }
+      }, 450);
+    }
+  }, []);
+
   const speakText = useCallback(
     async (text: string) => {
-      if (mutedRef.current || !text.trim()) return;
+      if (mutedRef.current || !text.trim()) {
+        resumeHandsFreeIfNeeded();
+        return;
+      }
+      stopRecognitionOnly();
       stopSpeech();
+      speakingRef.current = true;
       setVoiceState("speaking");
 
       try {
@@ -454,25 +643,31 @@ export function GaniAssistant({
           audio.onended = () => {
             URL.revokeObjectURL(url);
             activeAudioElRef.current = null;
+            speakingRef.current = false;
             stopAudioMeter();
             setVoiceState("standby");
+            resumeHandsFreeIfNeeded();
           };
           audio.onerror = () => {
             URL.revokeObjectURL(url);
             activeAudioElRef.current = null;
+            speakingRef.current = false;
             stopAudioMeter();
             setVoiceState("standby");
+            resumeHandsFreeIfNeeded();
           };
           await audio.play();
           return;
         }
       } catch {
-        // fallback only for this utterance
+        // fallback for this utterance only
       }
 
       setVoiceSource("web");
       if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+        speakingRef.current = false;
         setVoiceState("standby");
+        resumeHandsFreeIfNeeded();
         return;
       }
 
@@ -511,33 +706,35 @@ export function GaniAssistant({
           }, 50);
         };
         utter.onend = () => {
+          speakingRef.current = false;
           stopAudioMeter();
           setVoiceState("standby");
+          resumeHandsFreeIfNeeded();
         };
         utter.onerror = () => {
+          speakingRef.current = false;
           stopAudioMeter();
           setVoiceState("standby");
+          resumeHandsFreeIfNeeded();
         };
 
         synth.speak(utter);
       } catch {
+        speakingRef.current = false;
         stopAudioMeter();
         setVoiceState("standby");
+        resumeHandsFreeIfNeeded();
       }
     },
-    [ensureAudioContext, startAnalyserLoop, stopAudioMeter, stopSpeech]
+    [
+      ensureAudioContext,
+      resumeHandsFreeIfNeeded,
+      startAnalyserLoop,
+      stopAudioMeter,
+      stopRecognitionOnly,
+      stopSpeech,
+    ]
   );
-
-  useEffect(() => {
-    if (greetedRef.current) return;
-    greetedRef.current = true;
-    const t = window.setTimeout(() => {
-      if (!mutedRef.current) {
-        speakText(INITIAL_GREETING).catch(() => {});
-      }
-    }, 600);
-    return () => window.clearTimeout(t);
-  }, [speakText]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -546,8 +743,13 @@ export function GaniAssistant({
           setDeckSlides(null);
           return;
         }
+        if (memoryDrawerOpen) {
+          setMemoryDrawerOpen(false);
+          return;
+        }
         if (voiceOverlayOpen) {
-          stopMicrophone();
+          setHandsFree(false);
+          stopMicrophone(false);
           stopSpeech();
           setVoiceOverlayOpen(false);
           setVoiceState("standby");
@@ -559,11 +761,18 @@ export function GaniAssistant({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [deckSlides, voiceOverlayOpen, stopMicrophone, stopSpeech]);
+  }, [
+    deckSlides,
+    memoryDrawerOpen,
+    voiceOverlayOpen,
+    stopMicrophone,
+    stopSpeech,
+  ]);
 
   useEffect(() => {
     return () => {
-      stopMicrophone();
+      handsFreeRef.current = false;
+      stopMicrophone(false);
       stopSpeech();
       if (audioCtxRef.current && audioCtxRef.current.state !== "closed") {
         audioCtxRef.current.close().catch(() => {});
@@ -601,7 +810,10 @@ export function GaniAssistant({
       setLastRetryText(text);
       setLiveUserCaption(text);
       setInput("");
-      setMessages((prev) => [...prev, { role: "user", content: text }]);
+
+      const userMsg: ChatMsg = { role: "user", content: text };
+      setMessages((prev) => [...prev, userMsg]);
+      persistChatMessage(userMsg);
 
       if (!verified) {
         const lower = text.toLowerCase();
@@ -614,19 +826,17 @@ export function GaniAssistant({
             // ignore
           }
           const briefing = buildMorningBriefing(storeSnapshot);
-          setMessages((prev) => [
-            ...prev,
-            { role: "assistant", content: briefing },
-          ]);
+          const botMsg: ChatMsg = { role: "assistant", content: briefing };
+          setMessages((prev) => [...prev, botMsg]);
+          persistChatMessage(botMsg);
           setLiveBotCaption(briefing);
           speakText(briefing);
         } else {
           const denied =
             "Access denied. Security check failed. Please state your full name, Boss.";
-          setMessages((prev) => [
-            ...prev,
-            { role: "assistant", content: denied },
-          ]);
+          const botMsg: ChatMsg = { role: "assistant", content: denied };
+          setMessages((prev) => [...prev, botMsg]);
+          persistChatMessage(botMsg);
           setLiveBotCaption(denied);
           setVoiceState("error");
           setErrorMsg("Security check failed. Say your full name.");
@@ -644,11 +854,13 @@ export function GaniAssistant({
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            message: `${text}\n[SYSTEM NOTE: Reply strictly in crisp, executive Indian English only (zero Telugu words). Always include [VISUALS:[{"title":"...","subtitle":"...","prompt":"..."}]] JSON matching the exact products you recommend.]`,
-            history: messages.slice(-8).map((m) => ({
+            message: text,
+            answerMode,
+            history: messages.slice(-10).map((m) => ({
               role: m.role,
               content: m.content,
             })),
+            memoriesList: memories.map((m) => m.text).slice(0, 40),
             activeSection,
             storeSnapshot,
           }),
@@ -669,7 +881,7 @@ export function GaniAssistant({
           data.reply || data.text || data.message || data.error || "";
         if (!rawReply) throw new Error("Empty response from GANI");
 
-        const parsed = parseAssistantPayload(rawReply, text);
+        const parsed = parseAssistantPayload(rawReply);
         const cleanText = parsed.cleanText;
         const visuals =
           Array.isArray(data.visualCards) && data.visualCards.length > 0
@@ -677,10 +889,20 @@ export function GaniAssistant({
             : parsed.visuals;
         const navigateTab = data.navigateTab || parsed.navigateTab;
 
-        setMessages((prev) => [
-          ...prev,
-          { role: "assistant", content: cleanText, visuals },
-        ]);
+        // Auto-save any [MEMORY:...] facts into permanent `gani_memory`
+        if (parsed.memoryFacts.length > 0) {
+          for (let i = 0; i < parsed.memoryFacts.length; i++) {
+            saveMemoryFact(parsed.memoryFacts[i]);
+          }
+        }
+
+        const botMsg: ChatMsg = {
+          role: "assistant",
+          content: cleanText,
+          visuals,
+        };
+        setMessages((prev) => [...prev, botMsg]);
+        persistChatMessage(botMsg);
         setLiveBotCaption(cleanText);
 
         if (wantsPresentation && visuals.length > 0) {
@@ -701,43 +923,49 @@ export function GaniAssistant({
         const msg = err?.message || "Connection failed. Please retry.";
         setErrorMsg(msg);
         setVoiceState("error");
+        resumeHandsFreeIfNeeded();
       }
     },
     [
       activeSection,
+      answerMode,
       loading,
+      memories,
       messages,
       onNavigate,
       onNavigateTab,
+      persistChatMessage,
+      resumeHandsFreeIfNeeded,
+      saveMemoryFact,
       speakText,
       storeSnapshot,
       verified,
     ]
   );
 
-  const toggleMic = useCallback(async () => {
-    if (isMicOn) {
-      stopMicrophone();
-      setVoiceState("standby");
-      return;
-    }
-
+  const startRecognitionLoop = useCallback(async () => {
+    if (speakingRef.current || loadingRef.current) return;
+    stopRecognitionOnly();
     setErrorMsg(null);
-    stopSpeech();
 
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      micStreamRef.current = stream;
+      // Reuse single persistent MediaStream so browser never re-prompts
+      if (!micStreamRef.current) {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          audio: true,
+        });
+        micStreamRef.current = stream;
 
-      const ctx = ensureAudioContext();
-      if (ctx) {
-        const source = ctx.createMediaStreamSource(stream);
-        const analyser = ctx.createAnalyser();
-        analyser.fftSize = 128;
-        analyser.smoothingTimeConstant = 0.82;
-        source.connect(analyser);
-        analyserRef.current = analyser;
-        startAnalyserLoop(analyser);
+        const ctx = ensureAudioContext();
+        if (ctx) {
+          const source = ctx.createMediaStreamSource(stream);
+          const analyser = ctx.createAnalyser();
+          analyser.fftSize = 128;
+          analyser.smoothingTimeConstant = 0.82;
+          source.connect(analyser);
+          analyserRef.current = analyser;
+          startAnalyserLoop(analyser);
+        }
       }
 
       const SpeechRec =
@@ -768,16 +996,27 @@ export function GaniAssistant({
       };
 
       rec.onerror = () => {
-        stopMicrophone();
-        setVoiceState("error");
-        setErrorMsg("Microphone error or blocked. Type below.");
+        if (!handsFreeRef.current) {
+          stopMicrophone(false);
+          setVoiceState("error");
+          setErrorMsg("Microphone error or blocked. Type below.");
+        } else {
+          stopRecognitionOnly();
+          resumeHandsFreeIfNeeded();
+        }
       };
 
       rec.onend = () => {
         const captured = finalTranscript.trim();
-        stopMicrophone();
-        if (captured) processMessage(captured);
-        else setVoiceState("standby");
+        stopRecognitionOnly();
+        if (captured) {
+          processMessage(captured);
+        } else if (handsFreeRef.current) {
+          resumeHandsFreeIfNeeded();
+        } else {
+          stopMicrophone(false);
+          setVoiceState("standby");
+        }
       };
 
       recognitionRef.current = rec;
@@ -785,20 +1024,56 @@ export function GaniAssistant({
       setIsMicOn(true);
       setVoiceState("listening");
     } catch {
-      stopMicrophone();
+      setHandsFree(false);
+      stopMicrophone(false);
       setVoiceState("error");
       setErrorMsg("Mic blocked or unavailable. Use text input below.");
     }
   }, [
     ensureAudioContext,
-    isMicOn,
     processMessage,
+    resumeHandsFreeIfNeeded,
     startAnalyserLoop,
     stopMicrophone,
-    stopSpeech,
+    stopRecognitionOnly,
   ]);
 
-  const clearChat = () => {
+  useEffect(() => {
+    startListeningLoopRef.current = () => {
+      startRecognitionLoop();
+    };
+  }, [startRecognitionLoop]);
+
+  const toggleMic = useCallback(async () => {
+    if (isMicOn && !handsFree) {
+      stopMicrophone(false);
+      setVoiceState("standby");
+      return;
+    }
+    if (handsFree) {
+      setHandsFree(false);
+      stopMicrophone(false);
+      setVoiceState("standby");
+      return;
+    }
+    stopSpeech();
+    await startRecognitionLoop();
+  }, [handsFree, isMicOn, startRecognitionLoop, stopMicrophone, stopSpeech]);
+
+  const toggleHandsFree = useCallback(async () => {
+    if (handsFree) {
+      setHandsFree(false);
+      stopMicrophone(false);
+      setVoiceState("standby");
+      return;
+    }
+    setHandsFree(true);
+    stopSpeech();
+    await startRecognitionLoop();
+  }, [handsFree, startRecognitionLoop, stopMicrophone, stopSpeech]);
+
+  // Clear Chat ONLY deletes `gani_chats` — `gani_memory` stays 100% intact!
+  const clearChat = async () => {
     stopSpeech();
     setMessages([{ role: "assistant", content: INITIAL_GREETING }]);
     setLiveBotCaption(INITIAL_GREETING);
@@ -811,19 +1086,56 @@ export function GaniAssistant({
     } catch {
       // ignore
     }
+    try {
+      const snap = await getDocs(collection(db, "gani_chats"));
+      if (!snap.empty) {
+        const batch = writeBatch(db);
+        snap.docs.forEach((d) => batch.delete(d.ref));
+        await batch.commit();
+      }
+    } catch {
+      // ignore
+    }
+  };
+
+  const exportChatMarkdown = () => {
+    const lines = [
+      `# GANI Conversation Export`,
+      `Date: ${new Date().toLocaleString("en-IN")}`,
+      ``,
+    ];
+    for (let i = 0; i < messages.length; i++) {
+      const m = messages[i];
+      lines.push(
+        `### ${m.role === "user" ? "Boss" : "GANI"}\n${m.content}\n`
+      );
+    }
+    const blob = new Blob([lines.join("\n")], {
+      type: "text/markdown;charset=utf-8",
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `gani-chat-${new Date().toISOString().slice(0, 10)}.md`;
+    a.click();
+    URL.revokeObjectURL(url);
   };
 
   const statusText = preparingReport
-    ? "Preparing project screen report..."
-    : voiceState === "listening"
-      ? "Listening..."
-      : voiceState === "thinking"
-        ? "Thinking..."
-        : voiceState === "speaking"
-          ? "Speaking..."
-          : voiceState === "error"
-            ? errorMsg || "Something went wrong."
-            : "Standby";
+    ? "Preparing presentation..."
+    : handsFree && voiceState === "listening"
+      ? "Hands-Free · Listening..."
+      : voiceState === "listening"
+        ? "Listening..."
+        : voiceState === "thinking"
+          ? "Thinking..."
+          : voiceState === "speaking"
+            ? "Speaking..."
+            : voiceState === "error"
+              ? errorMsg || "Something went wrong."
+              : handsFree
+                ? "Hands-Free Ready"
+                : "Standby";
 
   const statusDotColor =
     voiceState === "listening"
@@ -838,36 +1150,44 @@ export function GaniAssistant({
 
   return (
     <>
+      {/* Bottom-Right Floating Pill/Orb (Never overlaps admin cards!) */}
       {!panelOpen && (
         <button
           type="button"
           onClick={() => setPanelOpen(true)}
           title="Open GANI (Ctrl+G)"
-          className="fixed right-0 top-1/2 -translate-y-1/2 z-40 flex items-center gap-1.5 rounded-l-2xl border border-r-0 border-[#FF8C1A]/50 bg-[#080604] px-3.5 py-3.5 text-xs font-semibold text-[#FF8C1A] shadow-[0_8px_30px_rgba(255,140,26,0.28)] hover:bg-[#140d07] transition-all"
+          className="fixed bottom-5 right-5 z-40 flex items-center gap-2.5 rounded-full border border-[var(--admin-border-strong)] bg-[var(--admin-surface)] px-4 py-2.5 text-xs font-bold text-[var(--admin-text)] shadow-xl transition hover:scale-[1.03]"
         >
-          <ChevronLeft className="h-4 w-4" />
-          <span className="hidden sm:inline tracking-wider">GANI</span>
+          <span className="relative flex h-3 w-3">
+            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#FF8C1A] opacity-60" />
+            <span className="relative inline-flex h-3 w-3 rounded-full bg-[#FF8C1A]" />
+          </span>
+          <span className="tracking-wider">GANI</span>
         </button>
       )}
 
+      {/* Main Slide Panel — Clean Normal Website/Admin Slate Theme */}
       <aside
-        className={`fixed top-0 right-0 z-40 h-screen w-full sm:w-[440px] lg:w-[490px] flex flex-col border-l border-[#FF8C1A]/30 bg-[#090706] text-slate-100 shadow-[-16px_0_48px_rgba(0,0,0,0.55)] transition-transform duration-300 ease-out ${
+        className={`fixed top-0 right-0 z-40 h-screen w-full sm:w-[440px] lg:w-[480px] flex flex-col border-l border-[var(--admin-border)] bg-[var(--admin-surface)] text-[var(--admin-text)] shadow-2xl transition-transform duration-300 ease-out ${
           panelOpen ? "translate-x-0" : "translate-x-full pointer-events-none"
         }`}
       >
-        <div className="flex items-center justify-between px-4 py-3 border-b border-amber-500/15 bg-[#030305]">
+        {/* Header */}
+        <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--admin-border)] bg-[var(--admin-surface)]">
           <div className="flex items-center gap-2.5 min-w-0">
-            <span className={`h-2.5 w-2.5 rounded-full ${statusDotColor} shrink-0`} />
+            <span
+              className={`h-2.5 w-2.5 rounded-full ${statusDotColor} shrink-0`}
+            />
             <div className="truncate">
               <div className="flex items-center gap-2">
-                <span className="text-xs font-bold tracking-[0.16em] text-amber-50">
+                <span className="text-xs font-bold tracking-[0.14em] text-[var(--admin-text)]">
                   GANI
                 </span>
-                <span className="rounded px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                <span className="rounded-md px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider border border-[var(--admin-border)] bg-[var(--admin-surface-2)] text-[var(--admin-muted)]">
                   {voiceSource === "hd" ? "HD Voice" : "Web Voice"}
                 </span>
               </div>
-              <div className="text-[11px] text-slate-400 truncate">
+              <div className="text-[11px] text-[var(--admin-muted)] truncate">
                 {verified
                   ? "Boss Verified · Lenka Vardhan Sai"
                   : "Security Check Required"}
@@ -878,9 +1198,34 @@ export function GaniAssistant({
           <div className="flex items-center gap-1">
             <button
               type="button"
+              onClick={() => setMemoryDrawerOpen((prev) => !prev)}
+              title="Memory Vault (Separate from Chat)"
+              className={`relative rounded-lg p-1.5 transition ${
+                memoryDrawerOpen
+                  ? "bg-[var(--admin-accent)] text-[var(--admin-accent-text)]"
+                  : "text-[var(--admin-muted)] hover:bg-[var(--admin-surface-2)] hover:text-[var(--admin-text)]"
+              }`}
+            >
+              <Brain className="h-4 w-4" />
+              {memories.length > 0 && (
+                <span className="absolute -top-0.5 -right-0.5 flex h-3.5 min-w-[14px] items-center justify-center rounded-full bg-[var(--admin-accent)] px-1 text-[8px] font-bold text-[var(--admin-accent-text)]">
+                  {memories.length}
+                </span>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={exportChatMarkdown}
+              title="Export Chat (Markdown)"
+              className="rounded-lg p-1.5 text-[var(--admin-muted)] hover:bg-[var(--admin-surface-2)] hover:text-[var(--admin-text)] transition"
+            >
+              <Download className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
               onClick={() => setVoiceOverlayOpen(true)}
               title="Full-Screen Voice Mode"
-              className="rounded-lg p-1.5 text-slate-400 hover:text-[#FF8C1A] hover:bg-amber-500/10 transition"
+              className="rounded-lg p-1.5 text-[var(--admin-muted)] hover:bg-[var(--admin-surface-2)] hover:text-[var(--admin-text)] transition"
             >
               <Maximize2 className="h-4 w-4" />
             </button>
@@ -891,10 +1236,10 @@ export function GaniAssistant({
                 setMuted((m) => !m);
               }}
               title={muted ? "Unmute" : "Mute"}
-              className="rounded-lg p-1.5 text-slate-400 hover:text-amber-100 hover:bg-amber-500/10 transition"
+              className="rounded-lg p-1.5 text-[var(--admin-muted)] hover:bg-[var(--admin-surface-2)] hover:text-[var(--admin-text)] transition"
             >
               {muted ? (
-                <VolumeX className="h-4 w-4 text-rose-400" />
+                <VolumeX className="h-4 w-4 text-rose-500" />
               ) : (
                 <Volume2 className="h-4 w-4" />
               )}
@@ -902,25 +1247,25 @@ export function GaniAssistant({
             <button
               type="button"
               onClick={clearChat}
-              title="Clear chat"
-              className="rounded-lg p-1.5 text-slate-400 hover:text-rose-400 hover:bg-amber-500/10 transition"
+              title="Clear Chat Only (Memories Stay Safe)"
+              className="rounded-lg p-1.5 text-[var(--admin-muted)] hover:bg-[var(--admin-surface-2)] hover:text-rose-500 transition"
             >
               <Trash2 className="h-4 w-4" />
             </button>
             <button
               type="button"
               onClick={() => setPanelOpen(false)}
-              title="Collapse Panel (Ctrl+G)"
-              className="rounded-lg p-1.5 text-slate-400 hover:text-amber-100 hover:bg-amber-500/10 transition"
+              title="Minimize to Corner Orb (Ctrl+G)"
+              className="rounded-lg p-1.5 text-[var(--admin-muted)] hover:bg-[var(--admin-surface-2)] hover:text-[var(--admin-text)] transition"
             >
               <ChevronRight className="h-4 w-4" />
             </button>
           </div>
         </div>
 
-        {/* Fixed Top TV Display Screen (GANI Orange Sphere) */}
-        <div className="relative shrink-0 bg-[#050404] border-b border-amber-500/20 px-3 pt-3 pb-2.5">
-          <div className="relative rounded-2xl border border-[#FF8C1A]/25 bg-[#030306] overflow-hidden shadow-[inset_0_0_40px_rgba(255,140,26,0.08)]">
+        {/* Fixed Top TV Display Screen — ORANGE ONLY inside sphere + waveform */}
+        <div className="relative shrink-0 bg-[var(--admin-surface)] border-b border-[var(--admin-border)] px-3 pt-3 pb-2.5">
+          <div className="relative rounded-2xl border border-[var(--admin-border-strong)] bg-[#050507] overflow-hidden">
             <GaniVoiceSphere
               state={voiceState}
               audioLevelRef={audioLevelRef}
@@ -928,7 +1273,7 @@ export function GaniAssistant({
               compact
             />
             <div className="flex items-center justify-between px-4 pb-2.5 pt-1 text-[11px]">
-              <span className="inline-flex items-center gap-1.5 text-amber-200/80 truncate max-w-[72%]">
+              <span className="inline-flex items-center gap-1.5 text-slate-300 truncate max-w-[68%]">
                 {preparingReport && (
                   <Loader2 className="h-3 w-3 animate-spin text-[#FF8C1A]" />
                 )}
@@ -947,13 +1292,55 @@ export function GaniAssistant({
             </div>
           </div>
 
-          <div className="mt-2.5 flex flex-wrap gap-1.5">
+          {/* Mode Controls Row: Hands-Free + Short/Deep */}
+          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={toggleHandsFree}
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-semibold transition ${
+                handsFree
+                  ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+                  : "border-[var(--admin-border)] bg-[var(--admin-surface-2)] text-[var(--admin-muted)] hover:text-[var(--admin-text)]"
+              }`}
+            >
+              <Radio className="h-3 w-3" />
+              {handsFree ? "Hands-Free ON" : "Hands-Free OFF"}
+            </button>
+
+            <div className="inline-flex rounded-full border border-[var(--admin-border)] bg-[var(--admin-surface-2)] p-0.5 text-[10px] font-semibold">
+              <button
+                type="button"
+                onClick={() => setAnswerMode("short")}
+                className={`rounded-full px-2.5 py-1 transition ${
+                  answerMode === "short"
+                    ? "bg-[var(--admin-accent)] text-[var(--admin-accent-text)]"
+                    : "text-[var(--admin-muted)] hover:text-[var(--admin-text)]"
+                }`}
+              >
+                Voice Short
+              </button>
+              <button
+                type="button"
+                onClick={() => setAnswerMode("deep")}
+                className={`rounded-full px-2.5 py-1 transition ${
+                  answerMode === "deep"
+                    ? "bg-[var(--admin-accent)] text-[var(--admin-accent-text)]"
+                    : "text-[var(--admin-muted)] hover:text-[var(--admin-text)]"
+                }`}
+              >
+                Deep Answer
+              </button>
+            </div>
+          </div>
+
+          {/* Quick Action Chips — Normal Slate Theme */}
+          <div className="mt-2 flex flex-wrap gap-1.5">
             {QUICK_CHIPS.map((chip) => (
               <button
                 key={chip}
                 type="button"
                 onClick={() => processMessage(chip)}
-                className="shrink-0 rounded-full border border-amber-500/25 bg-[#120d09] px-3 py-1.5 text-[11px] font-medium text-amber-100/85 hover:border-[#FF8C1A] hover:text-[#FF8C1A] transition"
+                className="shrink-0 rounded-full border border-[var(--admin-border)] bg-[var(--admin-surface-2)] px-2.5 py-1 text-[11px] font-medium text-[var(--admin-text)] hover:border-[var(--admin-border-strong)] hover:opacity-90 transition"
               >
                 {chip}
               </button>
@@ -961,20 +1348,88 @@ export function GaniAssistant({
           </div>
         </div>
 
+        {/* Memory Vault Drawer */}
+        {memoryDrawerOpen && (
+          <div className="mx-3 mt-2.5 rounded-xl border border-[var(--admin-border-strong)] bg-[var(--admin-surface-2)] p-3 space-y-2.5 max-h-[220px] overflow-y-auto">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-[var(--admin-text)]">
+                <Sparkles className="h-3.5 w-3.5 text-[var(--admin-muted)]" />
+                Permanent Memory Vault ({memories.length})
+              </div>
+              <button
+                type="button"
+                onClick={() => setMemoryDrawerOpen(false)}
+                className="text-[var(--admin-muted)] hover:text-[var(--admin-text)]"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+            <p className="text-[10px] text-[var(--admin-muted)]">
+              Clearing chat does NOT delete these facts.
+            </p>
+            <div className="flex gap-1.5">
+              <input
+                type="text"
+                value={newMemoryInput}
+                onChange={(e) => setNewMemoryInput(e.target.value)}
+                placeholder="Add permanent rule or fact..."
+                className="flex-1 min-w-0 rounded-lg border border-[var(--admin-border)] bg-[var(--admin-surface)] px-2.5 py-1.5 text-[11px] text-[var(--admin-text)] focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  if (!newMemoryInput.trim()) return;
+                  saveMemoryFact(newMemoryInput.trim());
+                  setNewMemoryInput("");
+                }}
+                className="inline-flex items-center gap-1 rounded-lg bg-[var(--admin-accent)] px-2.5 py-1.5 text-[11px] font-semibold text-[var(--admin-accent-text)]"
+              >
+                <Plus className="h-3 w-3" />
+                Save
+              </button>
+            </div>
+            <div className="space-y-1.5">
+              {memories.length === 0 ? (
+                <p className="text-[11px] text-[var(--admin-muted)] italic">
+                  No saved facts yet.
+                </p>
+              ) : (
+                memories.map((mem) => (
+                  <div
+                    key={mem.id}
+                    className="flex items-start justify-between gap-2 rounded-lg border border-[var(--admin-border)] bg-[var(--admin-surface)] px-2.5 py-1.5 text-[11px]"
+                  >
+                    <span className="text-[var(--admin-text)] leading-snug">
+                      {mem.text}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => deleteMemoryFact(mem.id)}
+                      className="shrink-0 text-[var(--admin-muted)] hover:text-rose-500"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        )}
+
         {preparingReport && (
-          <div className="mx-3 mt-2.5 flex items-center gap-2.5 rounded-xl border border-[#FF8C1A]/40 bg-amber-950/35 px-3 py-2 text-xs text-amber-100">
-            <Loader2 className="h-4 w-4 animate-spin text-[#FF8C1A] shrink-0" />
-            <span>Preparing project screen report with live product visuals...</span>
+          <div className="mx-3 mt-2.5 flex items-center gap-2.5 rounded-xl border border-[var(--admin-border-strong)] bg-[var(--admin-surface-2)] px-3 py-2 text-xs text-[var(--admin-text)]">
+            <Loader2 className="h-4 w-4 animate-spin shrink-0" />
+            <span>Preparing presentation with live product visuals...</span>
           </div>
         )}
 
         {pendingConfirm && (
-          <div className="mx-3 mt-2.5 rounded-xl border border-amber-500/50 bg-amber-950/50 p-3 text-xs text-amber-100">
+          <div className="mx-3 mt-2.5 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-[var(--admin-text)]">
             <div className="flex items-start gap-2">
-              <ShieldAlert className="h-4 w-4 shrink-0 text-amber-400 mt-0.5" />
+              <ShieldAlert className="h-4 w-4 shrink-0 text-amber-500 mt-0.5" />
               <div className="flex-1 min-w-0">
                 <p className="font-semibold">Confirm action?</p>
-                <p className="text-[11px] text-amber-200/80 truncate mt-0.5">
+                <p className="text-[11px] text-[var(--admin-muted)] truncate mt-0.5">
                   &ldquo;{pendingConfirm}&rdquo;
                 </p>
                 <div className="mt-2 flex gap-2">
@@ -985,14 +1440,14 @@ export function GaniAssistant({
                       setPendingConfirm(null);
                       processMessage(cmd, true);
                     }}
-                    className="rounded-md bg-[#FF8C1A] px-3 py-1 text-[11px] font-semibold text-slate-950 hover:bg-amber-400"
+                    className="rounded-md bg-[var(--admin-accent)] px-3 py-1 text-[11px] font-semibold text-[var(--admin-accent-text)]"
                   >
                     Yes, proceed
                   </button>
                   <button
                     type="button"
                     onClick={() => setPendingConfirm(null)}
-                    className="rounded-md border border-slate-700 px-3 py-1 text-[11px] text-slate-300 hover:bg-slate-800"
+                    className="rounded-md border border-[var(--admin-border)] px-3 py-1 text-[11px] text-[var(--admin-muted)] hover:bg-[var(--admin-surface-2)]"
                   >
                     Cancel
                   </button>
@@ -1002,7 +1457,8 @@ export function GaniAssistant({
           </div>
         )}
 
-        <div className="flex-1 overflow-y-auto px-3.5 py-3.5 space-y-3.5">
+        {/* Chat Feed — Normal Clean Slate Theme */}
+        <div className="flex-1 overflow-y-auto px-3.5 py-3.5 space-y-3.5 bg-[var(--admin-surface)]">
           {messages.map((m, idx) => (
             <div
               key={idx}
@@ -1013,8 +1469,8 @@ export function GaniAssistant({
               <div
                 className={`max-w-[90%] rounded-2xl px-3.5 py-2.5 text-[13px] leading-relaxed whitespace-pre-wrap ${
                   m.role === "user"
-                    ? "bg-[#FF8C1A] text-[#0b0704] font-semibold"
-                    : "bg-[#120e0b] border border-amber-500/15 text-slate-100"
+                    ? "bg-[var(--admin-accent)] text-[var(--admin-accent-text)] font-medium"
+                    : "bg-[var(--admin-surface-2)] border border-[var(--admin-border)] text-[var(--admin-text)]"
                 }`}
               >
                 {m.content}
@@ -1029,9 +1485,9 @@ export function GaniAssistant({
                         onClick={() =>
                           openPresentation(m.visuals || [], m.content)
                         }
-                        className="w-[175px] shrink-0 cursor-pointer overflow-hidden rounded-xl border border-amber-500/25 bg-[#120e0b] hover:border-[#FF8C1A] transition"
+                        className="w-[175px] shrink-0 cursor-pointer overflow-hidden rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface-2)] hover:border-[var(--admin-border-strong)] transition"
                       >
-                        <div className="aspect-square w-full bg-[#050404] overflow-hidden">
+                        <div className="aspect-square w-full bg-[var(--admin-surface)] overflow-hidden">
                           <img
                             src={buildImageUrl(card, cIdx)}
                             alt={card.title}
@@ -1040,11 +1496,11 @@ export function GaniAssistant({
                           />
                         </div>
                         <div className="p-2.5">
-                          <div className="text-xs font-semibold text-amber-50 truncate">
+                          <div className="text-xs font-semibold text-[var(--admin-text)] truncate">
                             {card.title}
                           </div>
                           {card.subtitle && (
-                            <div className="text-[11px] text-amber-200/60 truncate mt-0.5">
+                            <div className="text-[11px] text-[var(--admin-muted)] truncate mt-0.5">
                               {card.subtitle}
                             </div>
                           )}
@@ -1055,7 +1511,7 @@ export function GaniAssistant({
                   <button
                     type="button"
                     onClick={() => openPresentation(m.visuals || [], m.content)}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-[#FF8C1A]/50 bg-[#FF8C1A]/15 px-3 py-1.5 text-[11px] font-semibold text-[#FFB84D] hover:bg-[#FF8C1A]/25 transition"
+                    className="inline-flex items-center gap-1.5 rounded-full border border-[var(--admin-border)] bg-[var(--admin-surface-2)] px-3 py-1.5 text-[11px] font-semibold text-[var(--admin-text)] hover:border-[var(--admin-border-strong)] transition"
                   >
                     <Presentation className="h-3.5 w-3.5" />
                     Play Full-Screen Presentation
@@ -1067,22 +1523,23 @@ export function GaniAssistant({
           <div ref={chatEndRef} />
         </div>
 
+        {/* Input Bar — Clean Slate Theme */}
         <form
           onSubmit={(e) => {
             e.preventDefault();
             e.stopPropagation();
             processMessage(input);
           }}
-          className="shrink-0 border-t border-amber-500/20 bg-[#050404] p-3 flex items-center gap-2"
+          className="shrink-0 border-t border-[var(--admin-border)] bg-[var(--admin-surface)] p-3 flex items-center gap-2"
         >
           <button
             type="button"
             onClick={toggleMic}
             title={isMicOn ? "Stop Mic" : "Start Mic"}
-            className={`shrink-0 rounded-xl p-2.5 transition ${
+            className={`shrink-0 rounded-xl p-2.5 border transition ${
               isMicOn
-                ? "bg-[#FF8C1A] text-[#0b0704]"
-                : "bg-[#17120d] text-amber-200/80 hover:text-[#FF8C1A]"
+                ? "border-emerald-500/50 bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+                : "border-[var(--admin-border)] bg-[var(--admin-surface-2)] text-[var(--admin-muted)] hover:text-[var(--admin-text)]"
             }`}
           >
             {isMicOn ? (
@@ -1098,42 +1555,44 @@ export function GaniAssistant({
             onChange={(e) => setInput(e.target.value)}
             placeholder={
               verified
-                ? "Ask GANI anything..."
+                ? "Ask GANI anything (store or world)..."
                 : "Enter full name to verify..."
             }
-            className="flex-1 min-w-0 rounded-xl border border-amber-500/20 bg-[#120e0b] px-3.5 py-2.5 text-xs text-slate-100 placeholder:text-slate-500 focus:border-[#FF8C1A]/70 focus:outline-none"
+            className="flex-1 min-w-0 rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface-2)] px-3.5 py-2.5 text-xs text-[var(--admin-text)] placeholder:text-[var(--admin-muted)] focus:border-[var(--admin-border-strong)] focus:outline-none"
           />
 
           <button
             type="submit"
             disabled={loading || !input.trim()}
-            className="shrink-0 rounded-xl bg-[#FF8C1A] p-2.5 text-[#0b0704] disabled:opacity-40 hover:bg-amber-400 transition"
+            className="shrink-0 rounded-xl bg-[var(--admin-accent)] p-2.5 text-[var(--admin-accent-text)] disabled:opacity-40 hover:opacity-90 transition"
           >
             <Send className="h-4 w-4" />
           </button>
         </form>
       </aside>
 
+      {/* Full-Screen Voice Overlay (Dedicated Dark Stage for Sphere) */}
       {voiceOverlayOpen && (
         <div
           role="dialog"
           aria-modal="true"
           aria-label="GANI Voice Interface"
-          className="fixed inset-0 z-50 flex flex-col items-center justify-between bg-[#030306] text-slate-100 px-4 py-6 sm:py-8"
+          className="fixed inset-0 z-50 flex flex-col items-center justify-between bg-[#050507] text-slate-100 px-4 py-6 sm:py-8"
         >
           <div className="w-full max-w-4xl flex items-center justify-between">
-            <div className="text-sm sm:text-base font-semibold tracking-[0.24em] text-[#FF8C1A] uppercase">
+            <div className="text-sm sm:text-base font-semibold tracking-[0.22em] text-slate-200 uppercase">
               GANI · Lenka Stores
             </div>
             <button
               type="button"
               onClick={() => {
-                stopMicrophone();
+                setHandsFree(false);
+                stopMicrophone(false);
                 stopSpeech();
                 setVoiceOverlayOpen(false);
                 setVoiceState("standby");
               }}
-              className="rounded-full border border-amber-500/30 bg-[#120e0b] p-2.5 text-amber-200 hover:border-[#FF8C1A] transition"
+              className="rounded-full border border-slate-700 bg-slate-900 p-2.5 text-slate-200 hover:border-slate-500 transition"
             >
               <X className="h-5 w-5" />
             </button>
@@ -1147,7 +1606,7 @@ export function GaniAssistant({
             />
             <div className="mt-4 w-full max-w-xl text-center space-y-2 px-2">
               {liveUserCaption && (
-                <p className="text-xs sm:text-sm text-[#FFD166] truncate">
+                <p className="text-xs sm:text-sm text-amber-300 truncate">
                   You: {liveUserCaption}
                 </p>
               )}
@@ -1160,7 +1619,7 @@ export function GaniAssistant({
           <div className="w-full max-w-xl flex flex-col items-center gap-3">
             <div className="flex items-center gap-3">
               <span className={`h-2 w-2 rounded-full ${statusDotColor}`} />
-              <span className="text-xs uppercase tracking-[0.18em] text-amber-200/75">
+              <span className="text-xs uppercase tracking-[0.18em] text-slate-300">
                 {statusText}
               </span>
             </div>
@@ -1168,14 +1627,14 @@ export function GaniAssistant({
             <div className="flex items-center gap-3 w-full">
               <button
                 type="button"
-                onClick={toggleMic}
+                onClick={toggleHandsFree}
                 className={`shrink-0 rounded-full p-3.5 transition ${
-                  isMicOn
-                    ? "bg-[#FF8C1A] text-[#0b0704] shadow-[0_0_24px_rgba(255,140,26,0.5)]"
-                    : "border border-amber-500/30 bg-[#120e0b] text-amber-100 hover:border-[#FF8C1A]"
+                  handsFree || isMicOn
+                    ? "bg-emerald-500 text-slate-950"
+                    : "border border-slate-700 bg-slate-900 text-slate-200 hover:border-slate-500"
                 }`}
               >
-                {isMicOn ? (
+                {handsFree || isMicOn ? (
                   <MicOff className="h-5 w-5" />
                 ) : (
                   <Mic className="h-5 w-5" />
@@ -1188,7 +1647,7 @@ export function GaniAssistant({
                   e.stopPropagation();
                   processMessage(input);
                 }}
-                className="flex-1 flex items-center gap-2 rounded-full border border-amber-500/25 bg-[#120e0b] px-3 py-1.5"
+                className="flex-1 flex items-center gap-2 rounded-full border border-slate-700 bg-slate-900 px-3 py-1.5"
               >
                 <input
                   type="text"
@@ -1200,7 +1659,7 @@ export function GaniAssistant({
                 <button
                   type="submit"
                   disabled={loading || !input.trim()}
-                  className="rounded-full bg-[#FF8C1A] p-2 text-[#0b0704] disabled:opacity-40"
+                  className="rounded-full bg-slate-100 p-2 text-slate-950 disabled:opacity-40"
                 >
                   <Send className="h-3.5 w-3.5" />
                 </button>
@@ -1212,7 +1671,7 @@ export function GaniAssistant({
                   if (!muted) stopSpeech();
                   setMuted((m) => !m);
                 }}
-                className="shrink-0 rounded-full border border-amber-500/30 bg-[#120e0b] p-3.5 text-amber-100 hover:border-[#FF8C1A] transition"
+                className="shrink-0 rounded-full border border-slate-700 bg-slate-900 p-3.5 text-slate-200 hover:border-slate-500 transition"
               >
                 {muted ? (
                   <VolumeX className="h-5 w-5 text-rose-400" />
@@ -1225,21 +1684,22 @@ export function GaniAssistant({
         </div>
       )}
 
+      {/* Full-Screen Presentation Deck Modal */}
       {deckSlides && deckSlides.length > 0 && (
         <div
           role="dialog"
           aria-modal="true"
-          className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#030306]/95 backdrop-blur-sm p-4 sm:p-8"
+          className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-black/90 backdrop-blur-sm p-4 sm:p-8"
         >
-          <div className="w-full max-w-4xl rounded-3xl border border-[#FF8C1A]/35 bg-[#0b0907] shadow-[0_30px_90px_rgba(255,140,26,0.18)] overflow-hidden">
-            <div className="flex items-center justify-between px-5 py-4 border-b border-amber-500/20 bg-[#050404]">
+          <div className="w-full max-w-4xl rounded-3xl border border-slate-700 bg-[#0d1015] shadow-2xl overflow-hidden">
+            <div className="flex items-center justify-between px-5 py-4 border-b border-slate-800 bg-[#090b0f]">
               <div className="flex items-center gap-2.5">
-                <Presentation className="h-5 w-5 text-[#FF8C1A]" />
+                <Presentation className="h-5 w-5 text-slate-200" />
                 <div>
-                  <div className="text-sm font-bold tracking-wider text-amber-50">
+                  <div className="text-sm font-bold tracking-wider text-slate-100">
                     {deckTitle}
                   </div>
-                  <div className="text-[11px] text-amber-200/60">
+                  <div className="text-[11px] text-slate-400">
                     Slide {slideIndex + 1} of {deckSlides.length}
                   </div>
                 </div>
@@ -1248,7 +1708,7 @@ export function GaniAssistant({
                 <button
                   type="button"
                   onClick={() => setDeckAutoPlay((p) => !p)}
-                  className="inline-flex items-center gap-1 rounded-full border border-amber-500/30 px-3 py-1.5 text-xs text-amber-200 hover:border-[#FF8C1A]"
+                  className="inline-flex items-center gap-1 rounded-full border border-slate-700 px-3 py-1.5 text-xs text-slate-200 hover:border-slate-500"
                 >
                   {deckAutoPlay ? (
                     <>
@@ -1271,7 +1731,7 @@ export function GaniAssistant({
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6 p-6 items-center">
-              <div className="aspect-square w-full max-w-[360px] mx-auto rounded-2xl border border-amber-500/25 bg-[#050404] overflow-hidden">
+              <div className="aspect-square w-full max-w-[360px] mx-auto rounded-2xl border border-slate-800 bg-[#050608] overflow-hidden">
                 <img
                   src={buildImageUrl(deckSlides[slideIndex], slideIndex)}
                   alt={deckSlides[slideIndex].title}
@@ -1280,17 +1740,17 @@ export function GaniAssistant({
               </div>
 
               <div className="space-y-4">
-                <span className="inline-block rounded-full bg-[#FF8C1A]/15 border border-[#FF8C1A]/40 px-3 py-1 text-[11px] font-semibold uppercase tracking-widest text-[#FF8C1A]">
+                <span className="inline-block rounded-full bg-slate-800 border border-slate-700 px-3 py-1 text-[11px] font-semibold uppercase tracking-widest text-slate-200">
                   Featured Concept #{slideIndex + 1}
                 </span>
-                <h2 className="text-2xl sm:text-3xl font-bold text-amber-50 leading-tight">
+                <h2 className="text-2xl sm:text-3xl font-bold text-white leading-tight">
                   {deckSlides[slideIndex].title}
                 </h2>
-                <p className="text-sm text-amber-200/80 font-medium">
+                <p className="text-sm text-slate-300 font-medium">
                   {deckSlides[slideIndex].subtitle}
                 </p>
                 {deckNotes && (
-                  <p className="text-xs sm:text-sm text-slate-300 leading-relaxed line-clamp-5 border-l-2 border-[#FF8C1A]/50 pl-3">
+                  <p className="text-xs sm:text-sm text-slate-400 leading-relaxed line-clamp-5 border-l-2 border-slate-600 pl-3">
                     {deckNotes}
                   </p>
                 )}
@@ -1304,7 +1764,7 @@ export function GaniAssistant({
                           (prev - 1 + deckSlides.length) % deckSlides.length
                       )
                     }
-                    className="rounded-xl border border-amber-500/30 bg-[#120e0b] px-4 py-2 text-xs font-medium text-amber-100 hover:border-[#FF8C1A]"
+                    className="rounded-xl border border-slate-700 bg-slate-900 px-4 py-2 text-xs font-medium text-slate-200 hover:border-slate-500"
                   >
                     Previous
                   </button>
@@ -1313,7 +1773,7 @@ export function GaniAssistant({
                     onClick={() =>
                       setSlideIndex((prev) => (prev + 1) % deckSlides.length)
                     }
-                    className="rounded-xl bg-[#FF8C1A] px-4 py-2 text-xs font-semibold text-[#0b0704] hover:bg-amber-400"
+                    className="rounded-xl bg-slate-100 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-white"
                   >
                     Next Slide
                   </button>
