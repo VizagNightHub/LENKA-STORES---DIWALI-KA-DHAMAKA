@@ -150,6 +150,7 @@ export default function AdminDashboardPage() {
   const [orders, setOrders] = useState<OrderRecord[]>([]);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [enteredDashboard, setEnteredDashboard] = useState(false);
+  const [ganiOpen, setGaniOpen] = useState(false);
 
   const [productsStats, setProductsStats] = useState({
     total: 0,
@@ -859,7 +860,11 @@ export default function AdminDashboardPage() {
         }}
       />
 
-      <div className="lg:pl-[264px]">
+      <div
+        className={`lg:pl-[264px] transition-[padding] duration-300 ease-out ${
+          ganiOpen ? "lg:pr-[480px]" : ""
+        }`}
+      >
         <header className="sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-[var(--admin-border)] bg-[var(--admin-surface)]/95 px-4 py-3.5 backdrop-blur-md sm:px-8">
           <div className="flex min-w-0 items-center gap-3">
             <button
@@ -1031,6 +1036,8 @@ export default function AdminDashboardPage() {
       </div>
 
       <GaniAssistant
+        isOpen={ganiOpen}
+        onOpenChange={setGaniOpen}
         storeSnapshot={{
           totalRevenue: collectedCash,
           totalOrders: orders.length,
