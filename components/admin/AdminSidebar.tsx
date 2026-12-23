@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  Activity,
   FileSpreadsheet,
   LayoutDashboard,
   LogOut,
@@ -16,6 +17,7 @@ import React from "react";
 
 export type AdminTab =
   | "overview"
+  | "live"
   | "orders"
   | "sheets"
   | "products"
@@ -53,6 +55,7 @@ export interface AdminSidebarProps {
     coupons?: number;
     customers?: number;
     feedback?: number;
+    siteErrors?: number;
   };
 }
 
@@ -65,6 +68,14 @@ const NAV_GROUPS: NavGroup[] = [
         label: "Overview",
         desc: "KPIs & Live Pipeline",
         icon: LayoutDashboard,
+      },
+      {
+        id: "live",
+        label: "Live Site & Health",
+        desc: "Preview, Traffic & Bugs",
+        icon: Activity,
+        badgeKey: "siteErrors",
+        highlightBadge: true,
       },
     ],
   },
