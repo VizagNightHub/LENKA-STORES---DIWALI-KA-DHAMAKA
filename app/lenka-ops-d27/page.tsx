@@ -66,6 +66,12 @@ interface AdSummary {
   active: boolean;
 }
 
+interface SiteErrorSummary {
+  message: string;
+  path: string;
+  source: string;
+}
+
 const DEFAULT_CATEGORIES: Record<string, CategoryEntry> = {
   "diwali-ka-dhamaka": {
     name: "Diwali Ka Dhamaka",
@@ -161,6 +167,9 @@ export default function AdminDashboardPage() {
   const [customersCount, setCustomersCount] = useState(0);
   const [feedbackCount, setFeedbackCount] = useState(0);
   const [openSiteErrorsCount, setOpenSiteErrorsCount] = useState(0);
+  const [siteErrorsList, setSiteErrorsList] = useState<SiteErrorSummary[]>([]);
+  const [visits1h, setVisits1h] = useState(0);
+  const [visits24h, setVisits24h] = useState(0);
 
   useEffect(() => {
     try {
@@ -239,7 +248,7 @@ export default function AdminDashboardPage() {
           computedStock = data.stock;
           if (data.stock <= 0) outOfStock++;
         } else {
-          computedStock = -1; // unlimited / not tracked
+          computedStock = -1;
         }
 
         list.push({
@@ -318,14 +327,52 @@ export default function AdminDashboardPage() {
     const unsubSiteErrors = onSnapshot(
       collection(db, "site_errors"),
       (snap) => {
-        const openCount = snap.docs.filter((d) => {
+        const openDocs = snap.docs.filter((d) => {
           const data = d.data() as { resolved?: boolean; status?: string };
           return data.resolved !== true && data.status !== "resolved";
-        }).length;
-        setOpenSiteErrorsCount(openCount);
+        });
+        setOpenSiteErrorsCount(openDocs.length);
+        setSiteErrorsList(
+          openDocs.slice(0, 15).map((d) => {
+            const data = d.data() as {
+              message?: string;
+              path?: string;
+              source?: string;
+            };
+            return {
+              message: String(data.message || "Unknown error"),
+              path: String(data.path || "/"),
+              source: String(data.source || "runtime"),
+            };
+          })
+        );
       },
       () => {
         setOpenSiteErrorsCount(0);
+        setSiteErrorsList([]);
+      }
+    );
+
+    const unsubSiteVisits = onSnapshot(
+      collection(db, "site_visits"),
+      (snap) => {
+        const now = Date.now();
+        const oneHourAgo = now - 3600000;
+        const dayAgo = now - 86400000;
+        let c1h = 0;
+        let c24h = 0;
+        snap.docs.forEach((d) => {
+          const data = d.data() as { createdAt?: unknown; timestamp?: unknown };
+          const ms = toMs(data.createdAt ?? data.timestamp);
+          if (ms >= oneHourAgo) c1h++;
+          if (ms >= dayAgo) c24h++;
+        });
+        setVisits1h(c1h);
+        setVisits24h(c24h);
+      },
+      () => {
+        setVisits1h(0);
+        setVisits24h(0);
       }
     );
 
@@ -338,6 +385,7 @@ export default function AdminDashboardPage() {
       unsubCustomers();
       unsubFeedback();
       unsubSiteErrors();
+      unsubSiteVisits();
     };
   }, [user]);
 
@@ -1000,6 +1048,10 @@ export default function AdminDashboardPage() {
             name: c.name || key,
             active: c.active !== false,
           })),
+          siteErrorsList,
+          openSiteErrorsCount,
+          visits1h,
+          visits24h,
         }}
         onNavigateTab={(target) => {
           const validTabs = [
