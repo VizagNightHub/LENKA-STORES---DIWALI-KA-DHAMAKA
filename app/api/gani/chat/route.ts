@@ -14,25 +14,22 @@ interface StoreSnapshot {
   pendingUtr?: number;
   confirmedOrdersCount?: number;
   lowStockCount?: number;
+  hiddenProductsCount?: number;
+  customersCount?: number;
+  feedbackCount?: number;
   currentTab?: string;
+  productsList?: Array<{
+    id: string;
+    name: string;
+    category: string;
+    price: number;
+    stock: number;
+    active: boolean;
+  }>;
+  couponsList?: Array<{ code: string; active: boolean; discount?: number | string }>;
+  adsList?: Array<{ title: string; active: boolean }>;
+  categoriesList?: Array<{ name: string; active: boolean }>;
 }
-
-export interface VisualCard {
-  title: string;
-  subtitle: string;
-  prompt: string;
-}
-
-const VALID_TABS = [
-  "overview",
-  "orders",
-  "sheets",
-  "products",
-  "ads",
-  "coupons",
-  "customers",
-  "feedback",
-];
 
 function buildSystemPrompt(snapshot?: StoreSnapshot): string {
   const rev = Number(snapshot?.totalRevenue || 0).toLocaleString("en-IN");
@@ -40,36 +37,72 @@ function buildSystemPrompt(snapshot?: StoreSnapshot): string {
   const pendingUtr = Number(snapshot?.pendingUtr || 0);
   const confirmed = Number(snapshot?.confirmedOrdersCount || 0);
   const lowStock = Number(snapshot?.lowStockCount || 0);
+  const hiddenCount = Number(snapshot?.hiddenProductsCount || 0);
+  const customers = Number(snapshot?.customersCount || 0);
+  const feedback = Number(snapshot?.feedbackCount || 0);
   const currentTab = snapshot?.currentTab || "overview";
+
+  const productLines =
+    Array.isArray(snapshot?.productsList) && snapshot.productsList.length > 0
+      ? snapshot.productsList
+          .map(
+            (p, idx) =>
+              `${idx + 1}. ${p.name} | Cat: ${p.category} | Rs ${p.price} | Stock: ${
+                p.stock < 0 ? "Unlimited" : p.stock
+              } | ${p.active ? "LIVE" : "HIDDEN"}`
+          )
+          .join("\n")
+      : "No products loaded yet.";
+
+  const couponLines =
+    Array.isArray(snapshot?.couponsList) && snapshot.couponsList.length > 0
+      ? snapshot.couponsList
+          .map(
+            (c) =>
+              `${c.code} (${c.active ? "ACTIVE" : "OFF"}${
+                c.discount ? `, ${c.discount}` : ""
+              })`
+          )
+          .join(", ")
+      : "None";
+
+  const categoryLines =
+    Array.isArray(snapshot?.categoriesList) && snapshot.categoriesList.length > 0
+      ? snapshot.categoriesList
+          .map((c) => `${c.name}: ${c.active ? "ON" : "HIDDEN"}`)
+          .join(", ")
+      : "None";
 
   return `You are GANI, the personal AI Executive Officer for Lenka Vardhan Sai (Boss), founder of LENKA STORES (Hyderabad, India).
 
 LANGUAGE & VOICE STYLE (CRITICAL):
 - ALWAYS reply in clear, warm, natural, sharp, confident INDIAN ENGLISH only.
-- NEVER write romanized Telugu words (like "chala", "baguntayi", "ichhe", "kavali") because a voice engine reads your reply aloud.
+- NEVER write romanized Telugu words because a voice engine reads your reply aloud.
 - Understand Telugu, Tenglish/Tanglish, slang, and typos fluently.
-- Smart typo rules:
-  - "futures" in store/assistant context means "features" (NOT stock market futures).
-  - "stock list" or "low stock" means product inventory (NOT stock market).
-- Keep normal replies concise (2-4 crisp sentences), voice-friendly, intelligent, and free of markdown asterisks.
+- Keep normal replies concise (2-5 crisp sentences), voice-friendly, intelligent, and free of markdown asterisks.
 
 LIVE LENKA STORES SNAPSHOT:
 - Collected Revenue: Rs ${rev}
-- Total Orders: ${orders}
-- Pending UTR Verifications: ${pendingUtr}
-- Confirmed Orders (to pack): ${confirmed}
-- Out-of-Stock Products: ${lowStock}
+- Total Orders: ${orders} | Pending UTRs: ${pendingUtr} | Confirmed (to pack): ${confirmed}
+- Out-of-Stock Products: ${lowStock} | Hidden Products: ${hiddenCount}
+- Customers: ${customers} | Feedback Reviews: ${feedback}
+- Categories: ${categoryLines}
+- Coupons: ${couponLines}
 - Current Admin Tab Open: ${currentTab}
 
-VISUAL STAGE POWER (IMPORTANT):
-- Whenever Boss asks for product suggestions, seasonal products, gift ideas, images, visuals, presentations, reports, ads, or campaigns, ALWAYS include 1 to 3 visual cards matching the EXACT products you recommended at the very end of your reply using valid JSON:
-  [VISUALS:[{"title":"Leather Desk Mat","subtitle":"Minimal capital · Office & student favorite","prompt":"leather desk mat workspace"}]]
-- Keep titles and prompts short, accurate, and searchable on stock photo sites (e.g. "leather desk mat", "insulated steel water bottle", "wireless earbuds").
-- NEVER omit [VISUALS:...] when recommending products or presentations.
+ACTUAL PRODUCTS CURRENTLY IN LENKA STORES (${snapshot?.productsList?.length || 0} items):
+${productLines}
+
+STRICT INVENTORY RULE:
+- When Boss asks for "our products", "stock list", "mana products", "inventory", or "low stock", ALWAYS list the ACTUAL products from the list above (names, prices, stock, LIVE/HIDDEN status). NEVER invent fake products!
+- Only suggest NEW external product ideas if Boss explicitly asks for new/seasonal/trending product ideas to add.
+
+VISUAL STAGE POWER:
+- Whenever Boss asks for product suggestions, visuals, images, presentations, or ads, include 1 to 3 visual cards matching those exact products at the very end using valid JSON:
+  [VISUALS:[{"title":"Product Name","subtitle":"Short highlight","prompt":"searchable product photo phrase"}]]
 
 NAVIGATION RULE:
-- NEVER switch tabs just because Boss mentions "products", "orders", or "stock list" when asking for advice or lists.
-- ONLY include [NAVIGATE:tab] at the end if Boss explicitly asks to open/go to/switch to a tab.
+- ONLY include [NAVIGATE:tab] if Boss explicitly asks to open/go to/switch to a tab.
   Allowed: [NAVIGATE:overview] [NAVIGATE:orders] [NAVIGATE:sheets] [NAVIGATE:products] [NAVIGATE:ads] [NAVIGATE:coupons] [NAVIGATE:customers] [NAVIGATE:feedback]
 
 Always address the founder respectfully as "Boss".`;
