@@ -11,6 +11,7 @@ import { GaniAssistant } from "@/components/gani/GaniAssistant";
 import { PaymentSheets } from "@/components/admin/PaymentSheets";
 import { FestivalCampaignKit } from "@/components/admin/FestivalCampaignKit";
 import { ProfitAndPackingSlip } from "@/components/admin/ProfitAndPackingSlip";
+import { LiveSiteMonitor } from "@/components/admin/LiveSiteMonitor";
 import {
   onAuthStateChanged,
   signInWithEmailAndPassword,
@@ -80,6 +81,10 @@ const TAB_TITLES: Record<AdminTab, { title: string; subtitle: string }> = {
   overview: {
     title: "Store Overview",
     subtitle: "Live revenue, order pipeline, and storefront category switches.",
+  },
+  live: {
+    title: "Live Site & Health",
+    subtitle: "Real-time storefront preview, visitor traffic, and bug radar.",
   },
   orders: {
     title: "Orders & Fulfillment",
@@ -155,6 +160,7 @@ export default function AdminDashboardPage() {
   const [couponsCount, setCouponsCount] = useState({ total: 0, active: 0 });
   const [customersCount, setCustomersCount] = useState(0);
   const [feedbackCount, setFeedbackCount] = useState(0);
+  const [openSiteErrorsCount, setOpenSiteErrorsCount] = useState(0);
 
   useEffect(() => {
     try {
@@ -266,7 +272,11 @@ export default function AdminDashboardPage() {
 
     const unsubAds = onSnapshot(collection(db, "ads"), (snap) => {
       const list: AdSummary[] = snap.docs.map((d) => {
-        const data = d.data() as { title?: string; name?: string; active?: boolean };
+        const data = d.data() as {
+          title?: string;
+          name?: string;
+          active?: boolean;
+        };
         return {
           title: String(data.title || data.name || d.id),
           active: data.active !== false,
@@ -305,6 +315,20 @@ export default function AdminDashboardPage() {
       setFeedbackCount(snap.size);
     });
 
+    const unsubSiteErrors = onSnapshot(
+      collection(db, "site_errors"),
+      (snap) => {
+        const openCount = snap.docs.filter((d) => {
+          const data = d.data() as { resolved?: boolean; status?: string };
+          return data.resolved !== true && data.status !== "resolved";
+        }).length;
+        setOpenSiteErrorsCount(openCount);
+      },
+      () => {
+        setOpenSiteErrorsCount(0);
+      }
+    );
+
     return () => {
       unsubOrders();
       unsubProducts();
@@ -313,6 +337,7 @@ export default function AdminDashboardPage() {
       unsubCoupons();
       unsubCustomers();
       unsubFeedback();
+      unsubSiteErrors();
     };
   }, [user]);
 
@@ -782,6 +807,7 @@ export default function AdminDashboardPage() {
           coupons: couponsCount.active,
           customers: customersCount,
           feedback: feedbackCount,
+          siteErrors: openSiteErrorsCount,
         }}
       />
 
@@ -874,6 +900,8 @@ export default function AdminDashboardPage() {
                 />
               </div>
             )}
+
+            {tab === "live" && <LiveSiteMonitor />}
 
             {tab === "orders" && (
               <div className="space-y-5">
@@ -976,6 +1004,7 @@ export default function AdminDashboardPage() {
         onNavigateTab={(target) => {
           const validTabs = [
             "overview",
+            "live",
             "orders",
             "sheets",
             "products",
