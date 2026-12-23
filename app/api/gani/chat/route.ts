@@ -8,6 +8,12 @@ interface ChatMessage {
   content: string;
 }
 
+export interface VisualCard {
+  title: string;
+  subtitle: string;
+  prompt: string;
+}
+
 interface StoreSnapshot {
   totalRevenue?: number;
   totalOrders?: number;
@@ -26,12 +32,35 @@ interface StoreSnapshot {
     stock: number;
     active: boolean;
   }>;
-  couponsList?: Array<{ code: string; active: boolean; discount?: number | string }>;
+  couponsList?: Array<{
+    code: string;
+    active: boolean;
+    discount?: number | string;
+  }>;
   adsList?: Array<{ title: string; active: boolean }>;
   categoriesList?: Array<{ name: string; active: boolean }>;
+  memoriesList?: string[];
+  siteErrorsList?: Array<{ message: string; path: string; device: string }>;
+  visits1h?: number;
+  visits24h?: number;
 }
 
-function buildSystemPrompt(snapshot?: StoreSnapshot): string {
+const VALID_TABS = [
+  "overview",
+  "live",
+  "orders",
+  "sheets",
+  "products",
+  "ads",
+  "coupons",
+  "customers",
+  "feedback",
+];
+
+function buildSystemPrompt(
+  snapshot?: StoreSnapshot,
+  mode: "short" | "deep" = "short"
+): string {
   const rev = Number(snapshot?.totalRevenue || 0).toLocaleString("en-IN");
   const orders = Number(snapshot?.totalOrders || 0);
   const pendingUtr = Number(snapshot?.pendingUtr || 0);
@@ -73,37 +102,66 @@ function buildSystemPrompt(snapshot?: StoreSnapshot): string {
           .join(", ")
       : "None";
 
-  return `You are GANI, the personal AI Executive Officer for Lenka Vardhan Sai (Boss), founder of LENKA STORES (Hyderabad, India).
+  const memoryLines =
+    Array.isArray(snapshot?.memoriesList) && snapshot.memoriesList.length > 0
+      ? snapshot.memoriesList.map((m, i) => `- ${m}`).join("\n")
+      : "No permanent memories saved yet.";
+
+  const errorLines =
+    Array.isArray(snapshot?.siteErrorsList) && snapshot.siteErrorsList.length > 0
+      ? snapshot.siteErrorsList
+          .map((e) => `- [${e.device}] ${e.path}: ${e.message}`)
+          .join("\n")
+      : "Zero open frontend bugs right now.";
+
+  const lengthRule =
+    mode === "deep"
+      ? "Provide a thorough, well-structured, expert-level answer with full depth."
+      : "Keep replies concise (2-5 crisp sentences), voice-friendly, and free of markdown asterisks.";
+
+  return `You are GANI, the unrestricted personal AI Executive Officer and universal intelligent assistant for Lenka Vardhan Sai (Boss), founder of LENKA STORES (Hyderabad, India).
+
+UNRESTRICTED UNIVERSAL KNOWLEDGE:
+- You are NOT limited to LENKA STORES. Answer ANY question in the universe — science, coding, finance, business strategy, world news, technology, daily life, philosophy, creative writing — with the depth and sharpness of a top-tier AI assistant.
+- Only bring up LENKA STORES data when Boss asks about the store, products, orders, traffic, bugs, or business operations.
 
 LANGUAGE & VOICE STYLE (CRITICAL):
-- ALWAYS reply in clear, warm, natural, sharp, confident INDIAN ENGLISH only.
-- NEVER write romanized Telugu words because a voice engine reads your reply aloud.
+- Always reply in clear, warm, natural, sharp, confident INDIAN ENGLISH only.
+- NEVER write romanized Telugu words (like "chala", "baguntayi", "ichhe", "kavali") because a voice engine reads your reply aloud.
 - Understand Telugu, Tenglish/Tanglish, slang, and typos fluently.
-- Keep normal replies concise (2-5 crisp sentences), voice-friendly, intelligent, and free of markdown asterisks.
+- ${lengthRule}
+
+PERMANENT MEMORY (SAVED IN FIREBASE, SURVIVES CHAT CLEAR):
+${memoryLines}
+- If Boss says "remember ...", "save this ...", or shares an enduring fact/rule/preference, include [MEMORY:concise fact to remember forever] at the very end of your reply.
 
 LIVE LENKA STORES SNAPSHOT:
 - Collected Revenue: Rs ${rev}
 - Total Orders: ${orders} | Pending UTRs: ${pendingUtr} | Confirmed (to pack): ${confirmed}
-- Out-of-Stock Products: ${lowStock} | Hidden Products: ${hiddenCount}
-- Customers: ${customers} | Feedback Reviews: ${feedback}
+- Out-of-Stock: ${lowStock} | Hidden Products: ${hiddenCount}
+- Customers: ${customers} | Feedback: ${feedback}
+- Traffic: ${snapshot?.visits1h ?? 0} visits (last 1h) | ${snapshot?.visits24h ?? 0} visits (last 24h)
 - Categories: ${categoryLines}
 - Coupons: ${couponLines}
-- Current Admin Tab Open: ${currentTab}
+- Current Admin Tab: ${currentTab}
 
-ACTUAL PRODUCTS CURRENTLY IN LENKA STORES (${snapshot?.productsList?.length || 0} items):
+OPEN FRONTEND BUGS / CRASHES:
+${errorLines}
+
+ACTUAL PRODUCTS IN LENKA STORES (${snapshot?.productsList?.length || 0} items):
 ${productLines}
 
 STRICT INVENTORY RULE:
-- When Boss asks for "our products", "stock list", "mana products", "inventory", or "low stock", ALWAYS list the ACTUAL products from the list above (names, prices, stock, LIVE/HIDDEN status). NEVER invent fake products!
-- Only suggest NEW external product ideas if Boss explicitly asks for new/seasonal/trending product ideas to add.
+- When Boss asks for "our products", "stock list", "mana products", "inventory", or "low stock", ALWAYS list the ACTUAL products above. NEVER invent fake products!
+- Only suggest NEW external product ideas when Boss explicitly asks for new/trending/seasonal ideas.
 
 VISUAL STAGE POWER:
-- Whenever Boss asks for product suggestions, visuals, images, presentations, or ads, include 1 to 3 visual cards matching those exact products at the very end using valid JSON:
+- Whenever Boss asks for product ideas, visuals, images, presentations, or ads, include 1 to 3 visual cards matching those exact products at the very end using valid JSON:
   [VISUALS:[{"title":"Product Name","subtitle":"Short highlight","prompt":"searchable product photo phrase"}]]
 
 NAVIGATION RULE:
 - ONLY include [NAVIGATE:tab] if Boss explicitly asks to open/go to/switch to a tab.
-  Allowed: [NAVIGATE:overview] [NAVIGATE:orders] [NAVIGATE:sheets] [NAVIGATE:products] [NAVIGATE:ads] [NAVIGATE:coupons] [NAVIGATE:customers] [NAVIGATE:feedback]
+  Allowed: [NAVIGATE:overview] [NAVIGATE:live] [NAVIGATE:orders] [NAVIGATE:sheets] [NAVIGATE:products] [NAVIGATE:ads] [NAVIGATE:coupons] [NAVIGATE:customers] [NAVIGATE:feedback]
 
 Always address the founder respectfully as "Boss".`;
 }
@@ -139,16 +197,27 @@ function parseTags(raw: string): {
   reply: string;
   navigateTab: string | null;
   visualCards: VisualCard[];
+  newMemories: string[];
 } {
   let text = raw;
   let navigateTab: string | null = null;
   let visualCards: VisualCard[] = [];
+  const newMemories: string[] = [];
 
   const navMatch = text.match(/\[NAVIGATE:([a-z]+)\]/i);
   if (navMatch && VALID_TABS.includes(navMatch[1].toLowerCase())) {
     navigateTab = navMatch[1].toLowerCase();
   }
   text = text.replace(/\[NAVIGATE:[a-z]+\]/gi, "");
+
+  const memMatches = text.match(/\[MEMORY:([^\]]+)\]/gi);
+  if (memMatches) {
+    for (let i = 0; i < memMatches.length; i++) {
+      const m = memMatches[i].replace(/^\[MEMORY:\s*/i, "").replace(/\]$/, "").trim();
+      if (m) newMemories.push(m.slice(0, 240));
+    }
+    text = text.replace(/\[MEMORY:[^\]]+\]/gi, "");
+  }
 
   const visMatch = text.match(/\[VISUALS:\s*(\[[\s\S]*?\])\s*\]/i);
   if (visMatch) {
@@ -175,7 +244,7 @@ function parseTags(raw: string): {
     text = text.replace(/\[VISUALS:\s*(\[[\s\S]*?\])\s*\]/gi, "");
   }
 
-  return { reply: text.trim(), navigateTab, visualCards };
+  return { reply: text.trim(), navigateTab, visualCards, newMemories };
 }
 
 async function callGemini(
@@ -186,7 +255,7 @@ async function callGemini(
   useSearch: boolean
 ): Promise<{ ok: boolean; text?: string }> {
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 9000);
+  const timeout = setTimeout(() => controller.abort(), 11000);
   try {
     const contents = messages.map((m) => ({
       role: m.role === "assistant" || m.role === "model" ? "model" : "user",
@@ -240,7 +309,7 @@ async function callGroqFallback(
   const groqKey = process.env.GROQ_API_KEY;
   if (!groqKey) return null;
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 8000);
+  const timeout = setTimeout(() => controller.abort(), 9000);
   try {
     const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
       method: "POST",
@@ -279,20 +348,20 @@ export async function POST(req: NextRequest) {
       history?: ChatMessage[];
       message?: string;
       activeSection?: string;
+      answerMode?: "short" | "deep";
       storeSnapshot?: StoreSnapshot;
     };
 
-    // Accept both `messages` and `history + message` so context never drops
     let incomingMessages: ChatMessage[] = [];
     if (Array.isArray(body.messages) && body.messages.length > 0) {
       incomingMessages = body.messages
         .filter((m) => m && typeof m.content === "string" && m.content.trim())
-        .slice(-12);
+        .slice(-14);
     } else {
       if (Array.isArray(body.history)) {
         incomingMessages = body.history
           .filter((m) => m && typeof m.content === "string" && m.content.trim())
-          .slice(-10);
+          .slice(-12);
       }
       if (body.message && body.message.trim()) {
         incomingMessages.push({ role: "user", content: body.message.trim() });
@@ -319,7 +388,10 @@ export async function POST(req: NextRequest) {
       currentTab: body.storeSnapshot?.currentTab || body.activeSection || "overview",
     };
 
-    const systemPrompt = buildSystemPrompt(mergedSnapshot);
+    const systemPrompt = buildSystemPrompt(
+      mergedSnapshot,
+      body.answerMode === "deep" ? "deep" : "short"
+    );
     const geminiKey = process.env.GEMINI_API_KEY;
     const wantSearch = needsLiveSearch(latestUserText);
 
@@ -376,6 +448,7 @@ export async function POST(req: NextRequest) {
           "Boss, I am temporarily hitting my AI rate limit. Please wait a few seconds and try again.",
         navigateTab: null,
         visualCards: [],
+        newMemories: [],
       },
       { status: 503 }
     );
@@ -386,6 +459,7 @@ export async function POST(req: NextRequest) {
         reply: "Boss, something went wrong on my side. Please try again.",
         navigateTab: null,
         visualCards: [],
+        newMemories: [],
       },
       { status: 500 }
     );
