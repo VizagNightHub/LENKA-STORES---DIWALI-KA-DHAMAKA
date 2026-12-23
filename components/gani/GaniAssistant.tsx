@@ -58,6 +58,8 @@ interface MemoryItem {
 }
 
 export interface GaniAssistantProps {
+  isOpen?: boolean;
+  onOpenChange?: (open: boolean) => void;
   onNavigateTab?: (target: string) => void;
   onNavigate?: (section: string) => void;
   activeSection?: string;
@@ -280,12 +282,24 @@ function buildImageUrl(card: VisualCardItem, idx: number): string {
 }
 
 export function GaniAssistant({
+  isOpen,
+  onOpenChange,
   onNavigateTab,
   onNavigate,
   activeSection,
   storeSnapshot,
 }: GaniAssistantProps) {
-  const [panelOpen, setPanelOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
+  const panelOpen = typeof isOpen === "boolean" ? isOpen : internalOpen;
+  const setPanelOpen = useCallback(
+    (next: boolean | ((prev: boolean) => boolean)) => {
+      const resolved = typeof next === "function" ? next(panelOpen) : next;
+      setInternalOpen(resolved);
+      if (onOpenChange) onOpenChange(resolved);
+    },
+    [onOpenChange, panelOpen]
+  );
+
   const [voiceOverlayOpen, setVoiceOverlayOpen] = useState(false);
   const [memoryDrawerOpen, setMemoryDrawerOpen] = useState(false);
   const [answerMode, setAnswerMode] = useState<"short" | "deep">("short");
@@ -374,11 +388,11 @@ export function GaniAssistant({
     return () => unsub();
   }, []);
 
-  // Load saved verification & local chat cache
+  // Always enforce fresh Security Check on new admin login/reload
   useEffect(() => {
     try {
-      const savedVerified = window.sessionStorage.getItem(VERIFIED_STORAGE_KEY);
-      if (savedVerified === "1") setVerified(true);
+      window.sessionStorage.removeItem(VERIFIED_STORAGE_KEY);
+      setVerified(false);
 
       const savedChat = window.localStorage.getItem(CHAT_STORAGE_KEY);
       if (savedChat) {
@@ -737,6 +751,17 @@ export function GaniAssistant({
     ]
   );
 
+  // Auto-speak exact greeting (Security Check when locked, Briefing when verified)
+  useEffect(() => {
+    if (!panelOpen || greetedRef.current || mutedRef.current) return;
+    greetedRef.current = true;
+    const line = verified
+      ? buildMorningBriefing(storeSnapshot)
+      : INITIAL_GREETING;
+    setLiveBotCaption(line);
+    speakText(line);
+  }, [panelOpen, speakText, storeSnapshot, verified]);
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
@@ -765,6 +790,7 @@ export function GaniAssistant({
   }, [
     deckSlides,
     memoryDrawerOpen,
+    setPanelOpen,
     voiceOverlayOpen,
     stopMicrophone,
     stopSpeech,
@@ -890,7 +916,6 @@ export function GaniAssistant({
             : parsed.visuals;
         const navigateTab = data.navigateTab || parsed.navigateTab;
 
-        // Auto-save any [MEMORY:...] facts into permanent `gani_memory`
         if (parsed.memoryFacts.length > 0) {
           for (let i = 0; i < parsed.memoryFacts.length; i++) {
             saveMemoryFact(parsed.memoryFacts[i]);
@@ -950,7 +975,6 @@ export function GaniAssistant({
     setErrorMsg(null);
 
     try {
-      // Reuse single persistent MediaStream so browser never re-prompts
       if (!micStreamRef.current) {
         const stream = await navigator.mediaDevices.getUserMedia({
           audio: true,
@@ -1155,17 +1179,7 @@ export function GaniAssistant({
       {!panelOpen && (
         <button
           type="button"
-          onClick={() => {
-            setPanelOpen(true);
-            if (!greetedRef.current && !mutedRef.current) {
-              greetedRef.current = true;
-              const line = verified
-                ? buildMorningBriefing(storeSnapshot)
-                : INITIAL_GREETING;
-              setLiveBotCaption(line);
-              speakText(line);
-            }
-          }}
+          onClick={() => setPanelOpen(true)}
           title="Open GANI (Ctrl+G)"
           className="fixed bottom-5 right-5 z-40 flex items-center gap-2.5 rounded-full border border-[var(--admin-border-strong)] bg-[var(--admin-surface)] px-4 py-2.5 text-xs font-bold text-[var(--admin-text)] shadow-xl transition hover:scale-[1.03]"
         >
