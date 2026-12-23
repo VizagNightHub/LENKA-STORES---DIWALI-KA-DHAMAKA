@@ -829,7 +829,14 @@ export default function AdminDashboardPage() {
 
   const currentHeader = TAB_TITLES[tab];
   if (!enteredDashboard) {
-    return <AdminWelcome onEnter={() => setEnteredDashboard(true)} />;
+    return (
+      <AdminWelcome
+        onEnter={() => {
+          setEnteredDashboard(true);
+          setGaniOpen(true);
+        }}
+      />
+    );
   }
 
   return (
