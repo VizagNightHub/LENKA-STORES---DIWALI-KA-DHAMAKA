@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Space_Grotesk } from "next/font/google";
 import { VisitorTracker } from "@/components/analytics/VisitorTracker";
+import { SiteHealthTracker } from "@/components/analytics/SiteHealthTracker";
 import { CartProvider } from "@/components/cart/CartProvider";
 import { ConditionalFooter } from "@/components/ui/ConditionalFooter";
 import { MobileBottomNav } from "@/components/ui/MobileBottomNav";
@@ -152,6 +153,7 @@ export default function RootLayout({
           dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
         />
         <VisitorTracker />
+        <SiteHealthTracker />
         <CartProvider>
           {children}
           <ConditionalFooter />
