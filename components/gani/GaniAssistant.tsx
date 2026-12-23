@@ -334,6 +334,7 @@ export function GaniAssistant({
   const restartTimerRef = useRef<number | null>(null);
   const startListeningLoopRef = useRef<() => void>(() => {});
   const firestoreChatsLoadedRef = useRef<boolean>(false);
+  const greetedRef = useRef<boolean>(false);
 
   useEffect(() => {
     mutedRef.current = muted;
@@ -1154,7 +1155,17 @@ export function GaniAssistant({
       {!panelOpen && (
         <button
           type="button"
-          onClick={() => setPanelOpen(true)}
+          onClick={() => {
+            setPanelOpen(true);
+            if (!greetedRef.current && !mutedRef.current) {
+              greetedRef.current = true;
+              const line = verified
+                ? buildMorningBriefing(storeSnapshot)
+                : INITIAL_GREETING;
+              setLiveBotCaption(line);
+              speakText(line);
+            }
+          }}
           title="Open GANI (Ctrl+G)"
           className="fixed bottom-5 right-5 z-40 flex items-center gap-2.5 rounded-full border border-[var(--admin-border-strong)] bg-[var(--admin-surface)] px-4 py-2.5 text-xs font-bold text-[var(--admin-text)] shadow-xl transition hover:scale-[1.03]"
         >
