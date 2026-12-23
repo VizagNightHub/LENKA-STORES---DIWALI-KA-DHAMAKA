@@ -45,6 +45,26 @@ interface CategoryEntry {
   active?: boolean;
 }
 
+interface ProductSummary {
+  id: string;
+  name: string;
+  category: string;
+  price: number;
+  stock: number;
+  active: boolean;
+}
+
+interface CouponSummary {
+  code: string;
+  active: boolean;
+  discount?: number | string;
+}
+
+interface AdSummary {
+  title: string;
+  active: boolean;
+}
+
 const DEFAULT_CATEGORIES: Record<string, CategoryEntry> = {
   "diwali-ka-dhamaka": {
     name: "Diwali Ka Dhamaka",
@@ -125,6 +145,9 @@ export default function AdminDashboardPage() {
     hidden: 0,
     outOfStock: 0,
   });
+  const [productsList, setProductsList] = useState<ProductSummary[]>([]);
+  const [couponsList, setCouponsList] = useState<CouponSummary[]>([]);
+  const [adsList, setAdsList] = useState<AdSummary[]>([]);
   const [categoriesMap, setCategoriesMap] =
     useState<Record<string, CategoryEntry>>(DEFAULT_CATEGORIES);
   const [togglingCat, setTogglingCat] = useState<string | null>(null);
@@ -133,7 +156,6 @@ export default function AdminDashboardPage() {
   const [customersCount, setCustomersCount] = useState(0);
   const [feedbackCount, setFeedbackCount] = useState(0);
 
-  // Remember Boss's Light / Dark choice
   useEffect(() => {
     try {
       const saved = window.localStorage.getItem("lenka_admin_theme");
@@ -185,24 +207,47 @@ export default function AdminDashboardPage() {
     const unsubProducts = onSnapshot(collection(db, "products"), (snap) => {
       let hidden = 0;
       let outOfStock = 0;
+      const list: ProductSummary[] = [];
+
       snap.docs.forEach((d) => {
         const data = d.data() as {
+          name?: string;
+          title?: string;
+          category?: string;
+          price?: number;
+          salePrice?: number;
           active?: boolean;
           stock?: number;
           variants?: { stock?: number }[];
         };
         if (data.active === false) hidden++;
+
+        let computedStock = 0;
         if (Array.isArray(data.variants) && data.variants.length > 0) {
-          const sum = data.variants.reduce(
+          computedStock = data.variants.reduce(
             (s, v) => s + (Number(v.stock) || 0),
             0
           );
-          if (sum <= 0) outOfStock++;
-        } else if (typeof data.stock === "number" && data.stock <= 0) {
-          outOfStock++;
+          if (computedStock <= 0) outOfStock++;
+        } else if (typeof data.stock === "number") {
+          computedStock = data.stock;
+          if (data.stock <= 0) outOfStock++;
+        } else {
+          computedStock = -1; // unlimited / not tracked
         }
+
+        list.push({
+          id: d.id,
+          name: String(data.name || data.title || d.id),
+          category: String(data.category || "general"),
+          price: Number(data.salePrice ?? data.price ?? 0),
+          stock: computedStock,
+          active: data.active !== false,
+        });
       });
+
       setProductsStats({ total: snap.size, hidden, outOfStock });
+      setProductsList(list.slice(0, 40));
     });
 
     const unsubCategories = onSnapshot(
@@ -220,13 +265,36 @@ export default function AdminDashboardPage() {
     );
 
     const unsubAds = onSnapshot(collection(db, "ads"), (snap) => {
-      const active = snap.docs.filter((d) => d.data()?.active !== false).length;
+      const list: AdSummary[] = snap.docs.map((d) => {
+        const data = d.data() as { title?: string; name?: string; active?: boolean };
+        return {
+          title: String(data.title || data.name || d.id),
+          active: data.active !== false,
+        };
+      });
+      const active = list.filter((a) => a.active).length;
       setAdsCount({ total: snap.size, active });
+      setAdsList(list.slice(0, 15));
     });
 
     const unsubCoupons = onSnapshot(collection(db, "coupons"), (snap) => {
-      const active = snap.docs.filter((d) => d.data()?.active !== false).length;
+      const list: CouponSummary[] = snap.docs.map((d) => {
+        const data = d.data() as {
+          code?: string;
+          active?: boolean;
+          discount?: number | string;
+          discountPercent?: number;
+          discountValue?: number;
+        };
+        return {
+          code: String(data.code || d.id),
+          active: data.active !== false,
+          discount: data.discount ?? data.discountPercent ?? data.discountValue,
+        };
+      });
+      const active = list.filter((c) => c.active).length;
       setCouponsCount({ total: snap.size, active });
+      setCouponsList(list.slice(0, 20));
     });
 
     const unsubCustomers = onSnapshot(collection(db, "customers"), (snap) => {
@@ -893,7 +961,17 @@ export default function AdminDashboardPage() {
           pendingUtr: pendingOrders.length,
           confirmedOrdersCount: confirmedCount,
           lowStockCount: productsStats.outOfStock,
+          hiddenProductsCount: productsStats.hidden,
+          customersCount,
+          feedbackCount,
           currentTab: tab,
+          productsList,
+          couponsList,
+          adsList,
+          categoriesList: Object.entries(categoriesMap).map(([key, c]) => ({
+            name: c.name || key,
+            active: c.active !== false,
+          })),
         }}
         onNavigateTab={(target) => {
           const validTabs = [
