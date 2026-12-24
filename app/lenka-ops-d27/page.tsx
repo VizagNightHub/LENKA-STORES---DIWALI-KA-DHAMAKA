@@ -12,6 +12,7 @@ import { PaymentSheets } from "@/components/admin/PaymentSheets";
 import { FestivalCampaignKit } from "@/components/admin/FestivalCampaignKit";
 import { ProfitAndPackingSlip } from "@/components/admin/ProfitAndPackingSlip";
 import { LiveSiteMonitor } from "@/components/admin/LiveSiteMonitor";
+import { OverviewOpsSuite } from "@/components/admin/OverviewOpsSuite";
 import {
   onAuthStateChanged,
   signInWithEmailAndPassword,
@@ -932,6 +933,15 @@ export default function AdminDashboardPage() {
                     setAdsSubTab("manager");
                     setTab("ads");
                   }}
+                />
+                <OverviewOpsSuite
+                  orders={orders as unknown as Array<Record<string, unknown>>}
+                  products={
+                    productsList as unknown as Array<Record<string, unknown>>
+                  }
+                  onOpenLiveTab={() => setTab("live")}
+                  onOpenOrders={() => setTab("orders")}
+                  onOpenProducts={() => setTab("products")}
                 />
                 <MagicBento
                   items={bentoItems}
