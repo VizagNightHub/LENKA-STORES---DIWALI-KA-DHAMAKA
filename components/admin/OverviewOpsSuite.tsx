@@ -1,9 +1,11 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity,
   AlertTriangle,
+  Bell,
+  BellOff,
   CheckCircle2,
   Clock,
   Download,
@@ -21,6 +23,7 @@ import {
   Timer,
   Users,
   Wrench,
+  X,
   Zap,
 } from "lucide-react";
 import {
@@ -63,6 +66,7 @@ interface AuditRecord {
   warnCount: number;
   failCount: number;
   checks: AuditCheck[];
+  source?: string;
 }
 
 interface VisitRecord {
@@ -89,6 +93,13 @@ interface StoreControls {
   announcementText: string;
 }
 
+interface SpikeAlert {
+  severity: "critical" | "warning";
+  title: string;
+  detail: string;
+  atMs: number;
+}
+
 const DEFAULT_CONTROLS: StoreControls = {
   maintenanceMode: false,
   codEnabled: true,
@@ -103,6 +114,10 @@ const STOREFRONT_PING_PATHS = [
   { name: "Fashion Wear", path: "/category/fashion-wear" },
   { name: "Electronics", path: "/category/electronics" },
 ];
+
+const AUTO_INTERVAL_SEC = 300; // 5 minutes
+const AUTO_MONITOR_KEY = "lenka_auto_monitor_5m";
+const SPIKE_THRESHOLD_MS = 1500;
 
 function toMillis(val: unknown): number {
   if (!val) return 0;
@@ -178,6 +193,13 @@ function formatAgo(ms: number): string {
   });
 }
 
+function formatCountdown(sec: number): string {
+  const safe = Math.max(0, sec);
+  const m = Math.floor(safe / 60);
+  const s = safe % 60;
+  return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+}
+
 function cleanPhoneForWa(raw: unknown): string {
   if (!raw) return "";
   const digits = String(raw).replace(/\D/g, "");
@@ -206,6 +228,62 @@ export function OverviewOpsSuite({
   const [controlsSavedMsg, setControlsSavedMsg] = useState("");
   const [runningTest, setRunningTest] = useState(false);
   const [lastRunMsg, setLastRunMsg] = useState("");
+
+  // 5-Min Auto Health Monitor state
+  const [autoMonitorEnabled, setAutoMonitorEnabled] = useState(true);
+  const [secondsToNextPing, setSecondsToNextPing] = useState(AUTO_INTERVAL_SEC);
+  const [spikeAlert, setSpikeAlert] = useState<SpikeAlert | null>(null);
+  const [browserAlertReady, setBrowserAlertReady] = useState(false);
+  const prevAvgMsRef = useRef<number>(0);
+  const runningRef = useRef(false);
+
+  // Load saved Auto Monitor toggle & notification permission
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(AUTO_MONITOR_KEY);
+      if (saved === "0") setAutoMonitorEnabled(false);
+      if (typeof Notification !== "undefined" && Notification.permission === "granted") {
+        setBrowserAlertReady(true);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
+  const toggleAutoMonitor = () => {
+    setAutoMonitorEnabled((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(AUTO_MONITOR_KEY, next ? "1" : "0");
+      } catch {
+        // Ignore storage errors
+      }
+      if (next) setSecondsToNextPing(AUTO_INTERVAL_SEC);
+      return next;
+    });
+  };
+
+  const requestBrowserAlerts = async () => {
+    if (typeof Notification === "undefined") return;
+    try {
+      const perm = await Notification.requestPermission();
+      setBrowserAlertReady(perm === "granted");
+    } catch {
+      // Ignore permission errors
+    }
+  };
+
+  const fireBrowserNotification = useCallback(
+    (title: string, body: string) => {
+      if (!browserAlertReady || typeof Notification === "undefined") return;
+      try {
+        new Notification(title, { body });
+      } catch {
+        // Ignore notification errors
+      }
+    },
+    [browserAlertReady]
+  );
 
   // Subscribe to GANI Audits
   useEffect(() => {
@@ -253,9 +331,13 @@ export function OverviewOpsSuite({
             warnCount: Number(d.warnCount ?? warnCount),
             failCount: Number(d.failCount ?? failCount),
             checks: checksRaw,
+            source: typeof d.source === "string" ? d.source : undefined,
           });
         });
         setAudits(rows);
+        if (rows[0]?.avgMs > 0) {
+          prevAvgMsRef.current = rows[0].avgMs;
+        }
       },
       () => {}
     );
@@ -344,7 +426,7 @@ export function OverviewOpsSuite({
     return () => unsub();
   }, [propErrors]);
 
-  // Subscribe to real customer Web Vitals (optional collection populated by SiteHealthTracker)
+  // Subscribe to real customer Web Vitals
   useEffect(() => {
     const qVitals = query(
       collection(db, "site_vitals"),
@@ -403,6 +485,160 @@ export function OverviewOpsSuite({
   const latestAudit = audits[0] || null;
   const festival = useMemo(() => getNextFestival(), []);
 
+  // Live Test Audit (shared by Manual Click & 5-Min Auto Monitor)
+  const runLiveAudit = useCallback(
+    async (source: "overview_quick_audit" | "auto_5m_monitor") => {
+      if (runningRef.current) return;
+      runningRef.current = true;
+      setRunningTest(true);
+      setLastRunMsg("");
+      try {
+        const checks: AuditCheck[] = [];
+        let totalMs = 0;
+        let msCount = 0;
+        let passCount = 0;
+        let warnCount = 0;
+        let failCount = 0;
+        const failedNames: string[] = [];
+        const slowNames: string[] = [];
+
+        for (let i = 0; i < STOREFRONT_PING_PATHS.length; i++) {
+          const target = STOREFRONT_PING_PATHS[i];
+          const t0 = performance.now();
+          try {
+            const res = await fetch(target.path, {
+              method: "GET",
+              cache: "no-store",
+            });
+            const ms = Math.round(performance.now() - t0);
+            totalMs += ms;
+            msCount++;
+            if (res.ok && ms < SPIKE_THRESHOLD_MS) {
+              passCount++;
+              checks.push({
+                name: target.name,
+                path: target.path,
+                status: "PASS",
+                ms,
+                detail: `HTTP ${res.status} in ${ms} ms`,
+              });
+            } else if (res.ok) {
+              warnCount++;
+              slowNames.push(`${target.name} (${ms} ms)`);
+              checks.push({
+                name: target.name,
+                path: target.path,
+                status: "WARN",
+                ms,
+                detail: `Slow response (${ms} ms)`,
+              });
+            } else {
+              failCount++;
+              failedNames.push(`${target.name} (HTTP ${res.status})`);
+              checks.push({
+                name: target.name,
+                path: target.path,
+                status: "FAIL",
+                ms,
+                detail: `HTTP ${res.status}`,
+              });
+            }
+          } catch {
+            failCount++;
+            failedNames.push(`${target.name} (offline/error)`);
+            checks.push({
+              name: target.name,
+              path: target.path,
+              status: "FAIL",
+              ms: 0,
+              detail: "Network or route check failed",
+            });
+          }
+        }
+
+        const avgMs = msCount > 0 ? Math.round(totalMs / msCount) : 0;
+        const prevMs = prevAvgMsRef.current;
+        const score = Math.max(
+          0,
+          Math.min(100, Math.round(100 - failCount * 20 - warnCount * 6))
+        );
+
+        await addDoc(collection(db, "gani_audits"), {
+          score,
+          avgMs,
+          loadTimeMs: avgMs,
+          passCount,
+          warnCount,
+          failCount,
+          checks,
+          source,
+          createdAt: serverTimestamp(),
+        });
+
+        // Detect route failures or latency spikes
+        if (failCount > 0) {
+          const msg = `Route check failed: ${failedNames.join(", ")}`;
+          setSpikeAlert({
+            severity: "critical",
+            title: `Downtime Alert (${failCount} route${failCount > 1 ? "s" : ""} failed)`,
+            detail: msg,
+            atMs: Date.now(),
+          });
+          fireBrowserNotification("LENKA STORES Alert", msg);
+          await addDoc(collection(db, "site_errors"), {
+            message: msg.slice(0, 350),
+            path: failedNames[0] || "/",
+            source: "auto_5m_monitor",
+            timestamp: serverTimestamp(),
+          }).catch(() => {});
+        } else if (
+          avgMs >= SPIKE_THRESHOLD_MS ||
+          (prevMs > 0 && avgMs >= prevMs * 2 && avgMs >= 800)
+        ) {
+          const msg =
+            slowNames.length > 0
+              ? `Slow routes: ${slowNames.join(", ")} (Avg ${avgMs} ms)`
+              : `Average response jumped from ${prevMs} ms to ${avgMs} ms`;
+          setSpikeAlert({
+            severity: "warning",
+            title: `Speed Spike Detected (${avgMs} ms avg)`,
+            detail: msg,
+            atMs: Date.now(),
+          });
+          fireBrowserNotification("LENKA STORES Speed Spike", msg);
+        }
+
+        prevAvgMsRef.current = avgMs || prevAvgMsRef.current;
+        setSecondsToNextPing(AUTO_INTERVAL_SEC);
+        setLastRunMsg(
+          `${source === "auto_5m_monitor" ? "Auto" : "Manual"} audit saved: ${score}% • Avg ${avgMs} ms`
+        );
+      } catch {
+        setLastRunMsg("Audit failed — check Firestore rules");
+      } finally {
+        runningRef.current = false;
+        setRunningTest(false);
+      }
+    },
+    [fireBrowserNotification]
+  );
+
+  // 5-Minute Countdown Loop (pauses when tab is hidden)
+  useEffect(() => {
+    if (!autoMonitorEnabled) return;
+    const id = window.setInterval(() => {
+      if (document.hidden || runningRef.current) return;
+      setSecondsToNextPing((prev) => {
+        if (prev <= 1) {
+          void runLiveAudit("auto_5m_monitor");
+          return AUTO_INTERVAL_SEC;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [autoMonitorEnabled, runLiveAudit]);
+
   // Derived traffic, speed, device, peak-hour & funnel metrics
   const analytics = useMemo(() => {
     const now = Date.now();
@@ -456,7 +692,6 @@ export function OverviewOpsSuite({
       }
     }
 
-    // Real customer Web Vitals averages
     let ttfbSum = 0;
     let ttfbN = 0;
     let lcpSum = 0;
@@ -475,7 +710,6 @@ export function OverviewOpsSuite({
     const avgTtfbMs = ttfbN > 0 ? Math.round(ttfbSum / ttfbN) : 0;
     const avgLcpMs = lcpN > 0 ? Math.round(lcpSum / lcpN) : 0;
 
-    // Dual-line points: last 8 audit/time snapshots (oldest -> newest)
     const chartPoints: Array<{ label: string; users: number; speedMs: number }> =
       [];
     if (audits.length > 0) {
@@ -501,7 +735,6 @@ export function OverviewOpsSuite({
         });
       }
     } else {
-      // Fallback 6 recent 10-min buckets when no audits saved yet
       for (let b = 5; b >= 0; b--) {
         const end = now - b * 600000;
         const start = end - 600000;
@@ -539,7 +772,6 @@ export function OverviewOpsSuite({
       cartViewCount,
       avgTtfbMs,
       avgLcpMs,
-      vitalsCount: ttfbN || lcpN,
       chartPoints,
     };
   }, [audits, liveVisits, vitalsList]);
@@ -579,12 +811,17 @@ export function OverviewOpsSuite({
         agingUtrs.push({
           id: String(o.id || o.orderId || `ORD-${i + 1}`),
           customerName: String(
-            o.customerName || o.name || (o.customer as Record<string, unknown>)?.name || "Customer"
+            o.customerName ||
+              o.name ||
+              (o.customer as Record<string, unknown>)?.name ||
+              "Customer"
           ),
-          amount: Number(o.total ?? o.amount ?? 0),
+          amount: Number(o.total ?? o.amount ?? o.totalAmount ?? 0),
           ageMin,
           waPhone: cleanPhoneForWa(
-            o.phone || o.mobile || (o.customer as Record<string, unknown>)?.phone
+            o.phone ||
+              o.mobile ||
+              (o.customer as Record<string, unknown>)?.phone
           ),
         });
       }
@@ -593,118 +830,28 @@ export function OverviewOpsSuite({
     return { outOfStock, lowStock, agingUtrs };
   }, [orders, products]);
 
-  // Quick 1-click Live Test Audit
-  const handleRunLiveAudit = useCallback(async () => {
-    setRunningTest(true);
-    setLastRunMsg("");
+  // Save Quick Store Controls
+  const saveControls = useCallback(async (next: StoreControls) => {
+    setControls(next);
+    setSavingControls(true);
+    setControlsSavedMsg("");
     try {
-      const checks: AuditCheck[] = [];
-      let totalMs = 0;
-      let passCount = 0;
-      let warnCount = 0;
-      let failCount = 0;
-
-      for (let i = 0; i < STOREFRONT_PING_PATHS.length; i++) {
-        const target = STOREFRONT_PING_PATHS[i];
-        const t0 = performance.now();
-        try {
-          const res = await fetch(target.path, {
-            method: "GET",
-            cache: "no-store",
-          });
-          const ms = Math.round(performance.now() - t0);
-          totalMs += ms;
-          if (res.ok && ms < 1500) {
-            passCount++;
-            checks.push({
-              name: target.name,
-              path: target.path,
-              status: "PASS",
-              ms,
-              detail: `HTTP ${res.status} in ${ms} ms`,
-            });
-          } else if (res.ok) {
-            warnCount++;
-            checks.push({
-              name: target.name,
-              path: target.path,
-              status: "WARN",
-              ms,
-              detail: `Slow response (${ms} ms)`,
-            });
-          } else {
-            failCount++;
-            checks.push({
-              name: target.name,
-              path: target.path,
-              status: "FAIL",
-              ms,
-              detail: `HTTP ${res.status}`,
-            });
-          }
-        } catch {
-          failCount++;
-          checks.push({
-            name: target.name,
-            path: target.path,
-            status: "FAIL",
-            ms: 0,
-            detail: "Network or route check failed",
-          });
-        }
-      }
-
-      const avgMs = Math.round(totalMs / STOREFRONT_PING_PATHS.length);
-      const score = Math.max(
-        0,
-        Math.min(100, Math.round(100 - failCount * 20 - warnCount * 6))
+      await setDoc(
+        doc(db, "stats", "store_controls"),
+        {
+          ...next,
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true }
       );
-
-      await addDoc(collection(db, "gani_audits"), {
-        score,
-        avgMs,
-        loadTimeMs: avgMs,
-        passCount,
-        warnCount,
-        failCount,
-        checks,
-        source: "overview_quick_audit",
-        createdAt: serverTimestamp(),
-      });
-
-      setLastRunMsg(`Audit saved: ${score}% • Avg ${avgMs} ms`);
+      setControlsSavedMsg("Saved live");
+      setTimeout(() => setControlsSavedMsg(""), 2500);
     } catch {
-      setLastRunMsg("Audit failed — check Firestore rules");
+      setControlsSavedMsg("Save failed");
     } finally {
-      setRunningTest(false);
+      setSavingControls(false);
     }
   }, []);
-
-  // Save Quick Store Controls
-  const saveControls = useCallback(
-    async (next: StoreControls) => {
-      setControls(next);
-      setSavingControls(true);
-      setControlsSavedMsg("");
-      try {
-        await setDoc(
-          doc(db, "stats", "store_controls"),
-          {
-            ...next,
-            updatedAt: serverTimestamp(),
-          },
-          { merge: true }
-        );
-        setControlsSavedMsg("Saved live");
-        setTimeout(() => setControlsSavedMsg(""), 2500);
-      } catch {
-        setControlsSavedMsg("Save failed");
-      } finally {
-        setSavingControls(false);
-      }
-    },
-    []
-  );
 
   // 1-Click Daily Ops Report Download (CSV)
   const handleDownloadDailyReport = useCallback(() => {
@@ -769,10 +916,14 @@ export function OverviewOpsSuite({
     });
 
     const userPath = userCoords
-      .map((c, i) => `${i === 0 ? "M" : "L"} ${c.x.toFixed(1)} ${c.y.toFixed(1)}`)
+      .map(
+        (c, i) => `${i === 0 ? "M" : "L"} ${c.x.toFixed(1)} ${c.y.toFixed(1)}`
+      )
       .join(" ");
     const speedPath = speedCoords
-      .map((c, i) => `${i === 0 ? "M" : "L"} ${c.x.toFixed(1)} ${c.y.toFixed(1)}`)
+      .map(
+        (c, i) => `${i === 0 ? "M" : "L"} ${c.x.toFixed(1)} ${c.y.toFixed(1)}`
+      )
       .join(" ");
 
     const latestSpeed = pts[pts.length - 1]?.speedMs || 0;
@@ -808,7 +959,34 @@ export function OverviewOpsSuite({
 
   return (
     <section className="mt-6 space-y-4">
-      {/* Row 1: Live Site Health & Test Report Strip */}
+      {/* Spike / Downtime Alert Banner */}
+      {spikeAlert && (
+        <div
+          className={`flex items-start justify-between gap-3 rounded-2xl border p-3.5 text-xs ${
+            spikeAlert.severity === "critical"
+              ? "border-red-500/40 bg-red-500/10 text-red-400"
+              : "border-amber-500/40 bg-amber-500/10 text-amber-400"
+          }`}
+        >
+          <div className="flex items-start gap-2.5">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+            <div>
+              <p className="font-semibold">{spikeAlert.title}</p>
+              <p className="mt-0.5 opacity-90">{spikeAlert.detail}</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setSpikeAlert(null)}
+            aria-label="Dismiss alert"
+            className="rounded-md p-1 hover:bg-black/10"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
+
+      {/* Row 1: Live Site Health & 5-Min Auto Monitor Strip */}
       <div className="rounded-2xl border border-[var(--admin-border)] bg-[var(--admin-surface)] p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
@@ -818,7 +996,7 @@ export function OverviewOpsSuite({
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <h3 className="text-sm font-semibold text-[var(--admin-text)]">
-                  Live Site Health &amp; Test Report
+                  Live Site Health &amp; Auto Monitor
                 </h3>
                 <span
                   className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
@@ -829,11 +1007,25 @@ export function OverviewOpsSuite({
                         : "bg-emerald-500/15 text-emerald-400"
                   }`}
                 >
-                  {latestAudit ? `Score ${latestAudit.score}%` : "Not Tested Yet"}
+                  {latestAudit
+                    ? `Score ${latestAudit.score}%`
+                    : "Not Tested Yet"}
+                </span>
+                <span
+                  className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${
+                    autoMonitorEnabled
+                      ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-400"
+                      : "border-[var(--admin-border)] bg-[var(--admin-bg)] text-[var(--admin-muted)]"
+                  }`}
+                >
+                  {autoMonitorEnabled
+                    ? `Next ping in ${formatCountdown(secondsToNextPing)}`
+                    : "Auto Monitor Paused"}
                 </span>
               </div>
               <p className="text-xs text-[var(--admin-muted)]">
-                Last tested: {latestAudit ? formatAgo(latestAudit.createdAtMs) : "Never"}
+                Last tested:{" "}
+                {latestAudit ? formatAgo(latestAudit.createdAtMs) : "Never"}
                 {latestAudit
                   ? ` • ${latestAudit.passCount} Pass · ${latestAudit.warnCount} Warn · ${latestAudit.failCount} Fail • Avg ${latestAudit.avgMs} ms`
                   : " • Click Run Test to check all live pages"}
@@ -845,7 +1037,43 @@ export function OverviewOpsSuite({
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={handleRunLiveAudit}
+              onClick={toggleAutoMonitor}
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition ${
+                autoMonitorEnabled
+                  ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-400"
+                  : "border-[var(--admin-border)] bg-[var(--admin-bg)] text-[var(--admin-muted)]"
+              }`}
+            >
+              <RefreshCw
+                className={`h-3 w-3 ${autoMonitorEnabled ? "animate-spin" : ""}`}
+                style={
+                  autoMonitorEnabled ? { animationDuration: "8s" } : undefined
+                }
+              />
+              Auto 5m {autoMonitorEnabled ? "ON" : "OFF"}
+            </button>
+
+            <button
+              type="button"
+              onClick={requestBrowserAlerts}
+              title="Enable browser spike notifications"
+              className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition ${
+                browserAlertReady
+                  ? "border-sky-500/30 bg-sky-500/10 text-sky-400"
+                  : "border-[var(--admin-border)] bg-[var(--admin-bg)] text-[var(--admin-muted)]"
+              }`}
+            >
+              {browserAlertReady ? (
+                <Bell className="h-3.5 w-3.5" />
+              ) : (
+                <BellOff className="h-3.5 w-3.5" />
+              )}
+              {browserAlertReady ? "Alerts ON" : "Alerts"}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => void runLiveAudit("overview_quick_audit")}
               disabled={runningTest}
               className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--admin-border-strong)] bg-[var(--admin-accent)] px-3 py-1.5 text-xs font-medium text-[var(--admin-accent-text)] transition hover:opacity-90 disabled:opacity-60"
             >
@@ -856,6 +1084,7 @@ export function OverviewOpsSuite({
               )}
               {runningTest ? "Testing..." : "Run Test Now"}
             </button>
+
             <button
               type="button"
               onClick={handleDownloadDailyReport}
@@ -864,6 +1093,7 @@ export function OverviewOpsSuite({
               <Download className="h-3.5 w-3.5" />
               Daily CSV
             </button>
+
             {onOpenLiveTab && (
               <button
                 type="button"
@@ -928,7 +1158,6 @@ export function OverviewOpsSuite({
 
       {/* Row 2: Live Users vs Website Speed Dual Graph + Peak Traffic & Device Funnel */}
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
-        {/* Dual-Line Graph */}
         <div className="rounded-2xl border border-[var(--admin-border)] bg-[var(--admin-surface)] p-4 xl:col-span-7">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -936,7 +1165,7 @@ export function OverviewOpsSuite({
                 Live Users vs Website Speed (ms)
               </h3>
               <p className="text-xs text-[var(--admin-muted)]">
-                Check if traffic spikes are slowing down the storefront
+                Updates automatically every 5 minutes while admin tab is open
               </p>
             </div>
             <div className="flex items-center gap-3 text-[11px]">
@@ -1024,9 +1253,7 @@ export function OverviewOpsSuite({
           </div>
         </div>
 
-        {/* Peak Traffic 24h + Device & Funnel */}
         <div className="space-y-4 xl:col-span-5">
-          {/* 24h Peak Traffic */}
           <div className="rounded-2xl border border-[var(--admin-border)] bg-[var(--admin-surface)] p-4">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-semibold text-[var(--admin-text)]">
@@ -1038,7 +1265,10 @@ export function OverviewOpsSuite({
             </div>
             <div className="mt-3 flex h-16 items-end gap-1">
               {analytics.hourlyCounts.map((cnt, hr) => {
-                const hPct = Math.max(8, Math.round((cnt / analytics.maxHourVal) * 100));
+                const hPct = Math.max(
+                  8,
+                  Math.round((cnt / analytics.maxHourVal) * 100)
+                );
                 const isPeak = cnt > 0 && hr === analytics.peakHour;
                 return (
                   <div
@@ -1065,7 +1295,6 @@ export function OverviewOpsSuite({
             </div>
           </div>
 
-          {/* Device Mix & Funnel */}
           <div className="rounded-2xl border border-[var(--admin-border)] bg-[var(--admin-surface)] p-4">
             <div className="flex items-center justify-between text-xs">
               <span className="inline-flex items-center gap-1.5 font-medium text-[var(--admin-text)]">
@@ -1090,13 +1319,18 @@ export function OverviewOpsSuite({
 
             <div className="mt-3 grid grid-cols-4 gap-1.5 text-center">
               {funnelSteps.map((st) => {
-                const pct = Math.min(100, Math.round((st.count / funnelBase) * 100));
+                const pct = Math.min(
+                  100,
+                  Math.round((st.count / funnelBase) * 100)
+                );
                 return (
                   <div
                     key={st.label}
                     className="rounded-lg border border-[var(--admin-border)] bg-[var(--admin-bg)] px-1 py-2"
                   >
-                    <p className="text-[10px] text-[var(--admin-muted)]">{st.label}</p>
+                    <p className="text-[10px] text-[var(--admin-muted)]">
+                      {st.label}
+                    </p>
                     <p className="text-sm font-semibold text-[var(--admin-text)]">
                       {st.count}
                     </p>
@@ -1111,7 +1345,6 @@ export function OverviewOpsSuite({
 
       {/* Row 3: Quick Store Controls + Festival Countdown & Stock Risk + Pending UTR Aging */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        {/* Quick Store Controls */}
         <div className="rounded-2xl border border-[var(--admin-border)] bg-[var(--admin-surface)] p-4">
           <div className="flex items-center justify-between">
             <h3 className="inline-flex items-center gap-1.5 text-sm font-semibold text-[var(--admin-text)]">
@@ -1119,13 +1352,17 @@ export function OverviewOpsSuite({
               Quick Store Controls
             </h3>
             {controlsSavedMsg && (
-              <span className="text-[11px] text-emerald-400">{controlsSavedMsg}</span>
+              <span className="text-[11px] text-emerald-400">
+                {controlsSavedMsg}
+              </span>
             )}
           </div>
 
           <div className="mt-3 space-y-2.5">
             <label className="flex cursor-pointer items-center justify-between rounded-xl border border-[var(--admin-border)] bg-[var(--admin-bg)] px-3 py-2 text-xs">
-              <span className="text-[var(--admin-text)]">Maintenance / Coming Soon</span>
+              <span className="text-[var(--admin-text)]">
+                Maintenance / Coming Soon
+              </span>
               <input
                 type="checkbox"
                 checked={controls.maintenanceMode}
@@ -1137,7 +1374,9 @@ export function OverviewOpsSuite({
             </label>
 
             <label className="flex cursor-pointer items-center justify-between rounded-xl border border-[var(--admin-border)] bg-[var(--admin-bg)] px-3 py-2 text-xs">
-              <span className="text-[var(--admin-text)]">Cash on Delivery (COD)</span>
+              <span className="text-[var(--admin-text)]">
+                Cash on Delivery (COD)
+              </span>
               <input
                 type="checkbox"
                 checked={controls.codEnabled}
@@ -1171,7 +1410,10 @@ export function OverviewOpsSuite({
                   type="text"
                   value={controls.announcementText}
                   onChange={(e) =>
-                    setControls({ ...controls, announcementText: e.target.value })
+                    setControls({
+                      ...controls,
+                      announcementText: e.target.value,
+                    })
                   }
                   className="min-w-0 flex-1 rounded-lg border border-[var(--admin-border)] bg-[var(--admin-surface)] px-2 py-1 text-xs text-[var(--admin-text)] outline-none"
                 />
@@ -1188,7 +1430,6 @@ export function OverviewOpsSuite({
           </div>
         </div>
 
-        {/* Festival Countdown & Stock Risk Alert */}
         <div className="rounded-2xl border border-[var(--admin-border)] bg-[var(--admin-surface)] p-4">
           <div className="flex items-center justify-between">
             <h3 className="inline-flex items-center gap-1.5 text-sm font-semibold text-[var(--admin-text)]">
@@ -1207,7 +1448,9 @@ export function OverviewOpsSuite({
           </div>
 
           <div className="mt-3 rounded-xl border border-[var(--admin-border)] bg-[var(--admin-bg)] p-3">
-            <p className="text-[11px] text-[var(--admin-muted)]">Next Major Festival</p>
+            <p className="text-[11px] text-[var(--admin-muted)]">
+              Next Major Festival
+            </p>
             <div className="mt-0.5 flex items-baseline justify-between">
               <span className="text-base font-semibold text-[var(--admin-text)]">
                 {festival.name}
@@ -1216,11 +1459,14 @@ export function OverviewOpsSuite({
                 {festival.days} days
               </span>
             </div>
-            <p className="text-[10px] text-[var(--admin-muted)]">{festival.dateLabel}</p>
+            <p className="text-[10px] text-[var(--admin-muted)]">
+              {festival.dateLabel}
+            </p>
           </div>
 
           <div className="mt-2.5 space-y-1.5">
-            {opsAlerts.outOfStock.length === 0 && opsAlerts.lowStock.length === 0 ? (
+            {opsAlerts.outOfStock.length === 0 &&
+            opsAlerts.lowStock.length === 0 ? (
               <p className="inline-flex items-center gap-1.5 text-xs text-emerald-400">
                 <CheckCircle2 className="h-3.5 w-3.5" />
                 Inventory looks healthy across active products
@@ -1245,7 +1491,9 @@ export function OverviewOpsSuite({
                       <Package className="h-3 w-3 shrink-0" />
                       {item.name}
                     </span>
-                    <span className="ml-2 shrink-0 font-medium">{item.stock} left</span>
+                    <span className="ml-2 shrink-0 font-medium">
+                      {item.stock} left
+                    </span>
                   </div>
                 ))}
               </>
@@ -1253,7 +1501,6 @@ export function OverviewOpsSuite({
           </div>
         </div>
 
-        {/* Pending UTR Aging & 1-Click Actions */}
         <div className="rounded-2xl border border-[var(--admin-border)] bg-[var(--admin-surface)] p-4">
           <div className="flex items-center justify-between">
             <h3 className="inline-flex items-center gap-1.5 text-sm font-semibold text-[var(--admin-text)]">
@@ -1291,7 +1538,8 @@ export function OverviewOpsSuite({
                     </p>
                     <p className="text-[10px] text-amber-400">
                       <AlertTriangle className="mr-1 inline h-3 w-3" />
-                      Pending {u.ageMin >= 60 ? `${Math.floor(u.ageMin / 60)}h+` : "now"}
+                      Pending{" "}
+                      {u.ageMin >= 60 ? `${Math.floor(u.ageMin / 60)}h+` : "now"}
                     </p>
                   </div>
                   {u.waPhone && (
