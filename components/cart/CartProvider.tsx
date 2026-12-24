@@ -22,6 +22,19 @@ interface CartContextValue {
   openDrawer: () => void;
 }
 
+const HIDE_FLOATING_CART_PREFIXES = [
+  "/lenka-ops-d27",
+  "/checkout",
+  "/account",
+  "/cart",
+  "/help",
+  "/about",
+  "/privacy",
+  "/terms",
+  "/contact",
+  "/track-order",
+];
+
 const CartContext = createContext<CartContextValue | null>(null);
 
 export const useCart = () => {
@@ -119,8 +132,9 @@ export const CartProvider = ({ children }: { children: React.ReactNode }) => {
 
   const totalCount = items.reduce((s, i) => s + i.qty, 0);
   const totalAmount = items.reduce((s, i) => s + i.price * i.qty, 0);
-  const hideFloatingBar =
-    pathname?.startsWith("/lenka-ops-d27") || pathname?.startsWith("/checkout");
+  const hideFloatingBar = HIDE_FLOATING_CART_PREFIXES.some((prefix) =>
+    pathname?.startsWith(prefix)
+  );
 
   return (
     <CartContext.Provider
