@@ -2,6 +2,7 @@
 
 import { BankAutoVerifyCenter } from "@/components/admin/BankAutoVerifyCenter";
 import { CustomerCareDesk } from "@/components/admin/CustomerCareDesk";
+import { DataBackupCenter } from "@/components/admin/DataBackupCenter";
 import { ShippingLabelsCenter } from "@/components/admin/ShippingLabelsCenter";
 import { AdminCommandPalette } from "@/components/admin/AdminCommandPalette";
 import {
@@ -137,6 +138,11 @@ const TAB_TITLES: Record<AdminTab, { title: string; subtitle: string }> = {
   feedback: {
     title: "Customer Feedback",
     subtitle: "Read store feedback, ratings, and shopper messages.",
+  },
+  backup: {
+    title: "Data & Backup Center",
+    subtitle:
+      "1-click JSON snapshots for full restore, Excel CSV exports & safe restore preview.",
   },
 };
 
@@ -1092,6 +1098,7 @@ export default function AdminDashboardPage() {
             {tab === "coupons" && <CouponsAndCharges />}
             {tab === "customers" && <CustomersManager />}
             {tab === "feedback" && <FeedbackManager />}
+            {tab === "backup" && <DataBackupCenter />}
           </section>
         </main>
       </div>
@@ -1135,6 +1142,7 @@ export default function AdminDashboardPage() {
             "coupons",
             "customers",
             "feedback",
+            "backup",
           ];
           if (validTabs.includes(target)) {
             setTab(target as AdminTab);
