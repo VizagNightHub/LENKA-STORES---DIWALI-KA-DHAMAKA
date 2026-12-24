@@ -2,57 +2,29 @@
 
 import { useEffect } from "react";
 import { addDoc, collection, serverTimestamp } from "firebase/firestore";
+import { usePathname } from "next/navigation";
 import { db } from "@/lib/firebase";
 
-const VISIT_KEY = "lenka_visit_ping_ts";
-
 export function SiteHealthTracker() {
+  const pathname = usePathname();
+
+  // Global frontend crash / error radar
   useEffect(() => {
-    if (typeof window === "undefined") return;
-    const path = window.location.pathname || "/";
-    // Skip logging admin dashboard itself
-    if (path.startsWith("/lenka-ops-d27")) return;
-
-    const device = window.innerWidth < 768 ? "Mobile" : "Desktop";
-
-    // Log 1 lightweight visit ping per 30 mins per tab
-    try {
-      const last = Number(window.sessionStorage.getItem(VISIT_KEY) || 0);
-      const now = Date.now();
-      if (now - last > 30 * 60 * 1000) {
-        window.sessionStorage.setItem(VISIT_KEY, String(now));
-        addDoc(collection(db, "site_visits"), {
-          path,
-          device,
-          ts: now,
-          createdAt: serverTimestamp(),
+    const logError = (message: string, source: string) => {
+      try {
+        if (!message) return;
+        if (pathname && pathname.startsWith("/lenka-ops-d27")) return;
+        addDoc(collection(db, "site_errors"), {
+          message: message.slice(0, 400),
+          path: pathname || "/",
+          source,
+          timestamp: serverTimestamp(),
         }).catch(() => {});
-      }
-    } catch {
-      // ignore storage errors
-    }
-
-    const reportedSet = new Set<string>();
-    const logError = (message: string, source?: string) => {
-      const cleanMsg = String(message || "Unknown error").slice(0, 260);
-      if (/ResizeObserver loop/i.test(cleanMsg)) return;
-      const key = `${path}:${cleanMsg}`;
-      if (reportedSet.has(key)) return;
-      reportedSet.add(key);
-
-      addDoc(collection(db, "site_errors"), {
-        message: cleanMsg,
-        source: String(source || "").slice(0, 160),
-        path: window.location.pathname || "/",
-        device,
-        resolved: false,
-        ts: Date.now(),
-        createdAt: serverTimestamp(),
-      }).catch(() => {});
+      } catch {}
     };
 
-    const onWindowError = (event: ErrorEvent) => {
-      logError(event.message, `${event.filename || ""}:${event.lineno || 0}`);
+    const onError = (event: ErrorEvent) => {
+      logError(event.message || "Unhandled JS error", event.filename || "window");
     };
 
     const onRejection = (event: PromiseRejectionEvent) => {
@@ -60,16 +32,67 @@ export function SiteHealthTracker() {
         event.reason instanceof Error
           ? event.reason.message
           : String(event.reason || "Unhandled promise rejection");
-      logError(reason, "Promise");
+      logError(reason, "promise");
     };
 
-    window.addEventListener("error", onWindowError);
+    window.addEventListener("error", onError);
     window.addEventListener("unhandledrejection", onRejection);
     return () => {
-      window.removeEventListener("error", onWindowError);
+      window.removeEventListener("error", onError);
       window.removeEventListener("unhandledrejection", onRejection);
     };
-  }, []);
+  }, [pathname]);
+
+  // Silent Web Vitals (TTFB & LCP) logger for storefront pages
+  useEffect(() => {
+    if (!pathname || pathname.startsWith("/lenka-ops-d27")) return;
+    if (typeof window === "undefined") return;
+
+    let sent = false;
+    let lcpMs = 0;
+
+    const sendVitals = () => {
+      if (sent) return;
+      sent = true;
+      try {
+        const navEntries = performance.getEntriesByType(
+          "navigation"
+        ) as PerformanceNavigationTiming[];
+        const ttfbMs =
+          navEntries && navEntries[0]
+            ? Math.round(navEntries[0].responseStart)
+            : 0;
+        if (ttfbMs <= 0 && lcpMs <= 0) return;
+
+        addDoc(collection(db, "site_vitals"), {
+          path: pathname,
+          ttfbMs,
+          lcpMs: Math.round(lcpMs),
+          device: window.innerWidth < 768 ? "mobile" : "desktop",
+          createdAt: serverTimestamp(),
+        }).catch(() => {});
+      } catch {}
+    };
+
+    let po: PerformanceObserver | null = null;
+    try {
+      po = new PerformanceObserver((entryList) => {
+        const entries = entryList.getEntries();
+        const last = entries[entries.length - 1];
+        if (last) lcpMs = last.startTime;
+      });
+      po.observe({ type: "largest-contentful-paint", buffered: true });
+    } catch {}
+
+    const timer = window.setTimeout(sendVitals, 4500);
+    window.addEventListener("visibilitychange", sendVitals, { once: true });
+
+    return () => {
+      window.clearTimeout(timer);
+      if (po) po.disconnect();
+      window.removeEventListener("visibilitychange", sendVitals);
+    };
+  }, [pathname]);
 
   return null;
 }
