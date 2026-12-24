@@ -1,292 +1,284 @@
 import Link from "next/link";
-import { Mail, MessageCircle } from "lucide-react";
+import {
+  ArrowLeft,
+  Clock,
+  Mail,
+  MapPin,
+  MessageSquare,
+  Package,
+  ShieldAlert,
+  Sparkles,
+  Users,
+} from "lucide-react";
 import { LenkaLogo } from "@/components/ui/LenkaLogo";
 
-const SUPPORT_DEPARTMENTS = [
+const HELP_DESKS = [
   {
     title: "Order Status & UTR Verification",
-    desc: "Share your Order ID and 12-digit UTR number if your prepaid UPI payment is still pending confirmation.",
-    actionLabel: "Verify Order on WhatsApp →",
-    href: "https://wa.me/918977627028?text=Hi%20LENKA%20STORES%2C%20I%20need%20help%20with%20my%20Order%20ID%20%2F%20UTR%20verification.",
-    external: true,
+    desc: "Share your Order ID and 12-digit UTR number in Live Chat if your prepaid UPI payment is still pending confirmation.",
+    cta: "Start Live Chat →",
+    href: "/help",
+    icon: Package,
   },
   {
     title: "Damaged or Wrong Item Claims (48h)",
-    desc: "For Fashion Wear, Electronics, or New Launch issues, report within 48 hours of delivery with a continuous unboxing video.",
-    actionLabel: "Report Claim on WhatsApp →",
-    href: "https://wa.me/918977627028?text=Hi%20LENKA%20STORES%2C%20I%20want%20to%20report%20a%20damaged%20or%20wrong%20item%20with%20an%20unboxing%20video.",
-    external: true,
+    desc: "For Fashion Wear, Electronics, or New Launch issues, report within 48 hours of delivery with photos or a short unboxing clip.",
+    cta: "Report Claim in Live Chat →",
+    href: "/help",
+    icon: ShieldAlert,
   },
   {
     title: "Bulk & Festive Pre-Bookings",
-    desc: "Planning apartment, family, corporate, or wholesale Diwali Ka Dhamaka combo orders across AP & Telangana? Contact us directly.",
-    actionLabel: "Discuss Bulk Orders →",
-    href: "https://wa.me/918977627028?text=Hi%20LENKA%20STORES%2C%20I%20am%20interested%20in%20a%20bulk%20%2F%20wholesale%20pre-booking.",
-    external: true,
+    desc: "Planning apartment, family, corporate, or wholesale Diwali Ka Dhamaka combo orders across AP & Telangana? Discuss directly with our team.",
+    cta: "Discuss Bulk Orders →",
+    href: "/help",
+    icon: Sparkles,
   },
   {
     title: "Partnerships & Lenka Ventures",
-    desc: "Business inquiries spanning Lenka Stores, Lenka Design Studios, Lenka Ascend, or vendor collaborations.",
-    actionLabel: "Email Corporate Desk →",
-    href: "mailto:vardhansai8116@gmail.com?subject=Corporate%20%2F%20Partnership%20Inquiry%20-%20Lenka%20Ventures",
-    external: false,
+    desc: "Business inquiries spanning Lenka Stores, Lenka Capital, Lenka Design Studios, Lenka Ascend, or vendor collaborations.",
+    cta: "Email Corporate Desk →",
+    href: "mailto:vardhansai8116@gmail.com?subject=LENKA%20VENTURES%20-%20Partnership%20Inquiry",
+    icon: Users,
+    external: true,
   },
 ];
 
-const SUPPORT_FAQS = [
+const QUICK_FAQS = [
   {
-    q: "How long does UTR verification take?",
-    a: "Most prepaid UPI payments are verified by our operations team shortly after submission during active support hours.",
+    q: "How fast does the Live Support Team reply?",
+    a: "GANI answers immediately 24/7 inside our Help Center. When you tap Connect to Team or upload a payment screenshot, our Admin Support Desk gets a live alert right away.",
   },
   {
-    q: "Where do you ship orders?",
-    a: "Fashion Wear, Electronics, and New Launch ship Pan-India. Diwali Ka Dhamaka firecracker combos ship strictly within Andhra Pradesh & Telangana for buyers aged 18+.",
+    q: "Do I need WhatsApp to contact support?",
+    a: "No! Everything — order checks, UTR verification, photos, and refunds — is handled right inside our official in-site Help Center chat.",
   },
   {
-    q: "What is required for damaged/wrong item claims?",
-    a: "Report on WhatsApp (+91 89776 27028) within 48 hours of delivery with your Order ID and an unedited unboxing video.",
-  },
-  {
-    q: "When are cancelled or unverified orders refunded?",
-    a: "Approved refunds are transferred back to your source UPI ID within 3–5 business days.",
+    q: "Where can I check my refund timeline?",
+    a: "Approved refunds are transferred back to your source UPI ID within 3–5 business days. Open Live Chat or check Terms & Refunds for full details.",
   },
 ];
 
 export default function ContactPage() {
   return (
-    <main className="min-h-screen bg-[#101316] px-4 py-10 pb-24 text-[#F8F6FA] sm:px-8">
-      <div className="mx-auto max-w-5xl space-y-8">
-        {/* Original Top Header */}
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <LenkaLogo compact />
+    <main className="min-h-screen bg-[#101316] text-[#F8F6FA] pb-16">
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-6">
+        {/* Header Bar */}
+        <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-[#2E1A2E]/80 border border-[#472847] px-5 py-3 mb-10">
+          <div className="flex items-center gap-4">
+            <LenkaLogo />
+            <Link
+              href="/"
+              className="inline-flex items-center gap-1.5 text-sm text-[#C4B8CC] hover:text-white transition"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              Back to LENKA STORES
+            </Link>
+          </div>
           <Link
-            href="/"
-            className="inline-flex items-center gap-2 text-sm font-medium text-[#C4B8CC] transition hover:text-[#F8F6FA]"
+            href="/help"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-amber-400 text-[#101316] font-semibold text-xs px-4 py-2 hover:bg-amber-300 transition"
           >
-            ← Back to LENKA STORES
+            <MessageSquare className="w-3.5 h-3.5" />
+            Open Help &amp; Live Chat
           </Link>
         </div>
 
-        {/* Original Heading */}
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.25em] text-[#C4B8CC]">
+        {/* Hero */}
+        <div className="mb-10">
+          <p className="text-xs uppercase tracking-[0.2em] text-[#C4B8CC] mb-2">
             Customer &amp; Order Support
           </p>
-          <h1 className="mt-2 text-3xl font-bold tracking-tight text-[#F8F6FA] sm:text-5xl">
+          <h1 className="text-3xl sm:text-5xl font-bold tracking-tight">
             Contact LENKA STORES
           </h1>
-          <p className="mt-3 max-w-2xl text-sm text-[#C4B8CC] sm:text-base">
-            Questions about products, combo packs, bulk pre-bookings, or UTR
-            verification? Reach our team directly.
+          <p className="mt-3 text-sm sm:text-base text-[#C4B8CC] max-w-2xl">
+            Questions about products, combo packs, bulk pre-bookings, or UTR verification? Reach our
+            team directly through our in-site Help Center Live Chat.
           </p>
         </div>
 
-        {/* Original Contact Cards (Preserved Verbatim) */}
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div className="rounded-3xl border-2 border-[#472847] bg-[#2E1A2E] p-6 shadow-[0_10px_30px_rgba(43,11,61,0.28)]">
-            <p className="text-xs font-semibold uppercase tracking-wider text-[#C4B8CC]">
-              Phone &amp; WhatsApp
+        {/* Primary Channels */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-5 mb-6">
+          <div className="rounded-3xl bg-[#2E1A2E]/70 border border-[#472847] p-6">
+            <p className="text-xs uppercase tracking-widest text-[#C4B8CC]">
+              Official Live Support Desk
             </p>
-            <p className="mt-2 text-lg font-bold text-[#F8F6FA]">
-              +91 89776 27028
+            <p className="text-2xl font-bold mt-2">In-Site Help &amp; Live Chat</p>
+            <p className="text-xs text-[#C4B8CC] mt-1.5">
+              Instant GANI replies, photo/clip uploads &amp; direct Admin Support Desk escalation.
             </p>
-            <a
-              href="https://wa.me/918977627028"
-              target="_blank"
-              rel="noreferrer"
-              className="mt-4 inline-flex items-center gap-2 rounded-full border border-[#472847] bg-[#2B0B3D] px-4 py-2 text-xs font-bold text-[#F8F6FA] transition hover:bg-[#3B1254]"
+            <Link
+              href="/help"
+              className="mt-5 inline-flex items-center gap-2 rounded-xl bg-[#3B1254] border border-[#663078] px-4 py-2.5 text-sm font-medium text-white hover:bg-[#4B1A6A] transition"
             >
-              <MessageCircle className="h-3.5 w-3.5 text-emerald-400" />
-              Message on WhatsApp →
-            </a>
+              <MessageSquare className="w-4 h-4 text-amber-300" />
+              Chat with Support Team →
+            </Link>
           </div>
 
-          <div className="rounded-3xl border-2 border-[#472847] bg-[#2E1A2E] p-6 shadow-[0_10px_30px_rgba(43,11,61,0.28)]">
-            <p className="text-xs font-semibold uppercase tracking-wider text-[#C4B8CC]">
-              Email
-            </p>
-            <p className="mt-2 break-all text-lg font-bold text-[#F8F6FA]">
-              vardhansai8116@gmail.com
+          <div className="rounded-3xl bg-[#2E1A2E]/70 border border-[#472847] p-6">
+            <p className="text-xs uppercase tracking-widest text-[#C4B8CC]">Official Email</p>
+            <p className="text-2xl font-bold mt-2 break-all">vardhansai8116@gmail.com</p>
+            <p className="text-xs text-[#C4B8CC] mt-1.5">
+              For vendor partnerships, formal escalations, and business correspondence.
             </p>
             <a
               href="mailto:vardhansai8116@gmail.com"
-              className="mt-4 inline-flex items-center gap-2 rounded-full border border-[#472847] bg-[#101316] px-4 py-2 text-xs font-semibold text-[#C4B8CC] transition hover:border-[#C4B8CC] hover:text-[#F8F6FA]"
+              className="mt-5 inline-flex items-center gap-2 rounded-xl bg-[#101316] border border-[#472847] px-4 py-2.5 text-sm font-medium text-white hover:border-amber-400/60 transition"
             >
-              <Mail className="h-3.5 w-3.5" />
+              <Mail className="w-4 h-4 text-amber-300" />
               Hyderabad &amp; Visakhapatnam Ops
             </a>
           </div>
         </div>
 
-        {/* NEW: Support SLA & Operations Overview */}
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4">
-          <div className="rounded-2xl border-2 border-[#472847] bg-[#2E1A2E] p-4">
-            <p className="text-[11px] uppercase tracking-wider text-[#C4B8CC]">
-              Fastest Channel
-            </p>
-            <p className="mt-1 text-sm font-bold text-[#F8F6FA]">WhatsApp Desk</p>
-          </div>
-          <div className="rounded-2xl border-2 border-[#472847] bg-[#2E1A2E] p-4">
-            <p className="text-[11px] uppercase tracking-wider text-[#C4B8CC]">
-              Email Response
-            </p>
-            <p className="mt-1 text-sm font-bold text-[#F8F6FA]">24–48 Business Hrs</p>
-          </div>
-          <div className="rounded-2xl border-2 border-[#472847] bg-[#2E1A2E] p-4">
-            <p className="text-[11px] uppercase tracking-wider text-[#C4B8CC]">
-              Operating Hubs
-            </p>
-            <p className="mt-1 text-sm font-bold text-[#F8F6FA]">HYD &amp; VIZAG</p>
-          </div>
-          <div className="rounded-2xl border-2 border-[#472847] bg-[#2E1A2E] p-4">
-            <p className="text-[11px] uppercase tracking-wider text-[#C4B8CC]">
-              Escalation Contact
-            </p>
-            <p className="mt-1 text-sm font-bold text-[#F8F6FA]">Direct Team Desk</p>
+        {/* SLA Strip */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-12">
+          {[
+            { label: "Fastest Channel", value: "Live Support Desk" },
+            { label: "Email Response", value: "24–48 Business Hrs" },
+            { label: "Operating Hubs", value: "HYD & VIZAG" },
+            { label: "Escalation Contact", value: "Direct Team Desk" },
+          ].map((item) => (
+            <div
+              key={item.label}
+              className="rounded-2xl bg-[#1A101C] border border-[#472847] px-4 py-3.5"
+            >
+              <p className="text-[11px] uppercase tracking-wider text-[#C4B8CC]">{item.label}</p>
+              <p className="text-sm font-semibold text-white mt-1">{item.value}</p>
+            </div>
+          ))}
+        </div>
+
+        {/* Dedicated Help Desks */}
+        <div className="mb-12">
+          <p className="text-xs uppercase tracking-[0.2em] text-[#C4B8CC] mb-1">
+            Dedicated Help Desks
+          </p>
+          <h2 className="text-2xl sm:text-3xl font-bold mb-6">
+            Route Your Inquiry for Faster Resolution
+          </h2>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+            {HELP_DESKS.map((desk) => {
+              const Icon = desk.icon;
+              return (
+                <div
+                  key={desk.title}
+                  className="rounded-3xl bg-[#2E1A2E]/65 border border-[#472847] p-6 flex flex-col justify-between"
+                >
+                  <div>
+                    <div className="w-10 h-10 rounded-xl bg-[#2B0B3D] border border-[#472847] flex items-center justify-center mb-4">
+                      <Icon className="w-5 h-5 text-amber-300" />
+                    </div>
+                    <h3 className="text-lg font-semibold text-white">{desk.title}</h3>
+                    <p className="mt-2 text-sm text-[#C4B8CC] leading-relaxed">{desk.desc}</p>
+                  </div>
+                  <div className="mt-5">
+                    {desk.external ? (
+                      <a
+                        href={desk.href}
+                        className="inline-flex items-center rounded-xl bg-[#3B1254] border border-[#663078] px-4 py-2 text-xs font-semibold text-white hover:bg-[#4B1A6A] transition"
+                      >
+                        {desk.cta}
+                      </a>
+                    ) : (
+                      <Link
+                        href={desk.href}
+                        className="inline-flex items-center rounded-xl bg-[#3B1254] border border-[#663078] px-4 py-2 text-xs font-semibold text-white hover:bg-[#4B1A6A] transition"
+                      >
+                        {desk.cta}
+                      </Link>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </div>
 
-        {/* NEW: Department Routing */}
-        <section className="space-y-4">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.25em] text-[#C4B8CC]">
-              Dedicated Help Desks
-            </p>
-            <h2 className="mt-1.5 text-2xl font-bold text-[#F8F6FA]">
-              Route Your Inquiry for Faster Resolution
-            </h2>
-          </div>
-
-          <div className="grid gap-4 sm:grid-cols-2">
-            {SUPPORT_DEPARTMENTS.map((dept) => (
-              <div
-                key={dept.title}
-                className="flex flex-col justify-between rounded-2xl border-2 border-[#472847] bg-[#2E1A2E] p-6"
-              >
-                <div>
-                  <h3 className="text-base font-bold text-[#F8F6FA] sm:text-lg">
-                    {dept.title}
-                  </h3>
-                  <p className="mt-2 text-xs leading-relaxed text-[#C4B8CC] sm:text-sm">
-                    {dept.desc}
-                  </p>
-                </div>
-                <a
-                  href={dept.href}
-                  target={dept.external ? "_blank" : undefined}
-                  rel={dept.external ? "noreferrer" : undefined}
-                  className="mt-4 inline-flex w-fit items-center rounded-full border border-[#472847] bg-[#2B0B3D] px-4 py-2 text-xs font-bold text-[#F8F6FA] transition hover:border-[#C4B8CC] hover:bg-[#3B1254]"
-                >
-                  {dept.actionLabel}
-                </a>
-              </div>
-            ))}
-          </div>
-        </section>
-
-        {/* NEW: Operating Hubs & Self-Service Shortcuts */}
-        <section className="grid gap-4 md:grid-cols-2">
-          <div className="rounded-3xl border-2 border-[#472847] bg-[#2E1A2E] p-6 sm:p-7">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-[#C4B8CC]">
-              Operating Presence
-            </p>
-            <h2 className="mt-2 text-xl font-bold text-[#F8F6FA]">
+        {/* Hubs & Self-Service */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-5 mb-10">
+          <div className="rounded-3xl bg-[#1A101C] border border-[#472847] p-6 space-y-4">
+            <p className="text-xs uppercase tracking-widest text-[#C4B8CC]">Operating Presence</p>
+            <h3 className="text-xl font-bold flex items-center gap-2">
+              <MapPin className="w-5 h-5 text-amber-300" />
               Regional Operations Hubs
-            </h2>
-            <div className="mt-4 space-y-3 text-sm text-[#C4B8CC]">
-              <div className="rounded-xl border border-[#472847] bg-[#101316]/50 p-3.5">
-                <p className="font-bold text-[#F8F6FA]">Hyderabad, Telangana</p>
-                <p className="mt-0.5 text-xs">
-                  Digital operations, order verification, customer support &amp;
-                  Pan-India dispatch coordination.
-                </p>
-              </div>
-              <div className="rounded-xl border border-[#472847] bg-[#101316]/50 p-3.5">
-                <p className="font-bold text-[#F8F6FA]">
-                  Visakhapatnam, Andhra Pradesh
-                </p>
-                <p className="mt-0.5 text-xs">
-                  Sourcing hub &amp; AP regional logistics coordination for
-                  seasonal Diwali Ka Dhamaka combos.
-                </p>
-              </div>
+            </h3>
+            <div className="rounded-2xl bg-[#2E1A2E]/60 border border-[#472847] p-4">
+              <p className="font-semibold text-sm">Hyderabad, Telangana</p>
+              <p className="text-xs text-[#C4B8CC] mt-1">
+                Digital operations, order verification, customer support &amp; Pan-India dispatch
+                coordination.
+              </p>
+            </div>
+            <div className="rounded-2xl bg-[#2E1A2E]/60 border border-[#472847] p-4">
+              <p className="font-semibold text-sm">Visakhapatnam, Andhra Pradesh</p>
+              <p className="text-xs text-[#C4B8CC] mt-1">
+                Sourcing hub &amp; AP regional logistics coordination for seasonal Diwali Ka Dhamaka
+                combos.
+              </p>
             </div>
           </div>
 
-          <div className="rounded-3xl border-2 border-[#472847] bg-[#2E1A2E] p-6 sm:p-7">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-[#C4B8CC]">
-              Quick Self-Service
-            </p>
-            <h2 className="mt-2 text-xl font-bold text-[#F8F6FA]">
-              Instant Answers Without Waiting
-            </h2>
-            <p className="mt-2 text-xs leading-relaxed text-[#C4B8CC] sm:text-sm">
-              Check live order progress, manage your saved addresses, or review
-              our complete shipping, refund, and privacy policies directly.
-            </p>
-            <div className="mt-5 grid grid-cols-2 gap-2.5 text-xs font-semibold">
+          <div className="rounded-3xl bg-[#1A101C] border border-[#472847] p-6 flex flex-col justify-between">
+            <div>
+              <p className="text-xs uppercase tracking-widest text-[#C4B8CC]">
+                Quick Self-Service
+              </p>
+              <h3 className="text-xl font-bold mt-1 flex items-center gap-2">
+                <Clock className="w-5 h-5 text-emerald-300" />
+                Instant Answers Without Waiting
+              </h3>
+              <p className="text-sm text-[#C4B8CC] mt-2 leading-relaxed">
+                Check live order progress, chat with GANI &amp; our team, or review our complete
+                shipping, refund, and privacy policies directly.
+              </p>
+            </div>
+            <div className="grid grid-cols-2 gap-3 mt-6">
+              <Link
+                href="/help"
+                className="text-center rounded-xl bg-amber-400 text-[#101316] font-semibold py-2.5 text-sm hover:bg-amber-300 transition"
+              >
+                Live Support Chat
+              </Link>
               <Link
                 href="/track-order"
-                className="rounded-xl border border-[#472847] bg-[#2B0B3D] px-4 py-3 text-center text-[#F8F6FA] transition hover:bg-[#3B1254]"
+                className="text-center rounded-xl bg-[#3B1254] border border-[#663078] py-2.5 text-sm font-medium text-white hover:bg-[#4B1A6A] transition"
               >
                 Track Order
               </Link>
               <Link
-                href="/account"
-                className="rounded-xl border border-[#472847] bg-[#101316]/60 px-4 py-3 text-center text-[#C4B8CC] transition hover:border-[#C4B8CC] hover:text-[#F8F6FA]"
-              >
-                My Account
-              </Link>
-              <Link
                 href="/terms"
-                className="rounded-xl border border-[#472847] bg-[#101316]/60 px-4 py-3 text-center text-[#C4B8CC] transition hover:border-[#C4B8CC] hover:text-[#F8F6FA]"
+                className="text-center rounded-xl bg-[#2E1A2E] border border-[#472847] py-2.5 text-sm font-medium text-white hover:border-amber-400/50 transition"
               >
                 Terms &amp; Refunds
               </Link>
               <Link
                 href="/privacy"
-                className="rounded-xl border border-[#472847] bg-[#101316]/60 px-4 py-3 text-center text-[#C4B8CC] transition hover:border-[#C4B8CC] hover:text-[#F8F6FA]"
+                className="text-center rounded-xl bg-[#2E1A2E] border border-[#472847] py-2.5 text-sm font-medium text-white hover:border-amber-400/50 transition"
               >
                 Privacy Policy
               </Link>
             </div>
           </div>
-        </section>
+        </div>
 
-        {/* NEW: Quick Support FAQs */}
-        <section className="rounded-3xl border-2 border-[#472847] bg-[#2E1A2E]/90 p-6 sm:p-8">
-          <p className="text-xs font-semibold uppercase tracking-[0.25em] text-[#C4B8CC]">
-            Before You Message
-          </p>
-          <h2 className="mt-1.5 text-2xl font-bold text-[#F8F6FA]">
-            Frequently Asked Support Questions
-          </h2>
-          <div className="mt-5 grid gap-4 sm:grid-cols-2">
-            {SUPPORT_FAQS.map((item) => (
+        {/* FAQs */}
+        <div className="rounded-3xl bg-[#2E1A2E]/55 border border-[#472847] p-6">
+          <h3 className="text-lg font-bold mb-4">Common Questions</h3>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {QUICK_FAQS.map((faq) => (
               <div
-                key={item.q}
-                className="rounded-2xl border border-[#472847] bg-[#101316]/55 p-5"
+                key={faq.q}
+                className="rounded-2xl bg-[#101316]/80 border border-[#472847] p-4"
               >
-                <h3 className="text-sm font-bold text-[#F8F6FA]">{item.q}</h3>
-                <p className="mt-2 text-xs leading-relaxed text-[#C4B8CC] sm:text-sm">
-                  {item.a}
-                </p>
+                <p className="text-sm font-semibold text-white">{faq.q}</p>
+                <p className="text-xs text-[#C4B8CC] mt-2 leading-relaxed">{faq.a}</p>
               </div>
             ))}
           </div>
-        </section>
-
-        {/* Credits Footer Strip */}
-        <div className="rounded-2xl border-2 border-[#472847] bg-gradient-to-r from-[#2B0B3D] to-[#2E1A2E] p-5 text-center shadow-md sm:p-6">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-[#C4B8CC]">
-            Website Architecture &amp; Craft
-          </p>
-          <p className="mt-1.5 text-base font-extrabold tracking-wide text-[#F8F6FA] sm:text-lg">
-            Designed &amp; Developed by LENKA DESIGN STUDIOS
-          </p>
-          <p className="mt-1 text-xs font-bold uppercase tracking-[0.2em] text-[#C4B8CC]">
-            Powered by LENKA VENTURES
-          </p>
         </div>
       </div>
     </main>
