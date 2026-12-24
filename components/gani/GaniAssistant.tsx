@@ -340,6 +340,7 @@ export function GaniAssistant({
   const activeAudioElRef = useRef<HTMLAudioElement | null>(null);
   const synthWaveTimerRef = useRef<number | null>(null);
   const recognitionRef = useRef<any>(null);
+  const silenceTimerRef = useRef<number | null>(null);
   const chatEndRef = useRef<HTMLDivElement | null>(null);
   const mutedRef = useRef<boolean>(false);
   const handsFreeRef = useRef<boolean>(false);
@@ -521,6 +522,10 @@ export function GaniAssistant({
   }, []);
 
   const stopRecognitionOnly = useCallback(() => {
+    if (silenceTimerRef.current !== null) {
+      window.clearTimeout(silenceTimerRef.current);
+      silenceTimerRef.current = null;
+    }
     if (restartTimerRef.current !== null) {
       window.clearTimeout(restartTimerRef.current);
       restartTimerRef.current = null;
@@ -606,7 +611,7 @@ export function GaniAssistant({
         ) {
           startListeningLoopRef.current();
         }
-      }, 450);
+      }, 600);
     }
   }, []);
 
@@ -969,37 +974,19 @@ export function GaniAssistant({
     ]
   );
 
+  // Non-stop Alexa-style continuous recognition (eliminates repeated click chimes & missed words)
   const startRecognitionLoop = useCallback(async () => {
     if (speakingRef.current || loadingRef.current) return;
     stopRecognitionOnly();
     setErrorMsg(null);
 
     try {
-      if (!micStreamRef.current) {
-        const stream = await navigator.mediaDevices.getUserMedia({
-          audio: true,
-        });
-        micStreamRef.current = stream;
-
-        const ctx = ensureAudioContext();
-        if (ctx) {
-          const source = ctx.createMediaStreamSource(stream);
-          const analyser = ctx.createAnalyser();
-          analyser.fftSize = 128;
-          analyser.smoothingTimeConstant = 0.82;
-          source.connect(analyser);
-          analyserRef.current = analyser;
-          startAnalyserLoop(analyser);
-        }
-      }
-
       const SpeechRec =
         (window as any).SpeechRecognition ||
         (window as any).webkitSpeechRecognition;
 
       if (!SpeechRec) {
-        setIsMicOn(true);
-        setVoiceState("listening");
+        setVoiceState("error");
         setErrorMsg("Speech-to-text unsupported in this browser. Type below.");
         return;
       }
@@ -1007,39 +994,67 @@ export function GaniAssistant({
       const rec = new SpeechRec();
       rec.lang = "en-IN";
       rec.interimResults = true;
-      rec.continuous = false;
+      rec.continuous = true;
 
-      let finalTranscript = "";
+      let bufferedText = "";
+
+      const flushBuffer = () => {
+        const toSend = bufferedText.trim();
+        bufferedText = "";
+        if (silenceTimerRef.current !== null) {
+          window.clearTimeout(silenceTimerRef.current);
+          silenceTimerRef.current = null;
+        }
+        if (toSend && !speakingRef.current && !loadingRef.current) {
+          stopRecognitionOnly();
+          processMessage(toSend);
+        }
+      };
+
       rec.onresult = (event: any) => {
+        if (speakingRef.current || loadingRef.current) return;
         let interim = "";
         for (let i = event.resultIndex; i < event.results.length; i++) {
           const piece = event.results[i][0]?.transcript || "";
-          if (event.results[i].isFinal) finalTranscript += piece;
-          else interim += piece;
+          if (event.results[i].isFinal) {
+            bufferedText += " " + piece;
+          } else {
+            interim += piece;
+          }
         }
-        setLiveUserCaption((finalTranscript + interim).trim());
+        const preview = (bufferedText + " " + interim).trim();
+        setLiveUserCaption(preview);
+
+        if (silenceTimerRef.current !== null) {
+          window.clearTimeout(silenceTimerRef.current);
+        }
+        silenceTimerRef.current = window.setTimeout(flushBuffer, 1500);
       };
 
-      rec.onerror = () => {
+      rec.onerror = (evt: any) => {
+        if (silenceTimerRef.current !== null) {
+          window.clearTimeout(silenceTimerRef.current);
+          silenceTimerRef.current = null;
+        }
+        if (evt?.error === "no-speech" && handsFreeRef.current) {
+          return;
+        }
         if (!handsFreeRef.current) {
           stopMicrophone(false);
           setVoiceState("error");
           setErrorMsg("Microphone error or blocked. Type below.");
-        } else {
-          stopRecognitionOnly();
-          resumeHandsFreeIfNeeded();
         }
       };
 
       rec.onend = () => {
-        const captured = finalTranscript.trim();
-        stopRecognitionOnly();
-        if (captured) {
-          processMessage(captured);
-        } else if (handsFreeRef.current) {
+        if (silenceTimerRef.current !== null) {
+          window.clearTimeout(silenceTimerRef.current);
+          silenceTimerRef.current = null;
+        }
+        if (handsFreeRef.current && !speakingRef.current && !loadingRef.current) {
           resumeHandsFreeIfNeeded();
-        } else {
-          stopMicrophone(false);
+        } else if (!handsFreeRef.current) {
+          setIsMicOn(false);
           setVoiceState("standby");
         }
       };
@@ -1055,10 +1070,8 @@ export function GaniAssistant({
       setErrorMsg("Mic blocked or unavailable. Use text input below.");
     }
   }, [
-    ensureAudioContext,
     processMessage,
     resumeHandsFreeIfNeeded,
-    startAnalyserLoop,
     stopMicrophone,
     stopRecognitionOnly,
   ]);
