@@ -11,16 +11,21 @@ import {
 } from "firebase/firestore";
 import {
   ArrowLeft,
+  Check,
   CheckCircle2,
   Copy,
+  HelpCircle,
+  Lock,
+  MessageCircle,
   Printer,
+  ShieldCheck,
   Smartphone,
   Tag,
   Upload,
   UserCheck,
 } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { LenkaLogo } from "@/components/ui/LenkaLogo";
 import { PayNowButton } from "@/components/ui/PayNowButton";
 import { STORE_CONFIG } from "@/data/storeConfig";
@@ -39,6 +44,7 @@ interface CartItem {
   qty?: number;
   quantity?: number;
   variant?: string;
+  image?: string;
 }
 
 type CouponType = "FLAT" | "PERCENT" | "FREE_DELIVERY" | "FREE_PACKING";
@@ -48,6 +54,60 @@ interface AppliedCoupon {
   type: CouponType;
   value: number;
   offerNote?: string | null;
+}
+
+const STATE_CODE_MAP: Record<string, string> = {
+  "Andhra Pradesh": "AP",
+  "Arunachal Pradesh": "AR",
+  Assam: "AS",
+  Bihar: "BR",
+  Chhattisgarh: "CG",
+  Goa: "GA",
+  Gujarat: "GJ",
+  Haryana: "HR",
+  "Himachal Pradesh": "HP",
+  Jharkhand: "JH",
+  Karnataka: "KA",
+  Kerala: "KL",
+  "Madhya Pradesh": "MP",
+  Maharashtra: "MH",
+  Manipur: "MN",
+  Meghalaya: "ML",
+  Mizoram: "MZ",
+  Nagaland: "NL",
+  Odisha: "OD",
+  Punjab: "PB",
+  Rajasthan: "RJ",
+  Sikkim: "SK",
+  "Tamil Nadu": "TN",
+  Telangana: "TS",
+  Tripura: "TR",
+  "Uttar Pradesh": "UP",
+  Uttarakhand: "UK",
+  "West Bengal": "WB",
+  "Andaman and Nicobar Islands": "AN",
+  Chandigarh: "CH",
+  "Dadra and Nagar Haveli and Daman and Diu": "DN",
+  Delhi: "DL",
+  "Jammu and Kashmir": "JK",
+  Ladakh: "LA",
+  Lakshadweep: "LD",
+  Puducherry: "PY",
+};
+
+function getStateCode(stateName: string): string {
+  return (
+    STATE_CODE_MAP[stateName] ||
+    stateName
+      .replace(/[^A-Za-z]/g, "")
+      .slice(0, 2)
+      .toUpperCase() ||
+    "IN"
+  );
+}
+
+function generateSixDigitRef(): string {
+  return Math.floor(100000 + Math.random() * 900000).toString();
 }
 
 function compressImage(file: File): Promise<string> {
@@ -106,10 +166,18 @@ export default function CheckoutPage() {
 
   const [utr, setUtr] = useState("");
   const [screenshot, setScreenshot] = useState<string>("");
-  const [copied, setCopied] = useState(false);
+  const [copiedUpi, setCopiedUpi] = useState(false);
+  const [copiedAmt, setCopiedAmt] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [orderId, setOrderId] = useState<string | null>(null);
+  const [liveStatus, setLiveStatus] = useState<string>("PENDING_VERIFICATION");
+  const [refSuffix, setRefSuffix] = useState<string>("000000");
+  const [savedCartSnapshot, setSavedCartSnapshot] = useState<CartItem[]>([]);
+
+  useEffect(() => {
+    setRefSuffix(generateSixDigitRef());
+  }, []);
 
   useEffect(() => {
     const syncCart = () => {
@@ -139,25 +207,26 @@ export default function CheckoutPage() {
     );
 
     const unsubAuth = onAuthStateChanged(auth, async (u) => {
-      if (u && u.email?.endsWith("@users.lenkastore.in")) {
-        setCustomerUid(u.uid);
-        try {
-          const snap = await getDoc(doc(db, "customers", u.uid));
-          if (snap.exists()) {
-            const d = snap.data();
-            if (d.name) setName((prev) => prev || d.name);
-            if (d.phone) setPhone((prev) => prev || d.phone);
-            if (d.pincode) setPincode((prev) => prev || d.pincode);
-            if (d.state) setState(d.state);
-            if (d.district) setDistrict((prev) => prev || d.district);
-            if (d.city) setCity((prev) => prev || d.city);
-            if (d.streetRoad) setStreetRoad((prev) => prev || d.streetRoad);
-            if (d.landmark) setLandmark((prev) => prev || d.landmark);
-            if (d.address) setAddress((prev) => prev || d.address);
+      if (!u) return;
+      try {
+        const snap = await getDoc(doc(db, "customers", u.uid));
+        if (snap.exists()) {
+          setCustomerUid(u.uid);
+          const d = snap.data();
+          if (d.name) setName((prev) => prev || d.name);
+          if (d.phone) setPhone((prev) => prev || d.phone);
+          if (d.pincode) setPincode((prev) => prev || d.pincode);
+          if (d.state && STORE_CONFIG.supportedStates.includes(d.state)) {
+            setState(d.state);
           }
-        } catch {
-          // Ignore profile autofill errors
+          if (d.district) setDistrict((prev) => prev || d.district);
+          if (d.city) setCity((prev) => prev || d.city);
+          if (d.streetRoad) setStreetRoad((prev) => prev || d.streetRoad);
+          if (d.landmark) setLandmark((prev) => prev || d.landmark);
+          if (d.address) setAddress((prev) => prev || d.address);
         }
+      } catch {
+        // Ignore profile autofill errors
       }
     });
 
@@ -167,6 +236,24 @@ export default function CheckoutPage() {
       unsubAuth();
     };
   }, []);
+
+  // Watch submitted order status live (no refresh needed!)
+  useEffect(() => {
+    if (!orderId) return;
+    const unsub = onSnapshot(
+      doc(db, "orders", orderId),
+      (snap) => {
+        if (snap.exists()) {
+          const st = snap.data().status;
+          if (typeof st === "string") setLiveStatus(st);
+        }
+      },
+      () => {
+        // Ignore listener errors
+      }
+    );
+    return () => unsub();
+  }, [orderId]);
 
   const getItemQty = (item: CartItem) => Number(item.qty ?? item.quantity ?? 1);
 
@@ -190,14 +277,31 @@ export default function CheckoutPage() {
 
   const grandTotal = Math.max(1, subtotal + packingCharge + deliveryCharge - discountAmount);
 
-  const upiLink = `upi://pay?pa=${encodeURIComponent(STORE_CONFIG.upiId)}&pn=${encodeURIComponent(
-    STORE_CONFIG.businessName
-  )}&am=${grandTotal}&cu=INR&tn=${encodeURIComponent("Lenka Store Pre-Book")}`;
+  const stateCode = getStateCode(state);
+  const previewOrderRef = `LS${stateCode}${refSuffix}`;
+
+  const upiLink = useMemo(() => {
+    return `upi://pay?pa=${encodeURIComponent(STORE_CONFIG.upiId)}&pn=${encodeURIComponent(
+      STORE_CONFIG.businessName
+    )}&am=${grandTotal.toFixed(2)}&cu=INR&tn=${encodeURIComponent(previewOrderRef)}`;
+  }, [grandTotal, previewOrderRef]);
+
+  const qrCodeUrl = useMemo(() => {
+    return `https://api.qrserver.com/v1/create-qr-code/?size=220x220&margin=6&data=${encodeURIComponent(
+      upiLink
+    )}`;
+  }, [upiLink]);
 
   const copyUpi = () => {
     navigator.clipboard.writeText(STORE_CONFIG.upiId);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    setCopiedUpi(true);
+    setTimeout(() => setCopiedUpi(false), 2000);
+  };
+
+  const copyAmount = () => {
+    navigator.clipboard.writeText(String(grandTotal));
+    setCopiedAmt(true);
+    setTimeout(() => setCopiedAmt(false), 2000);
   };
 
   const handleApplyCoupon = async () => {
@@ -241,6 +345,16 @@ export default function CheckoutPage() {
     }
   };
 
+  const deliveryReady = Boolean(
+    name.trim() &&
+      /^\d{10}$/.test(phone.trim()) &&
+      deliveryInfo.valid &&
+      district.trim() &&
+      city.trim() &&
+      streetRoad.trim() &&
+      address.trim()
+  );
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
@@ -273,7 +387,8 @@ export default function CheckoutPage() {
 
     setLoading(true);
     try {
-      const newOrderId = `D27-${Date.now().toString().slice(-6)}`;
+      const newOrderId = `LS${stateCode}${refSuffix}`;
+      const utrLast6 = cleanUtr.slice(-6);
       const utrRef = doc(db, "used_utrs", cleanUtr);
       const orderRef = doc(db, "orders", newOrderId);
 
@@ -318,11 +433,15 @@ export default function CheckoutPage() {
 
         tx.set(utrRef, {
           orderId: newOrderId,
+          utrLast6,
+          amount: grandTotal,
           createdAt: serverTimestamp(),
         });
 
         tx.set(orderRef, {
           orderId: newOrderId,
+          paymentRef: newOrderId,
+          stateCode,
           customerUid: customerUid || null,
           customerName: name.trim(),
           phone: phone.trim(),
@@ -349,8 +468,10 @@ export default function CheckoutPage() {
           discountAmount,
           totalAmount: grandTotal,
           utr: cleanUtr,
+          utrLast6,
           screenshot,
           status: "PENDING_VERIFICATION",
+          verificationStatus: "PENDING_CHECK",
           createdAt: serverTimestamp(),
         });
       });
@@ -361,6 +482,7 @@ export default function CheckoutPage() {
 
       await Promise.race([txPromise, timeoutPromise]);
 
+      setSavedCartSnapshot([...cart]);
       localStorage.removeItem("lenka_d27_cart");
       window.dispatchEvent(new Event("storage"));
       setOrderId(newOrderId);
@@ -380,89 +502,219 @@ export default function CheckoutPage() {
     }
   };
 
+  const inputCls =
+    "w-full rounded-xl border border-[#472847] bg-[#101316] px-4 py-2.5 text-sm text-[#F8F6FA] placeholder-[#C4B8CC]/45 outline-none transition focus:border-amber-400/70 focus:ring-2 focus:ring-amber-400/15";
+  const labelCls =
+    "mb-1.5 block text-[11px] font-semibold uppercase tracking-wider text-[#C4B8CC]";
+
   if (orderId) {
+    const isConfirmed =
+      liveStatus === "CONFIRMED" ||
+      liveStatus === "DISPATCHED" ||
+      liveStatus === "IN_TRANSIT" ||
+      liveStatus === "COMPLETED";
+
     return (
-      <main className="flex min-h-screen items-center justify-center bg-[#101316] px-4 text-[#F8F6FA]">
-        <div className="max-w-md rounded-3xl border-2 border-[#472847] bg-[#2E1A2E] p-8 text-center shadow-[0_12px_36px_rgba(43,11,61,0.45)]">
-          <CheckCircle2 className="mx-auto h-14 w-14 text-emerald-400" />
-          <h1 className="mt-4 text-2xl font-bold text-[#F8F6FA]">Pre-Booking Received!</h1>
-          <p className="mt-2 text-sm text-[#C4B8CC]">
-            Order ID: <span className="font-mono font-bold text-[#F8F6FA]">{orderId}</span>
-          </p>
-          <p className="mt-3 text-xs text-[#C4B8CC]/85">
-            Your UTR ({utr}) and payment screenshot are saved. Our team will verify your payment and confirm your order shortly.
-          </p>
-          <button
-            type="button"
-            onClick={() =>
-              printOrderInvoice({
-                orderId,
-                customerName: name,
-                phone,
-                addressText: [address, streetRoad, landmark, city, district, state, pincode]
-                  .filter(Boolean)
-                  .join(", "),
-                items: cart,
-                subtotal,
-                packingCharge,
-                deliveryCharge,
-                discountAmount,
-                couponCode: appliedCoupon?.code || null,
-                totalAmount: grandTotal,
-                utr,
-                status: "PENDING_VERIFICATION",
-              })
-            }
-            className="mt-5 inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-full border border-[#472847] bg-[#101316] px-6 py-2.5 text-sm font-bold text-[#F8F6FA] transition hover:border-[#2B0B3D]"
+      <main className="flex min-h-screen items-center justify-center bg-[#101316] px-4 py-12 text-[#F8F6FA]">
+        <div className="w-full max-w-md rounded-3xl border-2 border-[#472847] bg-[#2E1A2E] p-8 text-center shadow-[0_16px_48px_rgba(43,11,61,0.5)]">
+          <div
+            className={`mx-auto flex h-16 w-16 items-center justify-center rounded-full border-2 ${
+              isConfirmed
+                ? "border-emerald-400/60 bg-emerald-500/15"
+                : "border-amber-400/60 bg-amber-500/15"
+            }`}
           >
-            <Printer className="h-4 w-4 text-[#C4B8CC]" />
-            Download / Print Invoice
-          </button>
-          <Link
-            href="/"
-            className="mt-3 inline-flex w-full items-center justify-center rounded-full border border-[#472847] bg-[#2B0B3D] px-6 py-2.5 text-sm font-bold text-[#F8F6FA] hover:bg-[#3B1254]"
-          >
-            Back to Lenka Stores
-          </Link>
+            <CheckCircle2
+              className={`h-9 w-9 ${isConfirmed ? "text-emerald-400" : "text-amber-400"}`}
+            />
+          </div>
+
+          <p className="mt-4 text-[11px] font-bold uppercase tracking-[0.22em] text-[#C4B8CC]">
+            {isConfirmed ? "Payment Verified" : "Order Saved • Verifying Payment"}
+          </p>
+          <h1 className="mt-1 text-2xl font-extrabold text-[#F8F6FA]">
+            {isConfirmed ? "Order Confirmed!" : "Pre-Booking Received!"}
+          </h1>
+
+          <div className="mt-5 space-y-2 rounded-2xl border border-[#472847] bg-[#101316]/80 p-4 text-left text-xs">
+            <div className="flex justify-between">
+              <span className="text-[#C4B8CC]">Order ID</span>
+              <span className="font-mono font-bold tracking-wider text-amber-300">
+                {orderId}
+              </span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-[#C4B8CC]">UPI UTR</span>
+              <span className="font-mono font-semibold text-[#F8F6FA]">
+                ••••••{utr.slice(-6)}
+              </span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-[#C4B8CC]">Amount Paid</span>
+              <span className="font-bold text-emerald-400">
+                ₹{grandTotal.toLocaleString("en-IN")}
+              </span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-[#C4B8CC]">Live Status</span>
+              <span
+                className={`font-bold ${
+                  isConfirmed ? "text-emerald-400" : "text-amber-300"
+                }`}
+              >
+                {liveStatus.replace(/_/g, " ")}
+              </span>
+            </div>
+          </div>
+
+          <p className="mt-4 text-xs leading-relaxed text-[#C4B8CC]/90">
+            {isConfirmed
+              ? "Your payment has been verified! Our team is preparing your order for dispatch."
+              : "Do NOT pay again. Your order is safely saved—this screen updates automatically once our team verifies your bank credit."}
+          </p>
+
+          <div className="mt-6 space-y-2.5">
+            <button
+              type="button"
+              onClick={() =>
+                printOrderInvoice({
+                  orderId,
+                  customerName: name,
+                  phone,
+                  addressText: [
+                    address,
+                    streetRoad,
+                    landmark,
+                    city,
+                    district,
+                    state,
+                    pincode,
+                  ]
+                    .filter(Boolean)
+                    .join(", "),
+                  items: savedCartSnapshot,
+                  subtotal,
+                  packingCharge,
+                  deliveryCharge,
+                  discountAmount,
+                  couponCode: appliedCoupon?.code || null,
+                  totalAmount: grandTotal,
+                  utr,
+                  status: liveStatus,
+                })
+              }
+              className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-full border border-[#472847] bg-[#101316] px-6 py-2.5 text-sm font-bold text-[#F8F6FA] transition hover:border-amber-400/50"
+            >
+              <Printer className="h-4 w-4 text-amber-300" />
+              Download / Print Invoice
+            </button>
+
+            <a
+              href={`https://wa.me/918977627028?text=${encodeURIComponent(
+                `Hi LENKA STORES, my Order ID is ${orderId} (UTR ending ${utr.slice(
+                  -6
+                )}, ₹${grandTotal}). Please confirm payment status.`
+              )}`}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex w-full items-center justify-center gap-2 rounded-full border border-emerald-500/40 bg-emerald-500/10 px-6 py-2.5 text-sm font-bold text-emerald-300 transition hover:bg-emerald-500/20"
+            >
+              <MessageCircle className="h-4 w-4" />
+              Need Help? WhatsApp Support
+            </a>
+
+            <Link
+              href="/track-order"
+              className="inline-flex w-full items-center justify-center rounded-full border border-[#472847] bg-[#2B0B3D] px-6 py-2.5 text-sm font-bold text-[#F8F6FA] transition hover:bg-[#3B1254]"
+            >
+              Track Order Live
+            </Link>
+            <Link
+              href="/"
+              className="inline-flex w-full items-center justify-center py-2 text-xs font-medium text-[#C4B8CC] hover:text-[#F8F6FA]"
+            >
+              Back to Lenka Stores
+            </Link>
+          </div>
         </div>
       </main>
     );
   }
 
   return (
-    <main className="min-h-screen bg-[#101316] px-4 py-8 text-[#F8F6FA] sm:px-8">
-      <div className="mx-auto max-w-5xl">
-        {/* Header Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#472847] bg-[#2E1A2E] px-4 py-3">
+    <main className="min-h-screen bg-[#101316] px-4 py-8 pb-24 text-[#F8F6FA] sm:px-8">
+      <div className="mx-auto max-w-6xl">
+        {/* Top Navigation Bar */}
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#472847] bg-[#2E1A2E]/90 px-4 py-3 backdrop-blur">
           <div className="flex items-center gap-4">
             <LenkaLogo compact />
             <Link
               href="/"
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-[#C4B8CC] hover:text-[#F8F6FA]"
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-[#C4B8CC] transition hover:text-[#F8F6FA]"
             >
               <ArrowLeft className="h-4 w-4" />
               Back to Store
             </Link>
           </div>
-          <Link
-            href="/account"
-            className="inline-flex items-center gap-1.5 rounded-full border border-[#472847] bg-[#101316] px-3.5 py-1.5 text-xs font-semibold text-[#F8F6FA] hover:border-[#2B0B3D]"
-          >
-            <UserCheck className="h-3.5 w-3.5 text-[#C4B8CC]" />
-            {customerUid ? "Profile Auto-Filled ✓" : "Login to Auto-Fill (Optional)"}
-          </Link>
+          <div className="flex items-center gap-2">
+            <span className="hidden items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-[11px] font-semibold text-emerald-300 sm:inline-flex">
+              <Lock className="h-3 w-3" />
+              Direct UPI Verified
+            </span>
+            <Link
+              href="/account"
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#472847] bg-[#101316] px-3.5 py-1.5 text-xs font-semibold text-[#F8F6FA] transition hover:border-amber-400/50"
+            >
+              <UserCheck className="h-3.5 w-3.5 text-amber-300" />
+              {customerUid ? "Profile Auto-Filled ✓" : "Login to Auto-Fill"}
+            </Link>
+          </div>
         </div>
 
-        <h1 className="mt-6 text-2xl font-bold text-[#F8F6FA] sm:text-3xl">
-          Prepaid UPI Checkout
-        </h1>
+        {/* Heading + Progress Stepper */}
+        <div className="mt-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-[0.22em] text-amber-300/90">
+              Secure Direct Checkout
+            </p>
+            <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-[#F8F6FA] sm:text-3xl">
+              Prepaid UPI Checkout
+            </h1>
+          </div>
+
+          <div className="flex items-center gap-2 text-[11px] font-semibold">
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 ${
+                deliveryReady
+                  ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
+                  : "border-amber-400/50 bg-amber-500/15 text-amber-300"
+              }`}
+            >
+              {deliveryReady ? <Check className="h-3 w-3" /> : "1."} Delivery
+            </span>
+            <span className="h-px w-4 bg-[#472847]" />
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 ${
+                /^\d{12}$/.test(utr.trim()) && screenshot
+                  ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
+                  : "border-[#472847] bg-[#2E1A2E] text-[#C4B8CC]"
+              }`}
+            >
+              2. Pay &amp; Verify
+            </span>
+            <span className="h-px w-4 bg-[#472847]" />
+            <span className="rounded-full border border-[#472847] bg-[#101316] px-3 py-1 text-[#C4B8CC]/70">
+              3. Confirmed
+            </span>
+          </div>
+        </div>
 
         {!cartReady ? (
-          <div className="mt-8 rounded-2xl border border-[#472847] bg-[#2E1A2E] p-8">
+          <div className="mt-8 rounded-3xl border border-[#472847] bg-[#2E1A2E] p-10">
             <NewtonsCradleLoader label="Loading your cart..." />
           </div>
         ) : cart.length === 0 ? (
-          <div className="mt-8 rounded-2xl border border-[#472847] bg-[#2E1A2E] p-8 text-center shadow-sm">
+          <div className="mt-8 rounded-3xl border border-[#472847] bg-[#2E1A2E] p-10 text-center shadow-sm">
             <p className="text-sm text-[#C4B8CC]">Your cart is empty.</p>
             <Link
               href="/"
@@ -472,136 +724,234 @@ export default function CheckoutPage() {
             </Link>
           </div>
         ) : (
-          <form onSubmit={handleSubmit} className="mt-6 grid gap-6 lg:grid-cols-12">
-            {/* Left: Delivery Details */}
-            <div className="space-y-4 rounded-3xl border-2 border-[#472847] bg-[#2E1A2E] p-6 shadow-md lg:col-span-7">
-              <h2 className="text-lg font-bold text-[#F8F6FA]">1. Delivery Details</h2>
+          <form onSubmit={handleSubmit} className="mt-6 grid gap-6 lg:grid-cols-12 lg:items-start">
+            {/* LEFT COLUMN: Delivery Details + Order Preview + Trust */}
+            <div className="space-y-6 lg:col-span-7">
+              <div className="space-y-4 rounded-3xl border-2 border-[#472847] bg-[#2E1A2E] p-5 shadow-md sm:p-7">
+                <div className="flex items-center justify-between border-b border-[#472847] pb-3.5">
+                  <h2 className="text-lg font-bold text-[#F8F6FA]">
+                    1. Delivery Details
+                  </h2>
+                  <span className="rounded-full border border-[#472847] bg-[#101316] px-3 py-1 font-mono text-[11px] font-semibold text-amber-300">
+                    Ref: {previewOrderRef}
+                  </span>
+                </div>
 
-              <input
-                type="text"
-                placeholder="Full Name *"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                className="w-full rounded-xl border border-[#472847] bg-[#101316] px-4 py-3 text-sm text-[#F8F6FA] placeholder-[#C4B8CC]/60 outline-none focus:border-[#C4B8CC]"
-              />
-
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <input
-                  type="tel"
-                  maxLength={10}
-                  placeholder="10-Digit WhatsApp / Mobile *"
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value.replace(/\D/g, ""))}
-                  className="w-full rounded-xl border border-[#472847] bg-[#101316] px-4 py-3 text-sm text-[#F8F6FA] placeholder-[#C4B8CC]/60 outline-none focus:border-[#C4B8CC]"
-                />
-                <input
-                  type="tel"
-                  maxLength={10}
-                  placeholder="Alternative Mobile Number"
-                  value={altPhone}
-                  onChange={(e) => setAltPhone(e.target.value.replace(/\D/g, ""))}
-                  className="w-full rounded-xl border border-[#472847] bg-[#101316] px-4 py-3 text-sm text-[#F8F6FA] placeholder-[#C4B8CC]/60 outline-none focus:border-[#C4B8CC]"
-                />
-              </div>
-
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
+                  <label className={labelCls}>Full Name *</label>
                   <input
                     type="text"
-                    maxLength={6}
-                    placeholder="6-Digit Pincode * (e.g. 500072)"
-                    value={pincode}
-                    onChange={(e) => setPincode(e.target.value.replace(/\D/g, ""))}
-                    className="w-full rounded-xl border border-[#472847] bg-[#101316] px-4 py-3 font-mono text-sm text-[#F8F6FA] placeholder-[#C4B8CC]/60 outline-none focus:border-[#C4B8CC]"
+                    placeholder="Enter recipient full name"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    className={inputCls}
                   />
-                  {pincode.length === 6 && (
-                    <p className="mt-1 text-[11px] font-semibold text-[#C4B8CC]">
-                      Zone: {deliveryInfo.zoneLabel} (₹{deliveryInfo.charge})
-                    </p>
-                  )}
                 </div>
-                <select
-                  value={state}
-                  onChange={(e) => setState(e.target.value)}
-                  className="w-full rounded-xl border border-[#472847] bg-[#101316] px-4 py-3 text-sm text-[#F8F6FA] outline-none focus:border-[#C4B8CC]"
-                >
-                  {STORE_CONFIG.supportedStates.map((st) => (
-                    <option key={st} value={st} className="bg-[#101316] text-[#F8F6FA]">
-                      {st}
-                    </option>
+
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div>
+                    <label className={labelCls}>10-Digit WhatsApp / Mobile *</label>
+                    <input
+                      type="tel"
+                      maxLength={10}
+                      placeholder="e.g. 9876543210"
+                      value={phone}
+                      onChange={(e) => setPhone(e.target.value.replace(/\D/g, ""))}
+                      className={inputCls}
+                    />
+                  </div>
+                  <div>
+                    <label className={labelCls}>Alternative Mobile</label>
+                    <input
+                      type="tel"
+                      maxLength={10}
+                      placeholder="Optional backup number"
+                      value={altPhone}
+                      onChange={(e) => setAltPhone(e.target.value.replace(/\D/g, ""))}
+                      className={inputCls}
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div>
+                    <label className={labelCls}>6-Digit Pincode *</label>
+                    <input
+                      type="text"
+                      maxLength={6}
+                      placeholder="e.g. 500072"
+                      value={pincode}
+                      onChange={(e) => setPincode(e.target.value.replace(/\D/g, ""))}
+                      className={`${inputCls} font-mono tracking-wider`}
+                    />
+                    {pincode.length === 6 && (
+                      <p className="mt-1.5 text-[11px] font-semibold text-emerald-300">
+                        Zone: {deliveryInfo.zoneLabel} (₹{deliveryInfo.charge})
+                      </p>
+                    )}
+                  </div>
+                  <div>
+                    <label className={labelCls}>State *</label>
+                    <select
+                      value={state}
+                      onChange={(e) => setState(e.target.value)}
+                      className={inputCls}
+                    >
+                      {STORE_CONFIG.supportedStates.map((st) => (
+                        <option key={st} value={st} className="bg-[#101316] text-[#F8F6FA]">
+                          {st}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div>
+                    <label className={labelCls}>District *</label>
+                    <input
+                      type="text"
+                      placeholder="Enter district"
+                      value={district}
+                      onChange={(e) => setDistrict(e.target.value)}
+                      className={inputCls}
+                    />
+                  </div>
+                  <div>
+                    <label className={labelCls}>City / Town *</label>
+                    <input
+                      type="text"
+                      placeholder="Enter city or town"
+                      value={city}
+                      onChange={(e) => setCity(e.target.value)}
+                      className={inputCls}
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div>
+                    <label className={labelCls}>Street Name &amp; Road No. *</label>
+                    <input
+                      type="text"
+                      placeholder="e.g. Main Road, Lane 4"
+                      value={streetRoad}
+                      onChange={(e) => setStreetRoad(e.target.value)}
+                      className={inputCls}
+                    />
+                  </div>
+                  <div>
+                    <label className={labelCls}>Nearby Landmark</label>
+                    <input
+                      type="text"
+                      placeholder="e.g. Near Temple / Bus Stop"
+                      value={landmark}
+                      onChange={(e) => setLandmark(e.target.value)}
+                      className={inputCls}
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className={labelCls}>House / Flat / Door No. &amp; Colony *</label>
+                  <textarea
+                    rows={2}
+                    placeholder="Full door number, apartment name, floor & colony"
+                    value={address}
+                    onChange={(e) => setAddress(e.target.value)}
+                    className={inputCls}
+                  />
+                </div>
+              </div>
+
+              {/* Cart Items Preview + Trust Card (Fills Left Space Cleanly) */}
+              <div className="rounded-3xl border-2 border-[#472847] bg-[#2E1A2E]/85 p-5 sm:p-6">
+                <p className={labelCls}>Items In Your Order ({cart.length})</p>
+                <div className="mt-3 space-y-2.5">
+                  {cart.map((c, idx) => (
+                    <div
+                      key={`${c.id}-${c.variant || idx}`}
+                      className="flex items-center justify-between gap-3 rounded-2xl border border-[#472847] bg-[#101316]/70 p-3"
+                    >
+                      <div className="flex items-center gap-3">
+                        <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[#472847] bg-[#2E1A2E]">
+                          {c.image ? (
+                            <img
+                              src={c.image}
+                              alt={c.name}
+                              className="h-full w-full object-cover"
+                            />
+                          ) : (
+                            <span className="text-xs font-extrabold text-amber-300">
+                              LS
+                            </span>
+                          )}
+                        </div>
+                        <div>
+                          <p className="text-sm font-bold text-[#F8F6FA]">
+                            {c.name}
+                          </p>
+                          <p className="text-[11px] text-[#C4B8CC]">
+                            {c.variant ? `${c.variant} • ` : ""}Qty: {getItemQty(c)}
+                          </p>
+                        </div>
+                      </div>
+                      <p className="shrink-0 text-sm font-bold text-[#F8F6FA]">
+                        ₹{(c.price * getItemQty(c)).toLocaleString("en-IN")}
+                      </p>
+                    </div>
                   ))}
-                </select>
-              </div>
+                </div>
 
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <input
-                  type="text"
-                  placeholder="District *"
-                  value={district}
-                  onChange={(e) => setDistrict(e.target.value)}
-                  className="w-full rounded-xl border border-[#472847] bg-[#101316] px-4 py-3 text-sm text-[#F8F6FA] placeholder-[#C4B8CC]/60 outline-none focus:border-[#C4B8CC]"
-                />
-                <input
-                  type="text"
-                  placeholder="City / Town *"
-                  value={city}
-                  onChange={(e) => setCity(e.target.value)}
-                  className="w-full rounded-xl border border-[#472847] bg-[#101316] px-4 py-3 text-sm text-[#F8F6FA] placeholder-[#C4B8CC]/60 outline-none focus:border-[#C4B8CC]"
-                />
+                {/* Trust Strip */}
+                <div className="mt-5 grid grid-cols-3 gap-2 border-t border-[#472847] pt-4 text-center text-[11px] text-[#C4B8CC]">
+                  <div className="rounded-xl bg-[#101316]/60 p-2.5">
+                    <ShieldCheck className="mx-auto mb-1 h-4 w-4 text-emerald-400" />
+                    <span className="font-semibold text-[#F8F6FA]">0% Extra Fee</span>
+                  </div>
+                  <div className="rounded-xl bg-[#101316]/60 p-2.5">
+                    <Lock className="mx-auto mb-1 h-4 w-4 text-amber-300" />
+                    <span className="font-semibold text-[#F8F6FA]">UTR Protected</span>
+                  </div>
+                  <div className="rounded-xl bg-[#101316]/60 p-2.5">
+                    <HelpCircle className="mx-auto mb-1 h-4 w-4 text-[#C4B8CC]" />
+                    <span className="font-semibold text-[#F8F6FA]">48h Support</span>
+                  </div>
+                </div>
               </div>
-
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <input
-                  type="text"
-                  placeholder="Street Name & Road Number *"
-                  value={streetRoad}
-                  onChange={(e) => setStreetRoad(e.target.value)}
-                  className="w-full rounded-xl border border-[#472847] bg-[#101316] px-4 py-3 text-sm text-[#F8F6FA] placeholder-[#C4B8CC]/60 outline-none focus:border-[#C4B8CC]"
-                />
-                <input
-                  type="text"
-                  placeholder="Nearby Landmark (e.g. Near Temple)"
-                  value={landmark}
-                  onChange={(e) => setLandmark(e.target.value)}
-                  className="w-full rounded-xl border border-[#472847] bg-[#101316] px-4 py-3 text-sm text-[#F8F6FA] placeholder-[#C4B8CC]/60 outline-none focus:border-[#C4B8CC]"
-                />
-              </div>
-
-              <textarea
-                rows={2}
-                placeholder="House / Flat / Door No. & Colony *"
-                value={address}
-                onChange={(e) => setAddress(e.target.value)}
-                className="w-full rounded-xl border border-[#472847] bg-[#101316] px-4 py-3 text-sm text-[#F8F6FA] placeholder-[#C4B8CC]/60 outline-none focus:border-[#C4B8CC]"
-              />
             </div>
 
-            {/* Right: Totals + Coupon + Pay */}
-            <div className="space-y-5 rounded-3xl border-2 border-[#472847] bg-[#2E1A2E] p-6 shadow-md lg:col-span-5">
-              <h2 className="text-lg font-bold text-[#F8F6FA]">2. Summary, Coupon &amp; Pay</h2>
+            {/* RIGHT COLUMN: Sticky Summary, Coupon, Dynamic QR & Verification */}
+            <div className="space-y-5 rounded-3xl border-2 border-[#472847] bg-[#2E1A2E] p-5 shadow-[0_12px_40px_rgba(0,0,0,0.35)] sm:p-6 lg:sticky lg:top-6 lg:col-span-5">
+              <div className="flex items-center justify-between border-b border-[#472847] pb-3.5">
+                <h2 className="text-lg font-bold text-[#F8F6FA]">
+                  2. Summary, Coupon &amp; Pay
+                </h2>
+                <span className="rounded-full bg-amber-400/15 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-300">
+                  Prepaid
+                </span>
+              </div>
 
+              {/* Price Breakdown */}
               <div className="space-y-2 border-b border-[#472847] pb-4 text-xs">
-                {cart.map((c, idx) => (
-                  <div key={`${c.id}-${c.variant || idx}`} className="flex justify-between font-medium text-[#F8F6FA]">
-                    <span>
-                      {c.name}
-                      {c.variant ? ` (${c.variant})` : ""} × {getItemQty(c)}
-                    </span>
-                    <span>₹{(c.price * getItemQty(c)).toLocaleString("en-IN")}</span>
-                  </div>
-                ))}
-                <div className="flex justify-between pt-2 text-[#C4B8CC]">
+                <div className="flex justify-between text-[#C4B8CC]">
                   <span>Products Subtotal</span>
-                  <span>₹{subtotal.toLocaleString("en-IN")}</span>
+                  <span className="font-medium text-[#F8F6FA]">
+                    ₹{subtotal.toLocaleString("en-IN")}
+                  </span>
                 </div>
                 <div className="flex justify-between text-[#C4B8CC]">
                   <span>Packing Charges</span>
-                  <span>₹{packingCharge.toLocaleString("en-IN")}</span>
+                  <span className="font-medium text-[#F8F6FA]">
+                    ₹{packingCharge.toLocaleString("en-IN")}
+                  </span>
                 </div>
                 <div className="flex justify-between text-[#C4B8CC]">
                   <span>Delivery Charges</span>
-                  <span>
-                    {deliveryInfo.valid ? `₹${deliveryCharge.toLocaleString("en-IN")}` : "Enter pincode"}
+                  <span className="font-medium text-[#F8F6FA]">
+                    {deliveryInfo.valid
+                      ? `₹${deliveryCharge.toLocaleString("en-IN")}`
+                      : "Enter pincode"}
                   </span>
                 </div>
                 {appliedCoupon && (
@@ -613,12 +963,24 @@ export default function CheckoutPage() {
                     <span>-₹{discountAmount.toLocaleString("en-IN")}</span>
                   </div>
                 )}
-                <div className="flex justify-between border-t border-[#472847] pt-2.5 text-base font-bold text-[#F8F6FA]">
+                <div className="mt-2 flex items-center justify-between rounded-2xl border border-amber-400/25 bg-[#101316] px-4 py-3 text-base font-extrabold text-[#F8F6FA]">
                   <span>Grand Total</span>
-                  <span>₹{grandTotal.toLocaleString("en-IN")}</span>
+                  <div className="flex items-center gap-2">
+                    <span className="text-amber-300">
+                      ₹{grandTotal.toLocaleString("en-IN")}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={copyAmount}
+                      className="rounded-lg border border-[#472847] bg-[#2E1A2E] px-2 py-1 text-[10px] font-semibold text-[#C4B8CC] hover:text-[#F8F6FA]"
+                    >
+                      {copiedAmt ? "Copied" : "Copy"}
+                    </button>
+                  </div>
                 </div>
               </div>
 
+              {/* Coupon Box */}
               <div className="space-y-1.5">
                 <div className="flex gap-2">
                   <div className="relative flex-1">
@@ -628,53 +990,90 @@ export default function CheckoutPage() {
                       placeholder="Coupon Code"
                       value={couponInput}
                       onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
-                      className="w-full rounded-xl border border-[#472847] bg-[#101316] py-2.5 pl-9 pr-3 font-mono text-xs uppercase text-[#F8F6FA] placeholder-[#C4B8CC]/60 outline-none focus:border-[#C4B8CC]"
+                      className="w-full rounded-xl border border-[#472847] bg-[#101316] py-2.5 pl-9 pr-3 font-mono text-xs uppercase text-[#F8F6FA] placeholder-[#C4B8CC]/55 outline-none focus:border-amber-400/70"
                     />
                   </div>
                   <button
                     type="button"
                     onClick={handleApplyCoupon}
-                    className="cursor-pointer rounded-xl border border-[#472847] bg-[#2B0B3D] px-4 text-xs font-bold text-[#F8F6FA] hover:bg-[#3B1254]"
+                    className="cursor-pointer rounded-xl border border-[#472847] bg-[#2B0B3D] px-4 text-xs font-bold text-[#F8F6FA] transition hover:border-amber-400/40 hover:bg-[#3B1254]"
                   >
                     Apply
                   </button>
                 </div>
                 {couponMsg && (
-                  <p className={`text-[11px] font-medium ${appliedCoupon ? "text-emerald-400" : "text-rose-400"}`}>
+                  <p
+                    className={`text-[11px] font-medium ${
+                      appliedCoupon ? "text-emerald-400" : "text-rose-400"
+                    }`}
+                  >
                     {couponMsg}
                   </p>
                 )}
               </div>
 
+              {/* Step 1: Dynamic Scannable QR + UPI App Link */}
               <div className="rounded-2xl border border-[#472847] bg-[#101316] p-4 text-xs">
-                <p className="text-[#C4B8CC]">Step 1: Pay via UPI to:</p>
-                <div className="mt-1.5 flex items-center justify-between gap-2">
-                  <span className="font-mono text-sm font-bold text-[#F8F6FA]">
-                    {STORE_CONFIG.upiId}
+                <div className="flex items-center justify-between gap-2">
+                  <p className="font-semibold text-[#F8F6FA]">
+                    Step 1: Scan QR or Pay via UPI
+                  </p>
+                  <span className="font-mono text-[10px] text-amber-300">
+                    {previewOrderRef}
                   </span>
-                  <button
-                    type="button"
-                    onClick={copyUpi}
-                    className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[#472847] bg-[#2E1A2E] px-2.5 py-1 font-medium text-[#F8F6FA] hover:border-[#C4B8CC]"
-                  >
-                    <Copy className="h-3.5 w-3.5" />
-                    {copied ? "Copied" : "Copy"}
-                  </button>
                 </div>
-                <a
-                  href={upiLink}
-                  className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-[#472847] bg-[#2B0B3D] py-2.5 font-semibold text-[#F8F6FA] hover:bg-[#3B1254]"
-                >
-                  <Smartphone className="h-4 w-4" />
-                  Open UPI App to Pay ₹{grandTotal.toLocaleString("en-IN")}
-                </a>
-                <p className="mt-2.5 text-[11px] font-medium text-[#C4B8CC]/85">
-                  Important: After paying, take a screenshot of the payment receipt and upload it below.
+
+                {/* Scannable QR (works great on desktop & mobile!) */}
+                <div className="mt-3 flex flex-col items-center gap-3 sm:flex-row">
+                  <div className="shrink-0 overflow-hidden rounded-2xl border-2 border-white bg-white p-1.5 shadow-md">
+                    <img
+                      src={qrCodeUrl}
+                      alt={`UPI QR for ₹${grandTotal}`}
+                      className="h-28 w-28 object-contain"
+                    />
+                  </div>
+                  <div className="w-full flex-1 space-y-2 text-center sm:text-left">
+                    <div className="flex flex-wrap justify-center gap-1.5 sm:justify-start">
+                      {["GPay", "PhonePe", "Paytm", "BHIM"].map((app) => (
+                        <span
+                          key={app}
+                          className="rounded-md border border-[#472847] bg-[#2E1A2E] px-2 py-0.5 text-[10px] font-bold text-[#F8F6FA]"
+                        >
+                          {app}
+                        </span>
+                      ))}
+                    </div>
+                    <div className="flex items-center justify-between gap-2 rounded-xl border border-[#472847] bg-[#2E1A2E]/60 px-3 py-2">
+                      <span className="truncate font-mono text-xs font-bold text-[#F8F6FA]">
+                        {STORE_CONFIG.upiId}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={copyUpi}
+                        className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-[#472847] bg-[#101316] px-2 py-1 text-[10px] font-semibold text-[#F8F6FA] hover:border-amber-400/50"
+                      >
+                        <Copy className="h-3 w-3" />
+                        {copiedUpi ? "Copied" : "Copy"}
+                      </button>
+                    </div>
+                    <a
+                      href={upiLink}
+                      className="flex w-full items-center justify-center gap-2 rounded-xl border border-amber-400/40 bg-[#2B0B3D] py-2.5 text-xs font-bold text-[#F8F6FA] transition hover:bg-[#3B1254]"
+                    >
+                      <Smartphone className="h-4 w-4 text-amber-300" />
+                      Open UPI App (₹{grandTotal.toLocaleString("en-IN")})
+                    </a>
+                  </div>
+                </div>
+
+                <p className="mt-3 rounded-xl border border-amber-400/20 bg-amber-500/5 px-3 py-2 text-[11px] text-amber-200/90">
+                  Paid once? <strong>Do not pay again.</strong> Enter your 12-digit UTR and upload the screenshot below.
                 </p>
               </div>
 
+              {/* Step 2: UTR */}
               <div>
-                <label className="mb-1.5 block text-xs font-medium text-[#C4B8CC]">
+                <label className={labelCls}>
                   Step 2: 12-Digit UTR / UPI Reference Number
                 </label>
                 <input
@@ -683,17 +1082,32 @@ export default function CheckoutPage() {
                   placeholder="e.g. 432198765432"
                   value={utr}
                   onChange={(e) => setUtr(e.target.value.replace(/\D/g, ""))}
-                  className="w-full rounded-xl border border-[#472847] bg-[#101316] px-4 py-3 font-mono text-sm tracking-widest text-[#F8F6FA] placeholder-[#C4B8CC]/60 outline-none focus:border-[#C4B8CC]"
+                  className={`${inputCls} font-mono tracking-[0.18em]`}
                 />
+                {utr.length > 0 && utr.length < 12 && (
+                  <p className="mt-1 text-[11px] text-amber-300">
+                    {12 - utr.length} more digits required
+                  </p>
+                )}
+                {utr.length === 12 && (
+                  <p className="mt-1 text-[11px] font-semibold text-emerald-400">
+                    12 digits entered ✓ (Ref ending ••••••{utr.slice(-6)})
+                  </p>
+                )}
               </div>
 
+              {/* Step 3: Screenshot Upload + Preview */}
               <div>
-                <label className="mb-1.5 block text-xs font-medium text-[#C4B8CC]">
+                <label className={labelCls}>
                   Step 3: Upload Payment Screenshot
                 </label>
-                <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-[#472847] bg-[#101316] px-4 py-3 text-xs font-medium text-[#F8F6FA] hover:border-[#C4B8CC]">
-                  <Upload className="h-4 w-4 text-[#C4B8CC]" />
-                  <span>{screenshot ? "Screenshot Uploaded ✓ (Change)" : "Choose Payment Screenshot"}</span>
+                <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-[#472847] bg-[#101316] px-4 py-3 text-xs font-medium text-[#F8F6FA] transition hover:border-amber-400/60">
+                  <Upload className="h-4 w-4 text-amber-300" />
+                  <span>
+                    {screenshot
+                      ? "Screenshot Uploaded ✓ (Click to Change)"
+                      : "Choose Payment Screenshot"}
+                  </span>
                   <input
                     type="file"
                     accept="image/*"
@@ -701,9 +1115,26 @@ export default function CheckoutPage() {
                     className="hidden"
                   />
                 </label>
+                {screenshot && (
+                  <div className="mt-2 flex items-center gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-2">
+                    <img
+                      src={screenshot}
+                      alt="Uploaded payment proof"
+                      className="h-12 w-12 rounded-lg object-cover"
+                    />
+                    <div className="text-[11px]">
+                      <p className="font-bold text-emerald-300">Proof attached</p>
+                      <p className="text-[#C4B8CC]">Ready for verification</p>
+                    </div>
+                  </div>
+                )}
               </div>
 
-              {error && <p className="text-xs font-medium text-rose-400">{error}</p>}
+              {error && (
+                <p className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs font-medium text-rose-300">
+                  {error}
+                </p>
+              )}
 
               <PayNowButton
                 type="submit"
@@ -715,6 +1146,22 @@ export default function CheckoutPage() {
                 }
                 className="w-full text-sm shadow-lg"
               />
+
+              {/* Direct Help Line */}
+              <div className="flex items-center justify-center gap-2 pt-1 text-[11px] text-[#C4B8CC]">
+                <span>Payment issue?</span>
+                <a
+                  href={`https://wa.me/918977627028?text=${encodeURIComponent(
+                    `Hi LENKA STORES, I need help on checkout (Ref: ${previewOrderRef}, ₹${grandTotal}).`
+                  )}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 font-bold text-emerald-300 hover:underline"
+                >
+                  <MessageCircle className="h-3.5 w-3.5" />
+                  Chat with Support
+                </a>
+              </div>
             </div>
           </form>
         )}
