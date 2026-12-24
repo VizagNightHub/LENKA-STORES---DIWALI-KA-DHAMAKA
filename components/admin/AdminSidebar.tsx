@@ -8,6 +8,7 @@ import {
   Megaphone,
   MessageSquare,
   Package,
+  Printer,
   ShoppingBag,
   Tag,
   Users,
@@ -19,6 +20,7 @@ export type AdminTab =
   | "overview"
   | "live"
   | "orders"
+  | "labels"
   | "sheets"
   | "products"
   | "ads"
@@ -49,6 +51,7 @@ export interface AdminSidebarProps {
   onCloseMobile?: () => void;
   counts?: {
     orders?: number;
+    readyLabels?: number;
     pendingUtr?: number;
     products?: number;
     ads?: number;
@@ -88,6 +91,13 @@ const NAV_GROUPS: NavGroup[] = [
         desc: "Fulfillment & Slips",
         icon: ShoppingBag,
         badgeKey: "orders",
+      },
+      {
+        id: "labels",
+        label: "Today Labels",
+        desc: "Thermal & A4 Barcodes",
+        icon: Printer,
+        badgeKey: "readyLabels",
       },
       {
         id: "sheets",
@@ -286,12 +296,10 @@ export function AdminSidebar({
 
   return (
     <>
-      {/* Desktop Sidebar */}
       <div className="hidden lg:fixed lg:inset-y-0 lg:left-0 lg:z-30 lg:block">
         {sidebarContent}
       </div>
 
-      {/* Mobile Drawer */}
       {mobileOpen && (
         <div className="fixed inset-0 z-50 flex lg:hidden">
           <div
