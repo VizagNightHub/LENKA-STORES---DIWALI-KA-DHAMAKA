@@ -1,5 +1,6 @@
 "use client";
 
+import { ShippingLabelsCenter } from "@/components/admin/ShippingLabelsCenter";
 import { AdminCommandPalette } from "@/components/admin/AdminCommandPalette";
 import {
   OverviewActionBar,
@@ -96,6 +97,11 @@ const TAB_TITLES: Record<AdminTab, { title: string; subtitle: string }> = {
   orders: {
     title: "Orders & Fulfillment",
     subtitle: "Pack orders, update delivery status, and print packing slips.",
+  },
+  labels: {
+    title: "Today Orders & Shipping Labels",
+    subtitle:
+      "Print Flipkart-style barcode labels for USB/Bluetooth thermal & A4 printers.",
   },
   sheets: {
     title: "Payment Verification Sheets",
@@ -858,6 +864,7 @@ export default function AdminDashboardPage() {
         onCloseMobile={() => setMobileMenuOpen(false)}
         counts={{
           orders: orders.length,
+          readyLabels: confirmedCount + transitCount,
           pendingUtr: pendingOrders.length,
           products: productsStats.total,
           ads: adsCount.active,
@@ -993,6 +1000,8 @@ export default function AdminDashboardPage() {
               </div>
             )}
 
+            {tab === "labels" && <ShippingLabelsCenter orders={orders} />}
+
             {tab === "sheets" && (
               <div className="space-y-5">
                 <PaymentSheets orders={orders as never[]} />
@@ -1085,6 +1094,7 @@ export default function AdminDashboardPage() {
             "overview",
             "live",
             "orders",
+            "labels",
             "sheets",
             "products",
             "ads",
