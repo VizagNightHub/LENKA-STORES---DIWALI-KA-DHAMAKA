@@ -21,7 +21,7 @@ import {
   useMemo,
   useRef,
   useState,
-} from "react"
+} from "react";
 
 const useIsomorphicLayoutEffect =
   typeof window === "undefined" ? useEffect : useLayoutEffect;
@@ -75,55 +75,33 @@ export interface MagicBentoProps {
   style?: CSSProperties;
 }
 
+const SHARED_THEME = {
+  "--mb-surface": "var(--admin-surface)",
+  "--mb-edge": "var(--admin-border)",
+  "--mb-highlight": "var(--admin-border)",
+  "--mb-shadow": "0 8px 24px -18px rgba(0, 0, 0, 0.35)",
+  "--mb-tile": "var(--admin-surface-2)",
+  "--mb-tile-edge": "var(--admin-border)",
+  "--mb-tile-highlight": "var(--admin-border)",
+  "--mb-tile-shadow": "none",
+  "--mb-well": "var(--admin-surface-2)",
+  "--mb-well-edge": "var(--admin-border)",
+  "--mb-ink": "var(--admin-text)",
+  "--mb-muted": "var(--admin-muted)",
+  "--mb-faint": "var(--admin-muted)",
+  "--mb-line": "var(--admin-border)",
+  "--mb-secondary": "var(--admin-muted)",
+  "--mb-secondary-ink": "var(--admin-surface)",
+  "--mb-cursor-stroke": "var(--admin-surface)",
+  "--mb-ring": "var(--admin-surface)",
+  "--mb-focus": "var(--admin-border-strong)",
+  "--mb-glow-alpha": 0.4,
+  "--mb-spot-alpha": 0.04,
+};
+
 const THEMES = {
-  dark: {
-    "--mb-surface": "linear-gradient(180deg, #2E1A2E 0%, #101316 100%)",
-    "--mb-edge": "rgba(196, 184, 204, 0.16)",
-    "--mb-highlight": "rgba(248, 246, 250, 0.08)",
-    "--mb-shadow":
-      "0 24px 48px -28px rgba(0, 0, 0, 0.85), 0 8px 18px -12px rgba(0, 0, 0, 0.6)",
-    "--mb-tile": "linear-gradient(180deg, #3B1254 0%, #2B0B3D 100%)",
-    "--mb-tile-edge": "rgba(196, 184, 204, 0.14)",
-    "--mb-tile-highlight": "rgba(248, 246, 250, 0.12)",
-    "--mb-tile-shadow": "0 4px 10px -4px rgba(0, 0, 0, 0.7)",
-    "--mb-well": "rgba(16, 19, 22, 0.55)",
-    "--mb-well-edge": "rgba(71, 40, 71, 0.75)",
-    "--mb-ink": "#F8F6FA",
-    "--mb-muted": "rgba(216, 206, 224, 0.72)",
-    "--mb-faint": "rgba(196, 184, 204, 0.35)",
-    "--mb-line": "rgba(196, 184, 204, 0.16)",
-    "--mb-secondary": "#a1a1aa",
-    "--mb-secondary-ink": "#101316",
-    "--mb-cursor-stroke": "rgba(16, 19, 22, 0.9)",
-    "--mb-ring": "rgba(16, 19, 22, 0.85)",
-    "--mb-focus": "rgba(196, 184, 204, 0.5)",
-    "--mb-glow-alpha": 0.85,
-    "--mb-spot-alpha": 0.09,
-  },
-  light: {
-    "--mb-surface": "linear-gradient(180deg, #ffffff 0%, #f7f7f9 100%)",
-    "--mb-edge": "rgba(24, 24, 27, 0.08)",
-    "--mb-highlight": "rgba(255, 255, 255, 1)",
-    "--mb-shadow":
-      "0 24px 48px -30px rgba(24, 24, 27, 0.28), 0 8px 18px -14px rgba(24, 24, 27, 0.16)",
-    "--mb-tile": "linear-gradient(180deg, #ffffff 0%, #f6f6f8 100%)",
-    "--mb-tile-edge": "rgba(24, 24, 27, 0.08)",
-    "--mb-tile-highlight": "rgba(255, 255, 255, 1)",
-    "--mb-tile-shadow": "0 4px 10px -5px rgba(24, 24, 27, 0.22)",
-    "--mb-well": "rgba(24, 24, 27, 0.025)",
-    "--mb-well-edge": "rgba(24, 24, 27, 0.06)",
-    "--mb-ink": "#18181b",
-    "--mb-muted": "rgba(24, 24, 27, 0.6)",
-    "--mb-faint": "rgba(24, 24, 27, 0.3)",
-    "--mb-line": "rgba(24, 24, 27, 0.08)",
-    "--mb-secondary": "#71717a",
-    "--mb-secondary-ink": "#ffffff",
-    "--mb-cursor-stroke": "#ffffff",
-    "--mb-ring": "#ffffff",
-    "--mb-focus": "rgba(24, 24, 27, 0.4)",
-    "--mb-glow-alpha": 0.5,
-    "--mb-spot-alpha": 0.035,
-  },
+  dark: SHARED_THEME,
+  light: SHARED_THEME,
 };
 
 const INK: Record<"dark" | "light", [number, number, number]> = {
@@ -1061,8 +1039,8 @@ const MagicBento = ({
         cell(s.columns) >= MIN_CELL
           ? s.columns
           : s.columns >= 2 && cell(2) >= MIN_PAIR
-          ? 2
-          : 1;
+            ? 2
+            : 1;
       setCols(next);
       dirty = true;
       wake();
@@ -1226,8 +1204,8 @@ const MagicBento = ({
         const visual = Visual
           ? <Visual />
           : typeof entry.visual === "string"
-          ? null
-          : entry.visual;
+            ? null
+            : entry.visual;
         const clickable = Boolean(entry.href || entry.onClick || onItemClick);
         const handleClick = (event: React.MouseEvent<HTMLElement>) => {
           entry.onClick?.(event);
