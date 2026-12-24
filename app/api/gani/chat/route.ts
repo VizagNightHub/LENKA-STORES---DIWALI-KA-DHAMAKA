@@ -348,7 +348,7 @@ export async function POST(req: NextRequest) {
       history?: ChatMessage[];
       message?: string;
       activeSection?: string;
-      answerMode?: "short" | "deep";
+      answerMode: detectSmartAnswerMode(trimmed),
       storeSnapshot?: StoreSnapshot;
     };
 
