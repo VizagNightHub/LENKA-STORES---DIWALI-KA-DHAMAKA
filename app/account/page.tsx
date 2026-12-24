@@ -2,8 +2,11 @@
 
 import {
   createUserWithEmailAndPassword,
+  GoogleAuthProvider,
   onAuthStateChanged,
   signInWithEmailAndPassword,
+  signInWithPopup,
+  signInWithRedirect,
   signOut,
   updatePassword,
   User,
@@ -58,6 +61,12 @@ import { auth, db } from "@/lib/firebase";
 
 const phoneToEmail = (phone: string) => `${phone}@users.lenkastore.in`;
 
+const isCustomerAccount = (u: User) =>
+  Boolean(
+    u.email?.endsWith("@users.lenkastore.in") ||
+      u.providerData.some((p) => p.providerId === "google.com")
+  );
+
 const DELIVERY_STEPS = [
   { id: "CONFIRMED", label: "Order Confirmed" },
   { id: "DISPATCHED", label: "Dispatched from Warehouse" },
@@ -109,6 +118,7 @@ interface CustomerProfile {
   landmark: string;
   address: string;
   wishlist?: string[];
+  authProvider?: string;
 }
 
 interface WishlistProduct {
@@ -161,6 +171,29 @@ function compressAvatar(file: File): Promise<string> {
   });
 }
 
+function GoogleIcon() {
+  return (
+    <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+      <path
+        fill="#4285F4"
+        d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
+      />
+      <path
+        fill="#34A853"
+        d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
+      />
+      <path
+        fill="#FBBC05"
+        d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"
+      />
+      <path
+        fill="#EA4335"
+        d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
+      />
+    </svg>
+  );
+}
+
 export default function AccountPage() {
   const router = useRouter();
   const [user, setUser] = useState<User | null>(null);
@@ -182,6 +215,7 @@ export default function AccountPage() {
 
   const [authError, setAuthError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
 
   const [profile, setProfile] = useState<CustomerProfile | null>(null);
   const [orders, setOrders] = useState<OrderSummary[]>([]);
@@ -191,7 +225,9 @@ export default function AccountPage() {
   const [editingAddress, setEditingAddress] = useState(false);
   const [saveMsg, setSaveMsg] = useState("");
   const [savingProfile, setSavingProfile] = useState(false);
-  const [cancelTarget, setCancelTarget] = useState<CancellableOrder | null>(null);
+  const [cancelTarget, setCancelTarget] = useState<CancellableOrder | null>(
+    null
+  );
 
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -207,50 +243,82 @@ export default function AccountPage() {
         unsubOrders = null;
       }
 
-      if (u && u.email?.endsWith("@users.lenkastore.in")) {
+      if (u && isCustomerAccount(u)) {
         setUser(u);
-        const snap = await getDoc(doc(db, "customers", u.uid));
+        const custRef = doc(db, "customers", u.uid);
+        const snap = await getDoc(custRef);
+        let data: CustomerProfile;
+
         if (snap.exists()) {
-          const data = snap.data() as CustomerProfile;
-          setProfile(data);
+          data = snap.data() as CustomerProfile;
+        } else {
+          // Auto-create customer profile for first-time Google Sign-In
+          data = {
+            uid: u.uid,
+            name: u.displayName || "LENKA Customer",
+            phone: "",
+            email: u.email || "",
+            dob: "",
+            photo: u.photoURL || "",
+            pincode: "",
+            state: STORE_CONFIG.supportedStates[0],
+            district: "",
+            city: "",
+            streetRoad: "",
+            landmark: "",
+            address: "",
+            wishlist: [],
+            authProvider: "google",
+          };
+          await setDoc(custRef, {
+            ...data,
+            createdAt: serverTimestamp(),
+          });
+        }
 
-          if (Array.isArray(data.wishlist) && data.wishlist.length > 0) {
-            const loaded: WishlistProduct[] = [];
-            for (const pid of data.wishlist) {
-              try {
-                const psnap = await getDoc(doc(db, "products", pid));
-                if (psnap.exists()) {
-                  loaded.push({
-                    id: psnap.id,
-                    ...(psnap.data() as Omit<WishlistProduct, "id">),
-                  });
-                }
-              } catch {
-                // Ignore missing
+        setProfile(data);
+
+        if (Array.isArray(data.wishlist) && data.wishlist.length > 0) {
+          const loaded: WishlistProduct[] = [];
+          for (const pid of data.wishlist) {
+            try {
+              const psnap = await getDoc(doc(db, "products", pid));
+              if (psnap.exists()) {
+                loaded.push({
+                  id: psnap.id,
+                  ...(psnap.data() as Omit<WishlistProduct, "id">),
+                });
               }
+            } catch {
+              // Ignore missing
             }
-            setWishlistItems(loaded);
-          } else {
-            setWishlistItems([]);
           }
+          setWishlistItems(loaded);
+        } else {
+          setWishlistItems([]);
+        }
 
-          const phoneDigits =
-            data.phone || u.email.replace("@users.lenkastore.in", "");
-          if (phoneDigits) {
-            const oq = query(
-              collection(db, "orders"),
-              where("phone", "==", phoneDigits),
-              limit(20)
+        const phoneDigits =
+          data.phone ||
+          (u.email?.endsWith("@users.lenkastore.in")
+            ? u.email.replace("@users.lenkastore.in", "")
+            : "");
+        if (phoneDigits) {
+          const oq = query(
+            collection(db, "orders"),
+            where("phone", "==", phoneDigits),
+            limit(20)
+          );
+          unsubOrders = onSnapshot(oq, (osnap) => {
+            setOrders(
+              osnap.docs.map((d) => ({
+                id: d.id,
+                ...(d.data() as Omit<OrderSummary, "id">),
+              }))
             );
-            unsubOrders = onSnapshot(oq, (osnap) => {
-              setOrders(
-                osnap.docs.map((d) => ({
-                  id: d.id,
-                  ...(d.data() as Omit<OrderSummary, "id">),
-                }))
-              );
-            });
-          }
+          });
+        } else {
+          setOrders([]);
         }
       } else {
         setUser(null);
@@ -265,6 +333,61 @@ export default function AccountPage() {
       if (unsubOrders) unsubOrders();
     };
   }, []);
+
+  const handleGoogleSignIn = async () => {
+    setAuthError("");
+    setGoogleLoading(true);
+    const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: "select_account" });
+    try {
+      const cred = await signInWithPopup(auth, provider);
+      const u = cred.user;
+      const custRef = doc(db, "customers", u.uid);
+      const snap = await getDoc(custRef);
+      if (!snap.exists()) {
+        const newProfile: CustomerProfile = {
+          uid: u.uid,
+          name: u.displayName || "LENKA Customer",
+          phone: "",
+          email: u.email || "",
+          dob: "",
+          photo: u.photoURL || "",
+          pincode: "",
+          state: STORE_CONFIG.supportedStates[0],
+          district: "",
+          city: "",
+          streetRoad: "",
+          landmark: "",
+          address: "",
+          wishlist: [],
+          authProvider: "google",
+        };
+        await setDoc(custRef, {
+          ...newProfile,
+          createdAt: serverTimestamp(),
+        });
+        setProfile(newProfile);
+      }
+      router.push("/");
+    } catch (err: unknown) {
+      const code = (err as { code?: string })?.code || "";
+      if (
+        code === "auth/popup-blocked" ||
+        code === "auth/operation-not-supported-in-this-environment"
+      ) {
+        try {
+          await signInWithRedirect(auth, provider);
+          return;
+        } catch {
+          setAuthError("Could not start Google Sign-In. Please try again.");
+        }
+      } else if (code !== "auth/popup-closed-by-user") {
+        setAuthError("Google Sign-In failed. Check connection and try again.");
+      }
+    } finally {
+      setGoogleLoading(false);
+    }
+  };
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -306,7 +429,9 @@ export default function AccountPage() {
       return;
     }
     if (signupPass !== signupConfirm) {
-      setAuthError("Passwords do not match. Please enter the same password twice.");
+      setAuthError(
+        "Passwords do not match. Please enter the same password twice."
+      );
       return;
     }
 
@@ -332,6 +457,7 @@ export default function AccountPage() {
         landmark: "",
         address: "",
         wishlist: [],
+        authProvider: "phone",
       };
       await setDoc(doc(db, "customers", cred.user.uid), {
         ...newProfile,
@@ -340,7 +466,9 @@ export default function AccountPage() {
       setProfile(newProfile);
       router.push("/");
     } catch {
-      setAuthError("This mobile number is already registered, or connection failed.");
+      setAuthError(
+        "This mobile number is already registered, or connection failed."
+      );
     } finally {
       setSubmitting(false);
     }
@@ -373,11 +501,14 @@ export default function AccountPage() {
     setSavingProfile(true);
     setSaveMsg("");
     try {
+      const cleanedPhone = profile.phone.replace(/\D/g, "").slice(0, 10);
+      const nextProfile = { ...profile, phone: cleanedPhone };
       await setDoc(
         doc(db, "customers", user.uid),
-        { ...profile, updatedAt: serverTimestamp() },
+        { ...nextProfile, updatedAt: serverTimestamp() },
         { merge: true }
       );
+      setProfile(nextProfile);
       setSaveMsg("Saved!");
       setEditingProfile(false);
       setEditingAddress(false);
@@ -406,7 +537,9 @@ export default function AccountPage() {
       setNewPassword("");
       setConfirmPassword("");
     } catch {
-      setSecurityErr("For security, please Sign Out and Log In again before changing your password.");
+      setSecurityErr(
+        "For security, please Sign Out and Log In again before changing your password."
+      );
     }
   };
 
@@ -434,14 +567,40 @@ export default function AccountPage() {
           </div>
 
           <div className="mt-6 rounded-3xl border-2 border-[#472847] bg-[#2E1A2E] p-6 shadow-md sm:p-8">
-            <div className="mb-6 grid grid-cols-2 gap-2 rounded-2xl border border-[#472847] bg-[#101316] p-1">
+            <div className="mb-5 text-center">
+              <h1 className="text-xl font-bold text-[#F8F6FA]">
+                Sign In to LENKA STORES
+              </h1>
+              <p className="mt-1 text-xs text-[#C4B8CC]">
+                No password or OTP needed — continue in 1 tap with Gmail.
+              </p>
+            </div>
+
+            {/* Primary 1-Tap Google Sign-In */}
+            <button
+              type="button"
+              onClick={handleGoogleSignIn}
+              disabled={googleLoading || submitting}
+              className="flex w-full cursor-pointer items-center justify-center gap-2.5 rounded-full border border-white/20 bg-white py-3 text-sm font-bold text-[#111827] shadow transition hover:bg-zinc-100 disabled:opacity-60"
+            >
+              <GoogleIcon />
+              {googleLoading ? "Connecting Google..." : "Continue with Google"}
+            </button>
+
+            <div className="my-5 flex items-center gap-3 text-[11px] text-[#C4B8CC]/80">
+              <span className="h-px flex-1 bg-[#472847]" />
+              <span>or use mobile &amp; password</span>
+              <span className="h-px flex-1 bg-[#472847]" />
+            </div>
+
+            <div className="mb-5 grid grid-cols-2 gap-2 rounded-2xl border border-[#472847] bg-[#101316] p-1">
               <button
                 type="button"
                 onClick={() => {
                   setMode("login");
                   setAuthError("");
                 }}
-                className={`cursor-pointer rounded-xl py-2.5 text-xs font-bold transition ${
+                className={`cursor-pointer rounded-xl py-2 text-xs font-bold transition ${
                   mode === "login"
                     ? "bg-[#2B0B3D] text-[#F8F6FA]"
                     : "text-[#C4B8CC]"
@@ -455,7 +614,7 @@ export default function AccountPage() {
                   setMode("signup");
                   setAuthError("");
                 }}
-                className={`cursor-pointer rounded-xl py-2.5 text-xs font-bold transition ${
+                className={`cursor-pointer rounded-xl py-2 text-xs font-bold transition ${
                   mode === "signup"
                     ? "bg-[#2B0B3D] text-[#F8F6FA]"
                     : "text-[#C4B8CC]"
@@ -466,14 +625,15 @@ export default function AccountPage() {
             </div>
 
             {mode === "login" ? (
-              <form onSubmit={handleLogin} className="space-y-4">
-                <h1 className="text-xl font-bold text-[#F8F6FA]">Welcome Back</h1>
+              <form onSubmit={handleLogin} className="space-y-3.5">
                 <input
                   type="tel"
                   maxLength={10}
                   placeholder="10-Digit Mobile Number"
                   value={loginPhone}
-                  onChange={(e) => setLoginPhone(e.target.value.replace(/\D/g, ""))}
+                  onChange={(e) =>
+                    setLoginPhone(e.target.value.replace(/\D/g, ""))
+                  }
                   required
                   className="w-full rounded-xl border border-[#472847] bg-[#101316] px-4 py-3 font-mono text-sm text-[#F8F6FA] placeholder:text-[#C4B8CC]/60 outline-none focus:border-[#C4B8CC]"
                 />
@@ -491,11 +651,17 @@ export default function AccountPage() {
                     onClick={() => setShowLoginPass((v) => !v)}
                     className="absolute right-3 top-1/2 -translate-y-1/2 cursor-pointer text-[#C4B8CC]"
                   >
-                    {showLoginPass ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    {showLoginPass ? (
+                      <EyeOff className="h-4 w-4" />
+                    ) : (
+                      <Eye className="h-4 w-4" />
+                    )}
                   </button>
                 </div>
 
-                {authError && <p className="text-xs font-medium text-rose-400">{authError}</p>}
+                {authError && (
+                  <p className="text-xs font-medium text-rose-400">{authError}</p>
+                )}
 
                 <button
                   type="submit"
@@ -507,7 +673,6 @@ export default function AccountPage() {
               </form>
             ) : (
               <form onSubmit={handleSignup} className="space-y-3.5">
-                <h1 className="text-xl font-bold text-[#F8F6FA]">Create Your Account</h1>
                 <input
                   type="text"
                   placeholder="Full Name *"
@@ -521,7 +686,9 @@ export default function AccountPage() {
                   maxLength={10}
                   placeholder="10-Digit Mobile Number *"
                   value={signupPhone}
-                  onChange={(e) => setSignupPhone(e.target.value.replace(/\D/g, ""))}
+                  onChange={(e) =>
+                    setSignupPhone(e.target.value.replace(/\D/g, ""))
+                  }
                   required
                   className="w-full rounded-xl border border-[#472847] bg-[#101316] px-4 py-3 font-mono text-sm text-[#F8F6FA] placeholder:text-[#C4B8CC]/60 outline-none focus:border-[#C4B8CC]"
                 />
@@ -558,7 +725,11 @@ export default function AccountPage() {
                     onClick={() => setShowPass1((v) => !v)}
                     className="absolute right-3 top-1/2 -translate-y-1/2 cursor-pointer text-[#C4B8CC]"
                   >
-                    {showPass1 ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    {showPass1 ? (
+                      <EyeOff className="h-4 w-4" />
+                    ) : (
+                      <Eye className="h-4 w-4" />
+                    )}
                   </button>
                 </div>
 
@@ -576,11 +747,17 @@ export default function AccountPage() {
                     onClick={() => setShowPass2((v) => !v)}
                     className="absolute right-3 top-1/2 -translate-y-1/2 cursor-pointer text-[#C4B8CC]"
                   >
-                    {showPass2 ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    {showPass2 ? (
+                      <EyeOff className="h-4 w-4" />
+                    ) : (
+                      <Eye className="h-4 w-4" />
+                    )}
                   </button>
                 </div>
 
-                {authError && <p className="text-xs font-medium text-rose-400">{authError}</p>}
+                {authError && (
+                  <p className="text-xs font-medium text-rose-400">{authError}</p>
+                )}
 
                 <button
                   type="submit"
@@ -596,6 +773,10 @@ export default function AccountPage() {
       </main>
     );
   }
+
+  const isGoogleUser = user.providerData.some(
+    (p) => p.providerId === "google.com"
+  );
 
   const formattedAddress = [
     profile.address,
@@ -666,7 +847,7 @@ export default function AccountPage() {
                   {profile.name}
                 </h1>
                 <p className="font-mono text-xs text-[#C4B8CC]">
-                  +91 {profile.phone}
+                  {profile.phone ? `+91 ${profile.phone}` : "Add mobile for delivery updates"}
                   {profile.email ? ` • ${profile.email}` : ""}
                 </p>
               </div>
@@ -686,7 +867,7 @@ export default function AccountPage() {
           {editingProfile && (
             <form
               onSubmit={handleSaveProfile}
-              className="mt-4 grid gap-3 border-t border-[#472847] pt-4 sm:grid-cols-3"
+              className="mt-4 grid gap-3 border-t border-[#472847] pt-4 sm:grid-cols-4"
             >
               <input
                 type="text"
@@ -696,17 +877,34 @@ export default function AccountPage() {
                 className="w-full rounded-xl border border-[#472847] bg-[#101316] px-3.5 py-2 text-xs text-[#F8F6FA] outline-none focus:border-[#C4B8CC] sm:text-sm"
               />
               <input
+                type="tel"
+                maxLength={10}
+                placeholder="10-Digit Mobile Number"
+                value={profile.phone}
+                onChange={(e) =>
+                  setProfile({
+                    ...profile,
+                    phone: e.target.value.replace(/\D/g, ""),
+                  })
+                }
+                className="w-full rounded-xl border border-[#472847] bg-[#101316] px-3.5 py-2 font-mono text-xs text-[#F8F6FA] outline-none focus:border-[#C4B8CC] sm:text-sm"
+              />
+              <input
                 type="email"
                 placeholder="Email"
                 value={profile.email}
-                onChange={(e) => setProfile({ ...profile, email: e.target.value })}
+                onChange={(e) =>
+                  setProfile({ ...profile, email: e.target.value })
+                }
                 className="w-full rounded-xl border border-[#472847] bg-[#101316] px-3.5 py-2 text-xs text-[#F8F6FA] outline-none focus:border-[#C4B8CC] sm:text-sm"
               />
               <div className="flex gap-2">
                 <input
                   type="date"
                   value={profile.dob}
-                  onChange={(e) => setProfile({ ...profile, dob: e.target.value })}
+                  onChange={(e) =>
+                    setProfile({ ...profile, dob: e.target.value })
+                  }
                   className="w-full rounded-xl border border-[#472847] bg-[#101316] px-3 py-2 text-xs text-[#F8F6FA] outline-none focus:border-[#C4B8CC] sm:text-sm"
                 />
                 <button
@@ -807,7 +1005,9 @@ export default function AccountPage() {
               },
               {
                 id: "SECURITY" as AccountSection,
-                label: "Account Security & Password",
+                label: isGoogleUser
+                  ? "Account Security (Google)"
+                  : "Account Security & Password",
                 icon: ShieldCheck,
               },
               {
@@ -880,7 +1080,9 @@ export default function AccountPage() {
                 </h2>
                 {orders.length === 0 ? (
                   <p className="mt-3 text-xs text-[#C4B8CC]">
-                    No orders placed yet.
+                    {profile.phone
+                      ? "No orders placed yet."
+                      : "Add your 10-digit mobile number in Edit Profile to sync all your orders automatically."}
                   </p>
                 ) : (
                   <div className="mt-4 space-y-3">
@@ -903,7 +1105,10 @@ export default function AccountPage() {
                               {o.orderId || o.id}
                             </span>
                             <span className="text-sm text-[#F8F6FA]">
-                              ₹{Number(o.totalAmount || 0).toLocaleString("en-IN")}
+                              ₹
+                              {Number(o.totalAmount || 0).toLocaleString(
+                                "en-IN"
+                              )}
                             </span>
                           </div>
 
@@ -912,9 +1117,9 @@ export default function AccountPage() {
                               {o.items
                                 .map(
                                   (i) =>
-                                    `${i.name}${i.variant ? ` (${i.variant})` : ""} × ${
-                                      i.quantity ?? i.qty ?? 1
-                                    }`
+                                    `${i.name}${
+                                      i.variant ? ` (${i.variant})` : ""
+                                    } × ${i.quantity ?? i.qty ?? 1}`
                                 )
                                 .join(", ")}
                             </p>
@@ -927,7 +1132,9 @@ export default function AccountPage() {
                                 Order Cancelled
                               </p>
                               {o.cancelReason && (
-                                <p className="mt-0.5 pl-5">Reason: {o.cancelReason}</p>
+                                <p className="mt-0.5 pl-5">
+                                  Reason: {o.cancelReason}
+                                </p>
                               )}
                               {o.cancelComment && (
                                 <p className="mt-0.5 pl-5 text-rose-200">
@@ -945,15 +1152,22 @@ export default function AccountPage() {
                               {DELIVERY_STEPS.map((st, idx) => {
                                 const done = idx <= stepIdx;
                                 return (
-                                  <div key={st.id} className="flex items-center gap-2">
+                                  <div
+                                    key={st.id}
+                                    className="flex items-center gap-2"
+                                  >
                                     <CheckCircle2
                                       className={`h-4 w-4 shrink-0 ${
-                                        done ? "text-emerald-400" : "text-[#472847]"
+                                        done
+                                          ? "text-emerald-400"
+                                          : "text-[#472847]"
                                       }`}
                                     />
                                     <span
                                       className={`text-[11px] font-semibold ${
-                                        done ? "text-[#F8F6FA]" : "text-[#C4B8CC]/45"
+                                        done
+                                          ? "text-[#F8F6FA]"
+                                          : "text-[#C4B8CC]/45"
                                       }`}
                                     >
                                       {st.label}
@@ -1062,7 +1276,8 @@ export default function AccountPage() {
               <div>
                 <div className="flex items-center justify-between">
                   <h2 className="flex items-center gap-2 text-base font-bold text-[#F8F6FA] sm:text-lg">
-                    <MapPin className="h-4 w-4 text-[#C4B8CC]" /> Delivery Address
+                    <MapPin className="h-4 w-4 text-[#C4B8CC]" /> Delivery
+                    Address
                   </h2>
                   <button
                     type="button"
@@ -1085,10 +1300,12 @@ export default function AccountPage() {
                   <div className="mt-4 rounded-2xl border border-[#472847] bg-[#101316] p-4 text-xs leading-relaxed text-[#C4B8CC] sm:text-sm">
                     <p className="font-bold text-[#F8F6FA]">{profile.name}</p>
                     <p className="mt-1">
-                      {formattedAddress || "No saved address yet. Click Edit to add one."}
+                      {formattedAddress ||
+                        "No saved address yet. Click Edit to add one."}
                     </p>
                     <p className="mt-1 font-mono text-xs text-[#F8F6FA]">
-                      Mobile: +91 {profile.phone}
+                      Mobile:{" "}
+                      {profile.phone ? `+91 ${profile.phone}` : "Not added yet"}
                     </p>
                   </div>
                 ) : (
@@ -1182,54 +1399,75 @@ export default function AccountPage() {
             {activeSection === "SECURITY" && (
               <div className="space-y-4">
                 <h2 className="flex items-center gap-2 text-base font-bold text-[#F8F6FA] sm:text-lg">
-                  <Lock className="h-4 w-4 text-[#C4B8CC]" /> Account Security &amp;
-                  Password
+                  <Lock className="h-4 w-4 text-[#C4B8CC]" /> Account Security
                 </h2>
-                <p className="text-xs text-[#C4B8CC]">
-                  Logged in with mobile number{" "}
-                  <strong className="font-mono text-[#F8F6FA]">
-                    +91 {profile.phone}
-                  </strong>
-                  . Update your password below anytime.
-                </p>
 
-                <form onSubmit={handleChangePassword} className="max-w-sm space-y-3">
-                  <input
-                    type="password"
-                    placeholder="New Password (min 6 chars)"
-                    value={newPassword}
-                    onChange={(e) => setNewPassword(e.target.value)}
-                    className="w-full rounded-xl border border-[#472847] bg-[#101316] px-4 py-2.5 text-xs text-[#F8F6FA] outline-none focus:border-[#C4B8CC] sm:text-sm"
-                  />
-                  <input
-                    type="password"
-                    placeholder="Confirm New Password"
-                    value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
-                    className="w-full rounded-xl border border-[#472847] bg-[#101316] px-4 py-2.5 text-xs text-[#F8F6FA] outline-none focus:border-[#C4B8CC] sm:text-sm"
-                  />
-                  {securityErr && (
-                    <p className="text-xs font-medium text-rose-400">{securityErr}</p>
-                  )}
-                  {securityMsg && (
-                    <p className="text-xs font-semibold text-emerald-400">
-                      {securityMsg}
+                {isGoogleUser ? (
+                  <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-xs text-emerald-200">
+                    <p className="font-bold text-emerald-300">
+                      Protected by Google Sign-In
                     </p>
-                  )}
-                  <button
-                    type="submit"
-                    className="cursor-pointer rounded-full border border-[#472847] bg-[#2B0B3D] px-6 py-2.5 text-xs font-bold text-[#F8F6FA] hover:bg-[#3B1254]"
-                  >
-                    Update Password
-                  </button>
-                </form>
+                    <p className="mt-1">
+                      You are signed in with{" "}
+                      <strong className="font-mono">{profile.email}</strong>. No
+                      separate password is needed.
+                    </p>
+                  </div>
+                ) : (
+                  <>
+                    <p className="text-xs text-[#C4B8CC]">
+                      Logged in with mobile number{" "}
+                      <strong className="font-mono text-[#F8F6FA]">
+                        +91 {profile.phone}
+                      </strong>
+                      . Update your password below anytime.
+                    </p>
+
+                    <form
+                      onSubmit={handleChangePassword}
+                      className="max-w-sm space-y-3"
+                    >
+                      <input
+                        type="password"
+                        placeholder="New Password (min 6 chars)"
+                        value={newPassword}
+                        onChange={(e) => setNewPassword(e.target.value)}
+                        className="w-full rounded-xl border border-[#472847] bg-[#101316] px-4 py-2.5 text-xs text-[#F8F6FA] outline-none focus:border-[#C4B8CC] sm:text-sm"
+                      />
+                      <input
+                        type="password"
+                        placeholder="Confirm New Password"
+                        value={confirmPassword}
+                        onChange={(e) => setConfirmPassword(e.target.value)}
+                        className="w-full rounded-xl border border-[#472847] bg-[#101316] px-4 py-2.5 text-xs text-[#F8F6FA] outline-none focus:border-[#C4B8CC] sm:text-sm"
+                      />
+                      {securityErr && (
+                        <p className="text-xs font-medium text-rose-400">
+                          {securityErr}
+                        </p>
+                      )}
+                      {securityMsg && (
+                        <p className="text-xs font-semibold text-emerald-400">
+                          {securityMsg}
+                        </p>
+                      )}
+                      <button
+                        type="submit"
+                        className="cursor-pointer rounded-full border border-[#472847] bg-[#2B0B3D] px-6 py-2.5 text-xs font-bold text-[#F8F6FA] hover:bg-[#3B1254]"
+                      >
+                        Update Password
+                      </button>
+                    </form>
+                  </>
+                )}
               </div>
             )}
 
             {activeSection === "FAQ" && (
               <div className="space-y-3">
                 <h2 className="flex items-center gap-2 text-base font-bold text-[#F8F6FA] sm:text-lg">
-                  <HelpCircle className="h-4 w-4 text-[#C4B8CC]" /> FAQs &amp; Help
+                  <HelpCircle className="h-4 w-4 text-[#C4B8CC]" /> FAQs &amp;
+                  Help
                 </h2>
                 <div className="space-y-2.5">
                   {FAQS.map((item) => (
