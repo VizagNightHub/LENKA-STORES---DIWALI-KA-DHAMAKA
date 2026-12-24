@@ -350,14 +350,23 @@ export default function AdminDashboardPage() {
       setFeedbackCount(snap.size);
     });
 
+    // Smart Unread Counter: only counts unread / pending-alert chats
     const unsubSupport = onSnapshot(
       collection(db, "support_chats"),
       (snap) => {
-        const open = snap.docs.filter((d) => {
-          const data = d.data() as { status?: string };
-          return data.status !== "RESOLVED";
+        const unread = snap.docs.filter((d) => {
+          const data = d.data() as {
+            status?: string;
+            unreadForAdmin?: boolean;
+            unreadAdmin?: boolean;
+            alertPending?: boolean;
+          };
+          if ((data.status || "").toUpperCase() === "RESOLVED") return false;
+          return Boolean(
+            data.unreadForAdmin || data.unreadAdmin || data.alertPending
+          );
         }).length;
-        setOpenSupportCount(open);
+        setOpenSupportCount(unread);
       },
       () => setOpenSupportCount(0)
     );
@@ -901,7 +910,7 @@ export default function AdminDashboardPage() {
           ads: adsCount.active,
           coupons: couponsCount.active,
           customers: customersCount,
-          openSupport: openSupportCount,
+          openSupport: openSupportCount > 0 ? openSupportCount : undefined,
           feedback: feedbackCount,
           siteErrors: openSiteErrorsCount,
         }}
