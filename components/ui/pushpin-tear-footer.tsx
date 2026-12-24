@@ -285,6 +285,7 @@ export function PushpinTearFooter({
   const followLinks = [
     { label: "Instagram", href: "https://www.instagram.com/the_lenka_8116" },
     { label: "YouTube", href: "https://www.youtube.com/channel/UC0sC5Fil2UV9W24JKoafzpg" },
+    { label: "Help Center", href: "/help" },
     { label: "Contact", href: "/contact" },
     { label: "About", href: "/about" },
   ];
@@ -570,11 +571,11 @@ export function PushpinTearFooter({
                     @the_lenka_8116
                   </FooterLink>
                   <FooterLink
-                    href="https://wa.me/918977627028"
+                    href="/help"
                     className="inline-flex items-center gap-1.5 rounded-full border border-[#472847] bg-[#2B0B3D] px-3.5 py-1 font-bold text-[#F8F6FA] hover:bg-[#3B1254]"
                   >
                     <BrandSocialIcon name="chat" className="h-3.5 w-3.5" />
-                    whatsapp
+                    help &amp; live chat
                   </FooterLink>
                 </div>
               </div>
@@ -663,6 +664,9 @@ export function PushpinTearFooter({
                 </Link>
                 <Link href="/terms" className="hover:underline">
                   terms
+                </Link>
+                <Link href="/help" className="hover:underline">
+                  help
                 </Link>
               </div>
             </div>
