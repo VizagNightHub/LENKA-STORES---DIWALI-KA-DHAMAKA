@@ -51,14 +51,17 @@ export const AdminStats = ({
       setVisitors(total);
     });
 
-    const unsubSessions = onSnapshot(collection(db, "active_sessions"), (snap) => {
-      setActiveSessions(
-        snap.docs.map((d) => ({
-          id: d.id,
-          ...(d.data() as Omit<ActiveSession, "id">),
-        }))
-      );
-    });
+    const unsubSessions = onSnapshot(
+      collection(db, "active_sessions"),
+      (snap) => {
+        setActiveSessions(
+          snap.docs.map((d) => ({
+            id: d.id,
+            ...(d.data() as Omit<ActiveSession, "id">),
+          }))
+        );
+      }
+    );
 
     return () => {
       unsubStats();
@@ -75,74 +78,80 @@ export const AdminStats = ({
   return (
     <>
       <div
-        className={`mt-6 grid gap-4 ${
-          showOrderStats ? "sm:grid-cols-2 lg:grid-cols-4" : "max-w-sm"
+        className={`mt-4 grid gap-3 sm:mt-6 sm:gap-4 ${
+          showOrderStats ? "grid-cols-1 sm:grid-cols-2 lg:grid-cols-4" : "max-w-sm"
         }`}
       >
         <button
           type="button"
           onClick={() => setShowLiveList((v) => !v)}
-          className="cursor-pointer rounded-2xl border border-emerald-500/35 bg-zinc-900/80 p-5 text-left transition hover:border-emerald-400"
+          className="cursor-pointer rounded-2xl border border-emerald-500/40 bg-[var(--admin-surface)] p-4 text-left transition hover:border-emerald-400 sm:p-5"
         >
-          <div className="flex items-center justify-between text-xs text-zinc-400">
-            <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-300">
-              <span className="h-2 w-2 animate-ping rounded-full bg-emerald-400" />
+          <div className="flex items-center justify-between text-xs text-[var(--admin-muted)]">
+            <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-600 dark:text-emerald-400">
+              <span className="h-2 w-2 animate-ping rounded-full bg-emerald-500" />
               Live Users Now
             </span>
-            <Users className="h-4 w-4 text-emerald-400" />
+            <Users className="h-4 w-4 text-emerald-500" />
           </div>
 
           <div className="mt-3 flex items-center gap-1.5">
             {paddedLive.map((digit, i) => (
               <span
                 key={i}
-                className="flex h-10 w-8 items-center justify-center rounded-lg border border-emerald-500/30 bg-black font-mono text-2xl font-bold text-emerald-400 shadow-inner"
+                className="flex h-10 w-8 items-center justify-center rounded-lg border border-emerald-500/35 bg-[var(--admin-surface-2)] font-mono text-2xl font-bold text-emerald-600 dark:text-emerald-400"
               >
                 {digit}
               </span>
             ))}
-            <span className="ml-2 text-[11px] font-medium text-zinc-400">
+            <span className="ml-2 text-[11px] font-medium text-[var(--admin-muted)]">
               online
             </span>
           </div>
 
-          <p className="mt-2 text-[11px] text-zinc-400">
-            {showLiveList ? "Click to hide live list" : "Click to view active users"}
+          <p className="mt-2 text-[11px] text-[var(--admin-muted)]">
+            {showLiveList
+              ? "Click to hide live list"
+              : "Click to view active users"}
           </p>
         </button>
 
         {showOrderStats && (
           <>
-            <div className="rounded-2xl border border-white/10 bg-zinc-900/70 p-5">
-              <div className="flex items-center justify-between text-xs text-zinc-400">
+            <div className="rounded-2xl border border-[var(--admin-border)] bg-[var(--admin-surface)] p-4 sm:p-5">
+              <div className="flex items-center justify-between text-xs text-[var(--admin-muted)]">
                 <span>Total Website Visitors</span>
-                <Eye className="h-4 w-4 text-sky-400" />
+                <Eye className="h-4 w-4 text-sky-500" />
               </div>
-              <p className="mt-3 font-mono text-3xl font-bold">
+              <p className="mt-3 font-mono text-3xl font-bold text-[var(--admin-text)]">
                 {visitors.toLocaleString("en-IN")}
               </p>
             </div>
 
-            <div className="rounded-2xl border border-white/10 bg-zinc-900/70 p-5">
-              <div className="flex items-center justify-between text-xs text-zinc-400">
+            <div className="rounded-2xl border border-[var(--admin-border)] bg-[var(--admin-surface)] p-4 sm:p-5">
+              <div className="flex items-center justify-between text-xs text-[var(--admin-muted)]">
                 <span>Total Ordered Members</span>
-                <ShoppingBag className="h-4 w-4 text-[#FFD54A]" />
+                <ShoppingBag className="h-4 w-4 text-amber-500" />
               </div>
-              <p className="mt-3 font-mono text-3xl font-bold">{totalOrders}</p>
-              <p className="mt-1 text-xs text-zinc-500">
+              <p className="mt-3 font-mono text-3xl font-bold text-[var(--admin-text)]">
+                {totalOrders}
+              </p>
+              <p className="mt-1 text-xs text-[var(--admin-muted)]">
                 {paidCount} Confirmed • {completedCount} Completed
               </p>
             </div>
 
-            <div className="rounded-2xl border border-emerald-500/20 bg-emerald-950/20 p-5">
-              <div className="flex items-center justify-between text-xs text-zinc-400">
+            <div className="rounded-2xl border border-emerald-500/30 bg-[var(--admin-surface)] p-4 sm:p-5">
+              <div className="flex items-center justify-between text-xs text-[var(--admin-muted)]">
                 <span>Total Collected Cash</span>
-                <span className="font-bold text-emerald-400">₹</span>
+                <span className="font-bold text-emerald-600 dark:text-emerald-400">
+                  ₹
+                </span>
               </div>
-              <p className="mt-3 font-mono text-3xl font-bold text-emerald-400">
+              <p className="mt-3 font-mono text-3xl font-bold text-emerald-600 dark:text-emerald-400">
                 ₹{collectedCash.toLocaleString("en-IN")}
               </p>
-              <p className="mt-1 text-xs text-zinc-400">
+              <p className="mt-1 text-xs text-[var(--admin-muted)]">
                 Pending Verification: ₹{pendingCash.toLocaleString("en-IN")}
               </p>
             </div>
@@ -151,22 +160,22 @@ export const AdminStats = ({
       </div>
 
       {showLiveList && (
-        <div className="mt-4 rounded-2xl border border-emerald-500/25 bg-zinc-900/80 p-5">
+        <div className="mt-4 rounded-2xl border border-emerald-500/30 bg-[var(--admin-surface)] p-4 sm:p-5">
           <div className="flex items-center justify-between">
-            <h2 className="flex items-center gap-2 text-sm font-bold text-white">
-              <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-400" />
+            <h2 className="flex items-center gap-2 text-sm font-bold text-[var(--admin-text)]">
+              <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" />
               Active Live Users ({liveNow.length})
             </h2>
             <button
               type="button"
               onClick={() => setShowLiveList(false)}
-              className="cursor-pointer text-xs text-zinc-400 hover:text-white"
+              className="cursor-pointer text-xs text-[var(--admin-muted)] hover:text-[var(--admin-text)]"
             >
               Close
             </button>
           </div>
           {liveNow.length === 0 ? (
-            <p className="mt-3 text-xs text-zinc-400">
+            <p className="mt-3 text-xs text-[var(--admin-muted)]">
               No customers currently browsing right this second.
             </p>
           ) : (
@@ -179,17 +188,17 @@ export const AdminStats = ({
                 return (
                   <div
                     key={s.id}
-                    className="flex items-center justify-between rounded-xl border border-white/10 bg-black/40 px-3 py-2 text-xs"
+                    className="flex items-center justify-between rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface-2)] px-3 py-2 text-xs"
                   >
-                    <div>
-                      <p className="font-semibold text-white">
+                    <div className="min-w-0">
+                      <p className="truncate font-semibold text-[var(--admin-text)]">
                         Client #{idx + 1} • {s.device || "Web"}
                       </p>
-                      <p className="font-mono text-[11px] text-[#FFD54A]">
+                      <p className="truncate font-mono text-[11px] text-[var(--admin-muted)]">
                         {s.page || "/"}
                       </p>
                     </div>
-                    <span className="text-[11px] text-emerald-400">
+                    <span className="ml-2 shrink-0 text-[11px] text-emerald-600 dark:text-emerald-400">
                       {secAgo < 10 ? "Active now" : `${secAgo}s ago`}
                     </span>
                   </div>
