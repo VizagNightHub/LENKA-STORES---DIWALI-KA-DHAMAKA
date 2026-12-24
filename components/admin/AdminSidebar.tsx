@@ -3,6 +3,7 @@
 import {
   Activity,
   FileSpreadsheet,
+  Headphones,
   LayoutDashboard,
   LogOut,
   Megaphone,
@@ -26,6 +27,7 @@ export type AdminTab =
   | "ads"
   | "coupons"
   | "customers"
+  | "support"
   | "feedback";
 
 interface NavItem {
@@ -57,6 +59,7 @@ export interface AdminSidebarProps {
     ads?: number;
     coupons?: number;
     customers?: number;
+    openSupport?: number;
     feedback?: number;
     siteErrors?: number;
   };
@@ -120,6 +123,14 @@ const NAV_GROUPS: NavGroup[] = [
     title: "Growth & Care",
     items: [
       {
+        id: "support",
+        label: "Customer Care",
+        desc: "Live Chat & Tickets",
+        icon: Headphones,
+        badgeKey: "openSupport",
+        highlightBadge: true,
+      },
+      {
         id: "ads",
         label: "Ads & Campaigns",
         desc: "Banners & Festival Kit",
@@ -167,7 +178,6 @@ export function AdminSidebar({
 
   const sidebarContent = (
     <aside className="flex h-full w-[264px] flex-col border-r border-[var(--admin-border)] bg-[var(--admin-surface)] text-[var(--admin-text)]">
-      {/* Brand Header */}
       <div className="flex items-center justify-between border-b border-[var(--admin-border)] px-5 py-4">
         <div className="flex items-center gap-3">
           <div className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-lg border border-[var(--admin-border)] bg-[var(--admin-surface-2)]">
@@ -199,7 +209,6 @@ export function AdminSidebar({
         )}
       </div>
 
-      {/* Grouped Navigation */}
       <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-4">
         {NAV_GROUPS.map((group) => (
           <div key={group.title}>
@@ -270,7 +279,6 @@ export function AdminSidebar({
         ))}
       </nav>
 
-      {/* Account Footer */}
       <div className="border-t border-[var(--admin-border)] p-3 space-y-2">
         {userEmail && (
           <div className="rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface-2)] px-3 py-2">
