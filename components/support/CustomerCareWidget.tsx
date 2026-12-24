@@ -1,408 +1,345 @@
 "use client";
 
-import { onAuthStateChanged } from "firebase/auth";
+import React, { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { onAuthStateChanged, User } from "firebase/auth";
 import {
   addDoc,
   collection,
   doc,
-  getDoc,
   onSnapshot,
   orderBy,
   query,
   serverTimestamp,
   setDoc,
-  updateDoc,
 } from "firebase/firestore";
 import {
-  Bot,
-  Headphones,
-  MessageCircle,
+  Image as ImageIcon,
+  Maximize2,
+  MessageSquare,
   Send,
-  Star,
+  Sparkles,
+  Trash2,
   UserCheck,
   X,
 } from "lucide-react";
-import { usePathname } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
 import { auth, db } from "@/lib/firebase";
-
-type IssueKey =
-  | "PAYMENT"
-  | "DELIVERY"
-  | "REFUND"
-  | "DAMAGED"
-  | "BULK"
-  | "OTHER";
 
 interface ChatMessage {
   id: string;
-  sender: "USER" | "BOT" | "ADMIN" | "NOTE";
-  senderName?: string;
+  sender: "user" | "gani" | "admin";
   text: string;
+  imageUrl?: string | null;
   createdAt?: unknown;
 }
 
-const ISSUE_OPTIONS: { key: IssueKey; label: string; botReply: string }[] = [
+const QUICK_OPTIONS = [
   {
-    key: "PAYMENT",
     label: "Payment / UTR Help",
-    botReply:
-      "I can help with UPI payments! After paying via QR/UPI app, enter your 12-digit UTR & upload the screenshot. Orders stay PENDING_VERIFICATION until our team confirms bank credit. Already paid once? Please do NOT pay again—tap 'Talk to Team' below with your Order ID.",
+    userText: "I need help with my UPI payment or UTR verification.",
+    ganiReply:
+      "Share your **Order ID** (e.g. `LSAP482917`) and **12-digit UTR**, or upload your payment screenshot using the image button below. I'll help right away or alert our team!",
   },
   {
-    key: "DELIVERY",
     label: "Delivery & Tracking",
-    botReply:
-      "Fashion Wear, Electronics & New Launch ship Pan-India. Diwali Ka Dhamaka combos ship strictly within Andhra Pradesh & Telangana (18+). You can check live dispatch & tracking inside My Orders or Track Order. Need a live update? Tap 'Talk to Team'.",
+    userText: "I want to check delivery & tracking for my order.",
+    ganiReply:
+      "Please send your **Order ID** or registered mobile number so we can check dispatch & AWB tracking status.",
   },
   {
-    key: "REFUND",
     label: "Cancel / Refund",
-    botReply:
-      "You can request cancellation before delivery inside My Orders. Since orders are prepaid via UPI, approved refunds are sent back to your source UPI ID within 3–5 business days. Want our team to prioritize your refund? Tap 'Talk to Team'.",
+    userText: "I need help with cancellation or refund.",
+    ganiReply:
+      "Refunds go back to your source UPI ID in **3–5 business days** after approval. Share your **Order ID** & reason here.",
   },
   {
-    key: "DAMAGED",
     label: "Damaged / Wrong Item",
-    botReply:
-      "Please report any damaged or wrong item within 48 hours of delivery with a continuous, unedited unboxing video clearly showing the sealed shipping label. Tap 'Talk to Team' below so our desk can review your claim right away.",
+    userText: "I received a damaged or wrong item.",
+    ganiReply:
+      "Please upload a clear photo using the image icon below and share your **Order ID** (within 48 hours of delivery). I'll alert our team!",
   },
   {
-    key: "BULK",
     label: "Bulk / Pre-Booking",
-    botReply:
-      "For apartment, family, corporate, or wholesale pre-bookings, share your city, state, and approximate quantity below and tap 'Talk to Team'—we'll respond with direct combo pricing.",
+    userText: "I want to ask about bulk festive pre-bookings.",
+    ganiReply:
+      "Great! Tell us your **City/Pincode** and **expected combo quantity**, and our team will reply right here.",
   },
   {
-    key: "OTHER",
     label: "Other (Custom Message)",
-    botReply:
-      "No problem! Type your question or order details below and I'll send it directly to the LENKA STORES Support Team.",
+    userText: "I have a question for LENKA STORES.",
+    ganiReply:
+      "Type your question below or upload a photo — I'll reply immediately, or tap **Team Alert** to talk with our support desk directly.",
   },
 ];
 
-const SHOW_PATHS = ["/checkout", "/contact", "/about", "/track-order", "/account"];
+function compressImage(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const maxW = 720;
+        const scale = Math.min(1, maxW / img.width);
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(img.width * scale));
+        canvas.height = Math.max(1, Math.round(img.height * scale));
+        const ctx = canvas.getContext("2d");
+        if (!ctx) throw new Error("Canvas unavailable");
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        const dataUrl = canvas.toDataURL("image/jpeg", 0.72);
+        URL.revokeObjectURL(url);
+        resolve(dataUrl);
+      } catch (err) {
+        URL.revokeObjectURL(url);
+        reject(err);
+      }
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error("Image load failed"));
+    };
+    img.src = url;
+  });
+}
 
 export function CustomerCareWidget() {
-  const pathname = usePathname() || "/";
-  const isAdminRoute = pathname.startsWith("/lenka-ops-d27");
-  const isTargetPage = useMemo(
-    () => SHOW_PATHS.some((p) => pathname.startsWith(p)),
-    [pathname]
-  );
-
+  const pathname = usePathname();
   const [open, setOpen] = useState(false);
-  const [chatId, setChatId] = useState<string | null>(null);
-  const [chatStatus, setChatStatus] = useState<string>("BOT");
-  const [issueKey, setIssueKey] = useState<IssueKey | null>(null);
+  const [user, setUser] = useState<User | null>(null);
+  const [chatId, setChatId] = useState("");
   const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [draft, setDraft] = useState("");
+  const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
-  const [rating, setRating] = useState<number>(0);
+  const [needsHuman, setNeedsHuman] = useState(false);
+  const [imageData, setImageData] = useState<string | null>(null);
 
-  const [userUid, setUserUid] = useState<string | null>(null);
-  const [userName, setUserName] = useState("");
-  const [userEmail, setUserEmail] = useState("");
-  const [userPhone, setUserPhone] = useState("");
-  const [userPhoto, setUserPhoto] = useState("");
-  const [guestReady, setGuestReady] = useState(false);
+  const endRef = useRef<HTMLDivElement | null>(null);
+  const fileRef = useRef<HTMLInputElement | null>(null);
 
-  const bottomRef = useRef<HTMLDivElement>(null);
+  const hidden =
+    pathname?.startsWith("/lenka-ops-d27") || pathname?.startsWith("/help");
 
   useEffect(() => {
-    try {
-      const saved = window.localStorage.getItem("lenka_support_chat_id");
-      if (saved) setChatId(saved);
-    } catch {
-      // Ignore storage errors
-    }
-  }, []);
-
-  useEffect(() => {
-    const unsub = onAuthStateChanged(auth, async (u) => {
-      if (!u) return;
-      setUserUid(u.uid);
-      setUserEmail(u.email || "");
-      setUserName(u.displayName || "");
-      setUserPhoto(u.photoURL || "");
-      try {
-        const snap = await getDoc(doc(db, "customers", u.uid));
-        if (snap.exists()) {
-          const d = snap.data();
-          if (d.name) setUserName(d.name);
-          if (d.phone) setUserPhone(d.phone);
-          if (d.email) setUserEmail(d.email);
-          if (d.photo) setUserPhoto(d.photo);
-          setGuestReady(true);
+    if (hidden) return;
+    const unsub = onAuthStateChanged(auth, (u) => {
+      setUser(u);
+      const key = "lenka_support_chat_id";
+      if (u?.uid) {
+        const id = `user_${u.uid}`;
+        setChatId(id);
+        window.localStorage.setItem(key, id);
+      } else {
+        let guestId = window.localStorage.getItem(key);
+        if (!guestId || guestId.startsWith("user_")) {
+          guestId = `guest_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+          window.localStorage.setItem(key, guestId);
         }
-      } catch {
-        // Ignore profile lookup errors
+        setChatId(guestId);
       }
     });
     return () => unsub();
-  }, []);
+  }, [hidden]);
 
   useEffect(() => {
-    if (!chatId || isAdminRoute) return;
-    const unsubDoc = onSnapshot(doc(db, "support_chats", chatId), (snap) => {
-      if (snap.exists()) {
-        const d = snap.data();
-        setChatStatus(String(d.status || "OPEN"));
-        if (d.issueType) setIssueKey(d.issueType as IssueKey);
-        if (typeof d.rating === "number") setRating(d.rating);
-      }
-    });
-    const unsubMsgs = onSnapshot(
-      query(
-        collection(db, "support_chats", chatId, "messages"),
-        orderBy("createdAt", "asc")
-      ),
-      (snap) => {
-        const visible = snap.docs
-          .map((d) => ({
-            id: d.id,
-            ...(d.data() as Omit<ChatMessage, "id">),
-          }))
-          .filter((m) => m.sender !== "NOTE");
-        setMessages(visible);
-        setTimeout(
-          () => bottomRef.current?.scrollIntoView({ behavior: "smooth" }),
-          80
-        );
-      }
+    if (hidden || !chatId) return;
+    const q = query(
+      collection(db, "support_chats", chatId, "messages"),
+      orderBy("createdAt", "asc")
     );
-    return () => {
-      unsubDoc();
-      unsubMsgs();
-    };
-  }, [chatId, isAdminRoute]);
-
-  if (isAdminRoute || !isTargetPage) return null;
-
-  const ensureChatCreated = async (selectedIssue: IssueKey) => {
-    if (chatId) return chatId;
-    const newId = `SUP${Math.floor(100000 + Math.random() * 900000)}`;
-    await setDoc(doc(db, "support_chats", newId), {
-      ticketId: newId,
-      status: "BOT",
-      priority: selectedIssue === "PAYMENT" ? "HIGH" : "NORMAL",
-      issueType: selectedIssue,
-      customerUid: userUid || null,
-      customerName: userName.trim() || "Guest Shopper",
-      customerEmail: userEmail.trim() || null,
-      customerPhone: userPhone.trim() || null,
-      customerPhoto: userPhoto || null,
-      pagePath: pathname,
-      unreadForAdmin: false,
-      ganiSummary: `User selected: ${selectedIssue}`,
-      lastMessage: "Started support chat with GANI",
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
+    const unsub = onSnapshot(q, (snap) => {
+      setMessages(
+        snap.docs.map((d) => ({
+          id: d.id,
+          ...(d.data() as Omit<ChatMessage, "id">),
+        }))
+      );
     });
-    setChatId(newId);
-    try {
-      window.localStorage.setItem("lenka_support_chat_id", newId);
-    } catch {
-      // Ignore storage errors
-    }
-    return newId;
-  };
+    return () => unsub();
+  }, [hidden, chatId]);
 
-  const handleSelectIssue = async (opt: (typeof ISSUE_OPTIONS)[number]) => {
-    setIssueKey(opt.key);
-    try {
-      const id = await ensureChatCreated(opt.key);
-      await updateDoc(doc(db, "support_chats", id), {
-        issueType: opt.key,
-        priority: opt.key === "PAYMENT" ? "HIGH" : "NORMAL",
-        ganiSummary: `Topic: ${opt.label} (from ${pathname})`,
+  useEffect(() => {
+    if (hidden || !chatId) return;
+    const unsub = onSnapshot(doc(db, "support_chats", chatId), (snap) => {
+      if (snap.exists()) setNeedsHuman(Boolean(snap.data().needsHuman));
+    });
+    return () => unsub();
+  }, [hidden, chatId]);
+
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages, open]);
+
+  if (hidden) return null;
+
+  async function ensureChat(lastMessage: string, topic?: string, escalate?: boolean) {
+    if (!chatId) return;
+    await setDoc(
+      doc(db, "support_chats", chatId),
+      {
+        customerName: user?.displayName || "Website Customer",
+        customerEmail: user?.email || "",
+        customerPhoto: user?.photoURL || "",
+        sourcePage: pathname || "/",
+        status: "open",
+        lastMessage,
+        ...(topic ? { lastTopic: topic } : {}),
         updatedAt: serverTimestamp(),
-      });
-      await addDoc(collection(db, "support_chats", id, "messages"), {
-        sender: "USER",
-        senderName: userName.trim() || "Customer",
-        text: opt.label,
-        createdAt: serverTimestamp(),
-      });
-      await addDoc(collection(db, "support_chats", id, "messages"), {
-        sender: "BOT",
-        senderName: "GANI Support",
-        text: opt.botReply,
-        createdAt: serverTimestamp(),
-      });
-    } catch {
-      // Ignore write error gracefully
-    }
-  };
+        unreadAdmin: true,
+        ...(escalate
+          ? { needsHuman: true, alertPending: true, escalatedAt: serverTimestamp() }
+          : {}),
+      },
+      { merge: true }
+    );
+  }
 
-  const handleSendMessage = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const clean = draft.trim();
-    if (!clean || sending) return;
+  async function handleQuickOption(opt: (typeof QUICK_OPTIONS)[number]) {
+    if (!chatId || sending) return;
     setSending(true);
-    setDraft("");
     try {
-      const id = await ensureChatCreated(issueKey || "OTHER");
-      await addDoc(collection(db, "support_chats", id, "messages"), {
-        sender: "USER",
-        senderName: userName.trim() || "Customer",
-        text: clean,
+      await ensureChat(opt.userText, opt.label, false);
+      await addDoc(collection(db, "support_chats", chatId, "messages"), {
+        sender: "user",
+        text: opt.userText,
         createdAt: serverTimestamp(),
       });
-      await updateDoc(doc(db, "support_chats", id), {
-        status: chatStatus === "RESOLVED" ? "OPEN" : "OPEN",
-        unreadForAdmin: true,
-        customerName: userName.trim() || "Guest Shopper",
-        customerPhone: userPhone.trim() || null,
-        customerEmail: userEmail.trim() || null,
-        lastMessage: clean,
-        ganiSummary: `${issueKey || "OTHER"} — ${clean.slice(0, 120)}`,
-        updatedAt: serverTimestamp(),
+      await addDoc(collection(db, "support_chats", chatId, "messages"), {
+        sender: "gani",
+        text: opt.ganiReply,
+        createdAt: serverTimestamp(),
       });
     } finally {
       setSending(false);
     }
-  };
+  }
 
-  const handleEscalateToTeam = async () => {
-    if (!chatId) return;
-    await updateDoc(doc(db, "support_chats", chatId), {
-      status: "OPEN",
-      unreadForAdmin: true,
-      priority: issueKey === "PAYMENT" ? "HIGH" : "NORMAL",
-      updatedAt: serverTimestamp(),
-    });
-    await addDoc(collection(db, "support_chats", chatId, "messages"), {
-      sender: "BOT",
-      senderName: "GANI Support",
-      text: "Your chat has been raised to the LENKA STORES Support Team. A team member will reply right here shortly!",
-      createdAt: serverTimestamp(),
-    });
-  };
-
-  const handleRate = async (stars: number) => {
-    if (!chatId) return;
-    setRating(stars);
-    await updateDoc(doc(db, "support_chats", chatId), {
-      rating: stars,
-      updatedAt: serverTimestamp(),
-    });
-  };
-
-  const handleNewChat = () => {
-    setChatId(null);
-    setMessages([]);
-    setIssueKey(null);
-    setChatStatus("BOT");
-    setRating(0);
+  async function handleEscalate() {
+    if (!chatId || sending) return;
+    setSending(true);
     try {
-      window.localStorage.removeItem("lenka_support_chat_id");
-    } catch {
-      // Ignore storage errors
+      await ensureChat("Customer requested live team chat", "Team Alert", true);
+      await addDoc(collection(db, "support_chats", chatId, "messages"), {
+        sender: "user",
+        text: "Please connect me to the LENKA STORES team.",
+        createdAt: serverTimestamp(),
+      });
+      await addDoc(collection(db, "support_chats", chatId, "messages"), {
+        sender: "gani",
+        text: "Done! I've alerted our **Support Desk in the Admin Panel**. Our team will reply right here shortly.",
+        createdAt: serverTimestamp(),
+      });
+      setNeedsHuman(true);
+    } finally {
+      setSending(false);
     }
-  };
+  }
+
+  async function handlePickImage(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file || !file.type.startsWith("image/")) return;
+    const dataUrl = await compressImage(file);
+    setImageData(dataUrl);
+    e.target.value = "";
+  }
+
+  async function handleSend(e?: React.FormEvent) {
+    if (e) e.preventDefault();
+    const trimmed = input.trim();
+    if (!chatId || sending || (!trimmed && !imageData)) return;
+    setSending(true);
+    const userCount = messages.filter((m) => m.sender === "user").length + 1;
+    const escalate = userCount >= 3 || Boolean(imageData);
+    try {
+      await ensureChat(trimmed || "Uploaded an image", undefined, escalate);
+      await addDoc(collection(db, "support_chats", chatId, "messages"), {
+        sender: "user",
+        text: trimmed || "Uploaded an image",
+        imageUrl: imageData || null,
+        createdAt: serverTimestamp(),
+      });
+      setInput("");
+      setImageData(null);
+
+      if (!needsHuman) {
+        const reply = imageData
+          ? "Got your image! I've attached it and alerted our Admin team to check it. Please also type your **Order ID**."
+          : escalate
+          ? "I've shared your chat and alerted our **Admin Support Desk**. Our team will reply right here!"
+          : "Thanks! Share your **Order ID** (e.g. `LSAP482917`) or tap **Team Alert** to connect directly with our team.";
+        await addDoc(collection(db, "support_chats", chatId, "messages"), {
+          sender: "gani",
+          text: reply,
+          createdAt: serverTimestamp(),
+        });
+        if (escalate) setNeedsHuman(true);
+      }
+    } finally {
+      setSending(false);
+    }
+  }
 
   return (
-    <>
-      {!open && (
+    <div className="fixed bottom-4 right-4 z-50">
+      {!open ? (
         <button
           type="button"
           onClick={() => setOpen(true)}
-          className="fixed bottom-20 right-4 z-40 inline-flex cursor-pointer items-center gap-2 rounded-full border border-amber-400/40 bg-[#2B0B3D] px-4 py-3 text-xs font-bold text-[#F8F6FA] shadow-[0_10px_30px_rgba(0,0,0,0.45)] transition hover:scale-105 hover:bg-[#3B1254] sm:bottom-6 sm:right-6"
+          className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-[#2E1A2E] to-[#3B1254] border border-amber-400/50 text-white px-4 py-3 shadow-2xl hover:scale-[1.03] transition text-sm font-semibold"
         >
-          <Headphones className="h-4 w-4 text-amber-300" />
-          <span>Help &amp; Live Chat</span>
+          <MessageSquare className="w-4 h-4 text-amber-300" />
+          Help &amp; Live Chat
         </button>
-      )}
-
-      {open && (
-        <div className="fixed bottom-4 right-4 z-50 flex h-[540px] w-[calc(100vw-32px)] max-w-[380px] flex-col overflow-hidden rounded-3xl border-2 border-[#472847] bg-[#101316] text-[#F8F6FA] shadow-[0_20px_60px_rgba(0,0,0,0.65)] sm:bottom-6 sm:right-6">
+      ) : (
+        <div className="w-[min(94vw,430px)] h-[min(82vh,610px)] rounded-3xl bg-[#1A101C] border border-[#472847] shadow-2xl flex flex-col overflow-hidden text-[#F8F6FA]">
           {/* Header */}
-          <div className="flex items-center justify-between border-b border-[#472847] bg-gradient-to-r from-[#2B0B3D] to-[#2E1A2E] px-4 py-3">
-            <div className="flex items-center gap-2.5">
-              <div className="flex h-9 w-9 items-center justify-center rounded-full border border-amber-400/40 bg-[#101316]">
-                <Bot className="h-4 w-4 text-amber-300" />
+          <div className="flex items-center justify-between gap-2 px-4 py-3.5 bg-gradient-to-r from-[#2E1A2E] to-[#2B0B3D] border-b border-[#472847]">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-8 h-8 rounded-full bg-[#3B1254] border border-amber-400/50 flex items-center justify-center shrink-0">
+                <Sparkles className="w-4 h-4 text-amber-300" />
               </div>
-              <div className="leading-tight">
-                <p className="text-xs font-bold text-[#F8F6FA]">
-                  LENKA Care • GANI Support
-                </p>
-                <p className="text-[10px] text-emerald-300">
-                  ● {chatStatus === "OPEN" ? "Connected to Team" : "Instant AI Help"}
+              <div className="min-w-0">
+                <p className="text-sm font-semibold truncate">LENKA Care · GANI Support</p>
+                <p className="text-[11px] text-emerald-300 truncate">
+                  {needsHuman ? "Team Alerted · Live Chat" : "In-Site Help & Live Team"}
                 </p>
               </div>
             </div>
-            <div className="flex items-center gap-1">
-              {chatId && (
-                <button
-                  type="button"
-                  onClick={handleNewChat}
-                  className="rounded-lg px-2 py-1 text-[10px] font-semibold text-[#C4B8CC] hover:bg-white/10 hover:text-white"
-                >
-                  New
-                </button>
-              )}
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              <Link
+                href="/help"
+                title="Open Full Help Center"
+                onClick={() => setOpen(false)}
+                className="p-1.5 rounded-lg text-[#C4B8CC] hover:text-white hover:bg-white/10 transition"
+              >
+                <Maximize2 className="w-4 h-4" />
+              </Link>
               <button
                 type="button"
                 onClick={() => setOpen(false)}
-                className="rounded-lg p-1.5 text-[#C4B8CC] hover:bg-white/10 hover:text-white"
+                className="p-1.5 rounded-lg text-[#C4B8CC] hover:text-white hover:bg-white/10 transition"
               >
-                <X className="h-4 w-4" />
+                <X className="w-4 h-4" />
               </button>
             </div>
           </div>
 
-          {/* Guest Identity Mini Form (only if not signed in and no chat yet) */}
-          {!userUid && !guestReady && !chatId && (
-            <div className="border-b border-[#472847] bg-[#2E1A2E]/60 p-3 text-xs">
-              <p className="mb-2 font-semibold text-[#F8F6FA]">
-                Quick intro so our team can assist you:
+          {/* Messages */}
+          <div className="flex-1 overflow-y-auto p-4 space-y-3">
+            <div className="rounded-2xl bg-[#2E1A2E] border border-[#472847] p-3.5">
+              <p className="text-xs font-medium text-white">
+                Hi{user?.displayName ? ` ${user.displayName}` : ""}! Tap a topic below for an
+                instant reply:
               </p>
-              <div className="grid grid-cols-2 gap-2">
-                <input
-                  placeholder="Your Name"
-                  value={userName}
-                  onChange={(e) => setUserName(e.target.value)}
-                  className="rounded-lg border border-[#472847] bg-[#101316] px-2.5 py-1.5 text-xs text-[#F8F6FA] outline-none"
-                />
-                <input
-                  placeholder="Phone (10 digits)"
-                  maxLength={10}
-                  value={userPhone}
-                  onChange={(e) => setUserPhone(e.target.value.replace(/\D/g, ""))}
-                  className="rounded-lg border border-[#472847] bg-[#101316] px-2.5 py-1.5 text-xs text-[#F8F6FA] outline-none"
-                />
-              </div>
-              <button
-                type="button"
-                onClick={() => setGuestReady(true)}
-                className="mt-2 w-full rounded-lg bg-[#2B0B3D] py-1.5 text-[11px] font-bold text-[#F8F6FA] hover:bg-[#3B1254]"
-              >
-                Continue to Chat
-              </button>
-            </div>
-          )}
-
-          {/* Messages Body */}
-          <div className="flex-1 space-y-3 overflow-y-auto p-3.5 text-xs">
-            <div className="rounded-2xl border border-[#472847] bg-[#2E1A2E] p-3 text-[#C4B8CC]">
-              <p className="font-bold text-[#F8F6FA]">
-                Hi {userName || "there"}! How can we help today?
-              </p>
-              <p className="mt-1 text-[11px]">
-                Pick a topic below for instant help from GANI, or escalate directly to our support team.
-              </p>
-              <div className="mt-3 flex flex-wrap gap-1.5">
-                {ISSUE_OPTIONS.map((opt) => (
+              <div className="mt-2.5 flex flex-wrap gap-1.5">
+                {QUICK_OPTIONS.map((opt) => (
                   <button
-                    key={opt.key}
+                    key={opt.label}
                     type="button"
-                    onClick={() => handleSelectIssue(opt)}
-                    className={`cursor-pointer rounded-full border px-2.5 py-1 text-[10.5px] font-semibold transition ${
-                      issueKey === opt.key
-                        ? "border-amber-400 bg-amber-400/15 text-amber-200"
-                        : "border-[#472847] bg-[#101316] text-[#F8F6FA] hover:border-[#C4B8CC]"
-                    }`}
+                    disabled={sending}
+                    onClick={() => handleQuickOption(opt)}
+                    className="text-[11px] font-medium px-2.5 py-1.5 rounded-lg bg-[#101316] border border-[#472847] text-[#F8F6FA] hover:border-amber-400/70 hover:bg-[#3B1254] transition disabled:opacity-50"
                   >
                     {opt.label}
                   </button>
@@ -413,101 +350,109 @@ export function CustomerCareWidget() {
             {messages.map((m) => (
               <div
                 key={m.id}
-                className={`flex ${m.sender === "USER" ? "justify-end" : "justify-start"}`}
+                className={`flex ${m.sender === "user" ? "justify-end" : "justify-start"}`}
               >
                 <div
-                  className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 leading-relaxed ${
-                    m.sender === "USER"
-                      ? "bg-[#3B1254] text-[#F8F6FA]"
-                      : m.sender === "ADMIN"
-                        ? "border border-emerald-500/40 bg-emerald-500/15 text-[#F8F6FA]"
-                        : "border border-[#472847] bg-[#2E1A2E] text-[#C4B8CC]"
+                  className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed whitespace-pre-line border ${
+                    m.sender === "user"
+                      ? "bg-[#3B1254] border-[#663078] text-white"
+                      : m.sender === "admin"
+                      ? "bg-emerald-950/70 border-emerald-500/40 text-emerald-50"
+                      : "bg-[#2E1A2E] border-[#472847] text-[#F8F6FA]"
                   }`}
                 >
-                  <p className="mb-0.5 text-[9.5px] font-bold uppercase tracking-wider opacity-75">
-                    {m.sender === "USER"
-                      ? "You"
-                      : m.sender === "ADMIN"
-                        ? m.senderName || "LENKA Team"
-                        : "GANI Support"}
-                  </p>
-                  <p>{m.text}</p>
+                  {m.imageUrl && (
+                    <img
+                      src={m.imageUrl}
+                      alt="Uploaded"
+                      className="rounded-lg max-h-40 w-auto mb-1.5 border border-white/15 object-contain"
+                    />
+                  )}
+                  {m.text}
                 </div>
               </div>
             ))}
-
-            {chatId && chatStatus === "BOT" && (
-              <button
-                type="button"
-                onClick={handleEscalateToTeam}
-                className="inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 py-2 text-[11px] font-bold text-emerald-300 hover:bg-emerald-500/20"
-              >
-                <UserCheck className="h-3.5 w-3.5" />
-                Talk to Live Support Team
-              </button>
-            )}
-
-            {chatStatus === "RESOLVED" && (
-              <div className="rounded-2xl border border-[#472847] bg-[#2E1A2E] p-3 text-center">
-                <p className="text-[11px] font-bold text-emerald-300">
-                  Ticket Resolved! Rate our support:
-                </p>
-                <div className="mt-2 flex justify-center gap-1">
-                  {[1, 2, 3, 4, 5].map((s) => (
-                    <button
-                      key={s}
-                      type="button"
-                      onClick={() => handleRate(s)}
-                      className="cursor-pointer p-1"
-                    >
-                      <Star
-                        className={`h-5 w-5 ${
-                          s <= rating
-                            ? "fill-amber-400 text-amber-400"
-                            : "text-[#C4B8CC]/40"
-                        }`}
-                      />
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            <div ref={bottomRef} />
+            <div ref={endRef} />
           </div>
 
-          {/* Input Bar */}
+          {/* Image preview */}
+          {imageData && (
+            <div className="px-3.5 py-2 border-t border-[#472847] bg-[#101316] flex items-center justify-between gap-2">
+              <img
+                src={imageData}
+                alt="Preview"
+                className="h-10 w-10 rounded-lg object-cover border border-[#472847]"
+              />
+              <button
+                type="button"
+                onClick={() => setImageData(null)}
+                className="text-xs text-rose-300 inline-flex items-center gap-1"
+              >
+                <Trash2 className="w-3.5 h-3.5" /> Remove
+              </button>
+            </div>
+          )}
+
+          {/* Input */}
           <form
-            onSubmit={handleSendMessage}
-            className="flex items-center gap-2 border-t border-[#472847] bg-[#2E1A2E]/70 p-3"
+            onSubmit={handleSend}
+            className="p-3 border-t border-[#472847] bg-[#140C16] flex items-center gap-2"
           >
             <input
+              ref={fileRef}
+              type="file"
+              accept="image/*"
+              onChange={handlePickImage}
+              className="hidden"
+            />
+            <button
+              type="button"
+              onClick={() => fileRef.current?.click()}
+              title="Upload image"
+              className="p-2 rounded-xl bg-[#2E1A2E] border border-[#472847] text-[#C4B8CC] hover:text-white"
+            >
+              <ImageIcon className="w-4 h-4" />
+            </button>
+            <input
               type="text"
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
               placeholder="Type your message or Order ID..."
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-              className="flex-1 rounded-xl border border-[#472847] bg-[#101316] px-3 py-2 text-xs text-[#F8F6FA] placeholder-[#C4B8CC]/50 outline-none focus:border-amber-400/60"
+              className="flex-1 rounded-xl bg-[#101316] border border-[#472847] px-3 py-2 text-xs text-white placeholder-[#9B8CA6] focus:outline-none focus:border-amber-400/70"
             />
             <button
               type="submit"
-              disabled={!draft.trim() || sending}
-              className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl bg-amber-400 text-[#101316] disabled:opacity-40"
+              disabled={sending || (!input.trim() && !imageData)}
+              className="p-2 rounded-xl bg-amber-400 text-[#101316] hover:bg-amber-300 disabled:opacity-45"
             >
-              <Send className="h-4 w-4" />
+              <Send className="w-4 h-4" />
             </button>
           </form>
 
-          <a
-            href="https://wa.me/918977627028"
-            target="_blank"
-            rel="noreferrer"
-            className="flex items-center justify-center gap-1.5 border-t border-[#472847] bg-[#101316] py-1.5 text-[10px] font-semibold text-emerald-300 hover:underline"
-          >
-            <MessageCircle className="h-3 w-3" />
-            Urgent? Message +91 89776 27028 on WhatsApp
-          </a>
+          {/* Clean In-Site Footer (NO WhatsApp link) */}
+          <div className="px-4 py-2.5 bg-[#101316] border-t border-[#472847] flex items-center justify-between text-[11px] text-[#C4B8CC]">
+            <Link
+              href="/help"
+              onClick={() => setOpen(false)}
+              className="hover:text-white underline underline-offset-2"
+            >
+              Open Full Help Center →
+            </Link>
+            {!needsHuman ? (
+              <button
+                type="button"
+                onClick={handleEscalate}
+                className="inline-flex items-center gap-1 text-amber-300 hover:text-amber-200 font-medium"
+              >
+                <UserCheck className="w-3.5 h-3.5" />
+                Team Alert
+              </button>
+            ) : (
+              <span className="text-emerald-300 font-medium">Team Notified</span>
+            )}
+          </div>
         </div>
       )}
-    </>
+    </div>
   );
 }
