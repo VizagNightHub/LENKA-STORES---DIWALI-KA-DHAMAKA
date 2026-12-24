@@ -57,8 +57,9 @@ export const metadata: Metadata = {
     google: "00e3XDew4RnhIASrndRNGXt_R-sCiNf8GwL47ry1Dig",
   },
   icons: {
-    icon: "/favicon.svg",
-    apple: "/images/logo.png",
+    icon: [{ url: "/images/logo.png?v=2", type: "image/png" }],
+    shortcut: "/images/logo.png?v=2",
+    apple: "/images/logo.png?v=2",
   },
   openGraph: {
     title: "LENKA STORES | Official Store by Lenka Ventures",
