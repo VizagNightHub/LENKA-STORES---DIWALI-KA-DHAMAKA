@@ -42,7 +42,7 @@ import { CustomersManager } from "@/components/admin/CustomersManager";
 import { FeedbackManager } from "@/components/admin/FeedbackManager";
 import MagicBento, { type MagicBentoItem } from "@/components/admin/MagicBento";
 import { OrderRecord, OrdersManager } from "@/components/admin/OrdersManager";
-import { auth, db } from "@/lib/firebase";
+import { adminAuth, adminDb } from "@/lib/firebase";
 import { AdminWelcome } from "@/components/admin/AdminWelcome";
 
 interface CategoryEntry {
@@ -219,7 +219,7 @@ export default function AdminDashboardPage() {
   };
 
   useEffect(() => {
-    const unsub = onAuthStateChanged(auth, (u) => {
+    const unsub = onAuthStateChanged(adminAuth, (u) => {
       if (u && u.email?.endsWith("@users.lenkastore.in")) {
         setUser(null);
       } else {
@@ -234,7 +234,7 @@ export default function AdminDashboardPage() {
     if (!user) return;
 
     const unsubOrders = onSnapshot(
-      query(collection(db, "orders"), orderBy("createdAt", "desc")),
+      query(collection(adminDb, "orders"), orderBy("createdAt", "desc")),
       (snap) => {
         setOrders(
           snap.docs.map((d) => ({
@@ -245,7 +245,7 @@ export default function AdminDashboardPage() {
       }
     );
 
-    const unsubProducts = onSnapshot(collection(db, "products"), (snap) => {
+    const unsubProducts = onSnapshot(collection(adminDb, "products"), (snap) => {
       let hidden = 0;
       let outOfStock = 0;
       const list: ProductSummary[] = [];
@@ -292,7 +292,7 @@ export default function AdminDashboardPage() {
     });
 
     const unsubCategories = onSnapshot(
-      doc(db, "stats", "categories"),
+      doc(adminDb, "stats", "categories"),
       (snap) => {
         if (snap.exists()) {
           const items = snap.data()?.items as
@@ -305,7 +305,7 @@ export default function AdminDashboardPage() {
       }
     );
 
-    const unsubAds = onSnapshot(collection(db, "ads"), (snap) => {
+    const unsubAds = onSnapshot(collection(adminDb, "ads"), (snap) => {
       const list: AdSummary[] = snap.docs.map((d) => {
         const data = d.data() as {
           title?: string;
@@ -322,7 +322,7 @@ export default function AdminDashboardPage() {
       setAdsList(list.slice(0, 15));
     });
 
-    const unsubCoupons = onSnapshot(collection(db, "coupons"), (snap) => {
+    const unsubCoupons = onSnapshot(collection(adminDb, "coupons"), (snap) => {
       const list: CouponSummary[] = snap.docs.map((d) => {
         const data = d.data() as {
           code?: string;
@@ -342,17 +342,17 @@ export default function AdminDashboardPage() {
       setCouponsList(list.slice(0, 20));
     });
 
-    const unsubCustomers = onSnapshot(collection(db, "customers"), (snap) => {
+    const unsubCustomers = onSnapshot(collection(adminDb, "customers"), (snap) => {
       setCustomersCount(snap.size);
     });
 
-    const unsubFeedback = onSnapshot(collection(db, "feedback"), (snap) => {
+    const unsubFeedback = onSnapshot(collection(adminDb, "feedback"), (snap) => {
       setFeedbackCount(snap.size);
     });
 
     // Smart Unread Counter: only counts unread / pending-alert chats
     const unsubSupport = onSnapshot(
-      collection(db, "support_chats"),
+      collection(adminDb, "support_chats"),
       (snap) => {
         const unread = snap.docs.filter((d) => {
           const data = d.data() as {
@@ -372,7 +372,7 @@ export default function AdminDashboardPage() {
     );
 
     const unsubSiteErrors = onSnapshot(
-      collection(db, "site_errors"),
+      collection(adminDb, "site_errors"),
       (snap) => {
         const openDocs = snap.docs.filter((d) => {
           const data = d.data() as { resolved?: boolean; status?: string };
@@ -401,7 +401,7 @@ export default function AdminDashboardPage() {
     );
 
     const unsubSiteVisits = onSnapshot(
-      collection(db, "site_visits"),
+      collection(adminDb, "site_visits"),
       (snap) => {
         const now = Date.now();
         const oneHourAgo = now - 3600000;
@@ -445,7 +445,7 @@ export default function AdminDashboardPage() {
       return;
     }
     try {
-      await signInWithEmailAndPassword(auth, email.trim(), password);
+      await signInWithEmailAndPassword(adminAuth, email.trim(), password);
     } catch {
       setAuthError("Invalid admin credentials.");
     }
@@ -462,7 +462,7 @@ export default function AdminDashboardPage() {
     try {
       const nextActive = entry.active === false;
       await setDoc(
-        doc(db, "stats", "categories"),
+        doc(adminDb, "stats", "categories"),
         {
           items: {
             ...categoriesMap,
@@ -898,7 +898,7 @@ export default function AdminDashboardPage() {
         userEmail={user.email}
         onSignOut={() => {
           setEnteredDashboard(false);
-          signOut(auth);
+          signOut(adminAuth);
         }}
         mobileOpen={mobileMenuOpen}
         onCloseMobile={() => setMobileMenuOpen(false)}
