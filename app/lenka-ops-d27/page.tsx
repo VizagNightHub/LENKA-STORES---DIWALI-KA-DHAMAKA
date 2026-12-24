@@ -1,5 +1,6 @@
 "use client";
 
+import { BankAutoVerifyCenter } from "@/components/admin/BankAutoVerifyCenter";
 import { CustomerCareDesk } from "@/components/admin/CustomerCareDesk";
 import { ShippingLabelsCenter } from "@/components/admin/ShippingLabelsCenter";
 import { AdminCommandPalette } from "@/components/admin/AdminCommandPalette";
@@ -107,6 +108,11 @@ const TAB_TITLES: Record<AdminTab, { title: string; subtitle: string }> = {
   sheets: {
     title: "Payment Verification Sheets",
     subtitle: "Verify UTR numbers, scan receipts with AI, and export CSV reports.",
+  },
+  bank: {
+    title: "Bank Auto-Verify Setup",
+    subtitle:
+      "Connect read-only Axis Bank credit email alerts via Google Apps Script.",
   },
   products: {
     title: "Products & 3D Catalog",
@@ -1028,6 +1034,8 @@ export default function AdminDashboardPage() {
               </div>
             )}
 
+            {tab === "bank" && <BankAutoVerifyCenter orders={orders} />}
+
             {tab === "products" && (
               <div className="space-y-5">
                 <AdminSubTabs
@@ -1120,6 +1128,7 @@ export default function AdminDashboardPage() {
             "orders",
             "labels",
             "sheets",
+            "bank",
             "products",
             "support",
             "ads",
