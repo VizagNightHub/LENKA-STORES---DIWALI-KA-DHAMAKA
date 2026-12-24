@@ -94,6 +94,16 @@ const DESTRUCTIVE_PATTERN =
 const PRESENTATION_TRIGGER =
   /\b(presentation|pragentation|present|project|slides?|report|show.*image|product.*image|screen.*play|play.*screen)\b/i;
 
+function detectSmartAnswerMode(queryText: string): "short" | "deep" {
+  const q = queryText.toLowerCase();
+  const deepPattern =
+    /\b(explain|detail|details|full|report|plan|strategy|compare|analysis|analyze|why|how to|step by step|steps|list all|breakdown|summary|present|presentation|idea|ideas|roadmap)\b/i;
+  if (deepPattern.test(q) || q.split(/\s+/).length >= 12) {
+    return "deep";
+  }
+  return "short";
+}
+
 function getNextFestivalLine(): string {
   const now = new Date();
   const festivals = [
@@ -302,7 +312,6 @@ export function GaniAssistant({
 
   const [voiceOverlayOpen, setVoiceOverlayOpen] = useState(false);
   const [memoryDrawerOpen, setMemoryDrawerOpen] = useState(false);
-  const [answerMode, setAnswerMode] = useState<"short" | "deep">("short");
   const [handsFree, setHandsFree] = useState(false);
 
   const [voiceState, setVoiceState] = useState<VoiceState>("standby");
@@ -887,7 +896,7 @@ export function GaniAssistant({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             message: text,
-            answerMode,
+            answerMode: detectSmartAnswerMode(text),
             history: messages.slice(-10).map((m) => ({
               role: m.role,
               content: m.content,
@@ -959,7 +968,6 @@ export function GaniAssistant({
     },
     [
       activeSection,
-      answerMode,
       loading,
       memories,
       messages,
@@ -974,7 +982,7 @@ export function GaniAssistant({
     ]
   );
 
-  // Non-stop Alexa-style continuous recognition (eliminates repeated click chimes & missed words)
+  // Non-stop Alexa-style continuous recognition
   const startRecognitionLoop = useCallback(async () => {
     if (speakingRef.current || loadingRef.current) return;
     stopRecognitionOnly();
@@ -1051,7 +1059,11 @@ export function GaniAssistant({
           window.clearTimeout(silenceTimerRef.current);
           silenceTimerRef.current = null;
         }
-        if (handsFreeRef.current && !speakingRef.current && !loadingRef.current) {
+        if (
+          handsFreeRef.current &&
+          !speakingRef.current &&
+          !loadingRef.current
+        ) {
           resumeHandsFreeIfNeeded();
         } else if (!handsFreeRef.current) {
           setIsMicOn(false);
@@ -1330,8 +1342,8 @@ export function GaniAssistant({
             </div>
           </div>
 
-          {/* Mode Controls Row: Hands-Free + Short/Deep */}
-          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
+          {/* Clean Mode Control Row: Hands-Free Only (Reply Length is Automatic) */}
+          <div className="mt-2.5 flex items-center justify-between gap-2">
             <button
               type="button"
               onClick={toggleHandsFree}
@@ -1344,31 +1356,6 @@ export function GaniAssistant({
               <Radio className="h-3 w-3" />
               {handsFree ? "Hands-Free ON" : "Hands-Free OFF"}
             </button>
-
-            <div className="inline-flex rounded-full border border-[var(--admin-border)] bg-[var(--admin-surface-2)] p-0.5 text-[10px] font-semibold">
-              <button
-                type="button"
-                onClick={() => setAnswerMode("short")}
-                className={`rounded-full px-2.5 py-1 transition ${
-                  answerMode === "short"
-                    ? "bg-[var(--admin-accent)] text-[var(--admin-accent-text)]"
-                    : "text-[var(--admin-muted)] hover:text-[var(--admin-text)]"
-                }`}
-              >
-                Voice Short
-              </button>
-              <button
-                type="button"
-                onClick={() => setAnswerMode("deep")}
-                className={`rounded-full px-2.5 py-1 transition ${
-                  answerMode === "deep"
-                    ? "bg-[var(--admin-accent)] text-[var(--admin-accent-text)]"
-                    : "text-[var(--admin-muted)] hover:text-[var(--admin-text)]"
-                }`}
-              >
-                Deep Answer
-              </button>
-            </div>
           </div>
 
           {/* Quick Action Chips — Normal Slate Theme */}
