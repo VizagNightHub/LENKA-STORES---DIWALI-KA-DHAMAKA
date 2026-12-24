@@ -53,7 +53,10 @@ export interface OrderRecord {
 
 type OrderFilter = "PROCESSING" | "COMPLETED" | "CANCELLED" | "ALL";
 
-async function adjustOrderStock(items: OrderItem[] | undefined, deltaSign: 1 | -1) {
+async function adjustOrderStock(
+  items: OrderItem[] | undefined,
+  deltaSign: 1 | -1
+) {
   if (!Array.isArray(items)) return;
   for (const item of items) {
     if (!item.id || !item.variant) continue;
@@ -67,7 +70,10 @@ async function adjustOrderStock(items: OrderItem[] | undefined, deltaSign: 1 | -
       if (!Array.isArray(data.variants)) continue;
       const updated = data.variants.map((v: { label: string; stock: number }) =>
         v.label === item.variant
-          ? { ...v, stock: Math.max(0, (Number(v.stock) || 0) + qty * deltaSign) }
+          ? {
+              ...v,
+              stock: Math.max(0, (Number(v.stock) || 0) + qty * deltaSign),
+            }
           : v
       );
       await updateDoc(ref, { variants: updated });
@@ -79,7 +85,9 @@ async function adjustOrderStock(items: OrderItem[] | undefined, deltaSign: 1 | -
 
 export const OrdersManager = ({ orders }: { orders: OrderRecord[] }) => {
   const [orderFilter, setOrderFilter] = useState<OrderFilter>("PROCESSING");
-  const [trackingInputs, setTrackingInputs] = useState<Record<string, string>>({});
+  const [trackingInputs, setTrackingInputs] = useState<Record<string, string>>(
+    {}
+  );
   const [dateInputs, setDateInputs] = useState<Record<string, string>>({});
   const [savingTracking, setSavingTracking] = useState<string | null>(null);
   const [previewImage, setPreviewImage] = useState<string | null>(null);
@@ -88,7 +96,8 @@ export const OrdersManager = ({ orders }: { orders: OrderRecord[] }) => {
     setTrackingInputs((prev) => {
       const next = { ...prev };
       orders.forEach((o) => {
-        if (next[o.id] === undefined && o.trackingId) next[o.id] = o.trackingId;
+        if (next[o.id] === undefined && o.trackingId)
+          next[o.id] = o.trackingId;
       });
       return next;
     });
@@ -153,22 +162,25 @@ export const OrdersManager = ({ orders }: { orders: OrderRecord[] }) => {
     orderFilter === "PROCESSING"
       ? processingOrders
       : orderFilter === "COMPLETED"
-      ? completedOrders
-      : orderFilter === "CANCELLED"
-      ? cancelledOrders
-      : orders;
+        ? completedOrders
+        : orderFilter === "CANCELLED"
+          ? cancelledOrders
+          : orders;
 
   const statusBadgeClass = (s?: string) => {
-    if (s === "COMPLETED") return "bg-emerald-500/20 text-emerald-300";
-    if (s === "CONFIRMED") return "bg-sky-500/20 text-sky-300";
+    if (s === "COMPLETED")
+      return "border border-emerald-500/30 bg-emerald-500/15 text-emerald-600 dark:text-emerald-300";
+    if (s === "CONFIRMED")
+      return "border border-sky-500/30 bg-sky-500/15 text-sky-600 dark:text-sky-300";
     if (s === "DISPATCHED" || s === "IN_TRANSIT")
-      return "bg-purple-500/20 text-purple-300";
-    if (s === "CANCELLED") return "bg-red-500/20 text-red-300";
-    return "bg-amber-500/20 text-amber-300";
+      return "border border-purple-500/30 bg-purple-500/15 text-purple-600 dark:text-purple-300";
+    if (s === "CANCELLED")
+      return "border border-red-500/30 bg-red-500/15 text-red-600 dark:text-red-300";
+    return "border border-amber-500/30 bg-amber-500/15 text-amber-600 dark:text-amber-300";
   };
 
   return (
-    <div className="mt-8 space-y-5">
+    <div className="mt-4 space-y-4 sm:mt-6 sm:space-y-5">
       <div className="flex flex-wrap gap-2">
         {[
           { id: "PROCESSING", label: `Processing (${processingOrders.length})` },
@@ -180,10 +192,10 @@ export const OrdersManager = ({ orders }: { orders: OrderRecord[] }) => {
             key={f.id}
             type="button"
             onClick={() => setOrderFilter(f.id as OrderFilter)}
-            className={`cursor-pointer rounded-xl border px-3.5 py-2 text-xs font-semibold transition ${
+            className={`cursor-pointer rounded-xl border px-3 py-2 text-xs font-semibold transition sm:px-3.5 ${
               orderFilter === f.id
-                ? "border-[#FFD54A] bg-[#FFD54A]/15 text-[#FFD54A]"
-                : "border-white/10 bg-zinc-900/60 text-zinc-400 hover:text-white"
+                ? "border-[var(--admin-accent)] bg-[var(--admin-accent)] text-[var(--admin-accent-text)]"
+                : "border-[var(--admin-border)] bg-[var(--admin-surface)] text-[var(--admin-muted)] hover:border-[var(--admin-border-strong)] hover:text-[var(--admin-text)]"
             }`}
           >
             {f.label}
@@ -192,19 +204,19 @@ export const OrdersManager = ({ orders }: { orders: OrderRecord[] }) => {
       </div>
 
       {visibleOrders.length === 0 ? (
-        <div className="rounded-2xl border border-white/10 bg-zinc-900/60 p-8 text-center text-sm text-zinc-400">
+        <div className="rounded-2xl border border-[var(--admin-border)] bg-[var(--admin-surface)] p-6 text-center text-sm text-[var(--admin-muted)] sm:p-8">
           No orders in this list right now.
         </div>
       ) : (
         visibleOrders.map((order) => (
           <div
             key={order.id}
-            className="rounded-2xl border border-white/10 bg-zinc-900/70 p-5"
+            className="rounded-2xl border border-[var(--admin-border)] bg-[var(--admin-surface)] p-4 sm:p-5"
           >
-            <div className="flex flex-wrap items-start justify-between gap-4">
-              <div className="space-y-1">
+            <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between sm:gap-4">
+              <div className="min-w-0 space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-mono text-sm font-bold text-[#FFD54A]">
+                  <span className="font-mono text-sm font-bold text-[var(--admin-text)]">
                     {order.orderId || order.id}
                   </span>
                   <span
@@ -214,17 +226,18 @@ export const OrdersManager = ({ orders }: { orders: OrderRecord[] }) => {
                   >
                     {order.status || "PENDING_VERIFICATION"}
                   </span>
-                  {order.status === "CANCELLED" && order.cancelledBy === "CUSTOMER" && (
-                    <span className="rounded-full border border-red-500/40 bg-red-500/15 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-red-300">
-                      Cancelled by Customer
-                    </span>
-                  )}
+                  {order.status === "CANCELLED" &&
+                    order.cancelledBy === "CUSTOMER" && (
+                      <span className="rounded-full border border-red-500/40 bg-red-500/15 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-red-600 dark:text-red-300">
+                        Cancelled by Customer
+                      </span>
+                    )}
                 </div>
-                <p className="text-sm font-semibold text-white">
+                <p className="text-sm font-semibold text-[var(--admin-text)]">
                   {order.customerName} • {order.phone}
                   {order.altPhone ? ` (Alt: ${order.altPhone})` : ""}
                 </p>
-                <p className="text-xs text-zinc-400">
+                <p className="text-xs text-[var(--admin-muted)]">
                   {[
                     order.address || order.houseNo,
                     order.streetRoad || order.street,
@@ -237,10 +250,13 @@ export const OrdersManager = ({ orders }: { orders: OrderRecord[] }) => {
                     .filter(Boolean)
                     .join(", ")}
                 </p>
-                <p className="text-xs text-zinc-300">
-                  UTR: <span className="font-mono text-[#FFD54A]">{order.utr || "N/A"}</span> •
-                  Total:{" "}
-                  <span className="font-bold text-emerald-400">
+                <p className="text-xs text-[var(--admin-muted)]">
+                  UTR:{" "}
+                  <span className="font-mono font-semibold text-[var(--admin-text)]">
+                    {order.utr || "N/A"}
+                  </span>{" "}
+                  • Total:{" "}
+                  <span className="font-bold text-emerald-600 dark:text-emerald-400">
                     ₹{Number(order.totalAmount || 0).toLocaleString("en-IN")}
                   </span>
                 </p>
@@ -251,14 +267,14 @@ export const OrdersManager = ({ orders }: { orders: OrderRecord[] }) => {
                   <button
                     type="button"
                     onClick={() => setPreviewImage(order.screenshot || null)}
-                    className="group flex cursor-pointer items-center gap-2 rounded-xl border border-white/15 bg-black/40 p-1.5 pr-3 hover:border-[#FFD54A]"
+                    className="group flex cursor-pointer items-center gap-2 rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface-2)] p-1.5 pr-3 hover:border-[var(--admin-border-strong)]"
                   >
                     <img
                       src={order.screenshot}
                       alt="Payment receipt"
                       className="h-9 w-9 rounded-lg object-cover"
                     />
-                    <span className="text-xs font-semibold text-sky-400 group-hover:text-[#FFD54A]">
+                    <span className="text-xs font-semibold text-sky-600 dark:text-sky-400">
                       View Receipt
                     </span>
                   </button>
@@ -288,7 +304,7 @@ export const OrdersManager = ({ orders }: { orders: OrderRecord[] }) => {
                       status: order.status,
                     })
                   }
-                  className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-xs font-semibold text-white hover:bg-white/15"
+                  className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[var(--admin-border)] bg-[var(--admin-surface-2)] px-3 py-2 text-xs font-semibold text-[var(--admin-text)] hover:border-[var(--admin-border-strong)]"
                 >
                   <Printer className="h-3.5 w-3.5" /> Bill
                 </button>
@@ -296,58 +312,62 @@ export const OrdersManager = ({ orders }: { orders: OrderRecord[] }) => {
                 {order.phone && (
                   <a
                     href={`https://wa.me/91${order.phone.replace(/\D/g, "").slice(-10)}?text=${encodeURIComponent(
-                      `Hi ${order.customerName || ""}, your LENKA STORE order ${
+                      `Hi ${order.customerName || ""}, your LENKA STORES order ${
                         order.orderId || order.id
                       } status is: ${order.status || "PENDING_VERIFICATION"}${
                         order.expectedDeliveryDate
                           ? `. Expected Delivery: ${order.expectedDeliveryDate}`
                           : ""
                       }${
-                        order.trackingId ? `. Courier Tracking ID: ${order.trackingId}` : ""
+                        order.trackingId
+                          ? `. Courier Tracking ID: ${order.trackingId}`
+                          : ""
                       }`
                     )}`}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 rounded-lg bg-green-600 px-3 py-2 text-xs font-semibold text-white hover:bg-green-500"
+                    className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-500"
                   >
                     <MessageCircle className="h-3.5 w-3.5" /> WhatsApp
                   </a>
                 )}
+
                 <button
+                  type="button"
                   onClick={() => handleDeleteOrder(order)}
-                  className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-red-600/80 px-3 py-2 text-xs font-semibold text-white hover:bg-red-600"
+                  className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-red-600 px-3 py-2 text-xs font-semibold text-white hover:bg-red-500"
                 >
                   <Trash2 className="h-3.5 w-3.5" /> Delete
                 </button>
               </div>
             </div>
 
-            {order.status === "CANCELLED" && (order.cancelReason || order.cancelComment) && (
-              <div className="mt-3 rounded-xl border border-red-500/35 bg-red-950/35 p-3 text-xs text-red-200">
-                {order.cancelReason && (
-                  <p>
-                    <strong className="text-red-300">Cancellation Reason:</strong>{" "}
-                    {order.cancelReason}
-                  </p>
-                )}
-                {order.cancelComment && (
-                  <p className="mt-1">
-                    <strong className="text-red-300">Customer Comment / Refund Note:</strong>{" "}
-                    {order.cancelComment}
-                  </p>
-                )}
-              </div>
-            )}
+            {order.status === "CANCELLED" &&
+              (order.cancelReason || order.cancelComment) && (
+                <div className="mt-3 rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-xs text-red-700 dark:text-red-200">
+                  {order.cancelReason && (
+                    <p>
+                      <strong>Cancellation Reason:</strong> {order.cancelReason}
+                    </p>
+                  )}
+                  {order.cancelComment && (
+                    <p className="mt-1">
+                      <strong>Customer Comment / Refund Note:</strong>{" "}
+                      {order.cancelComment}
+                    </p>
+                  )}
+                </div>
+              )}
 
-            <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-white/10 pt-3">
-              <span className="text-[11px] font-semibold text-zinc-400">
+            <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-[var(--admin-border)] pt-3">
+              <span className="text-[11px] font-semibold text-[var(--admin-muted)]">
                 Update Stage:
               </span>
               {[
                 { id: "CONFIRMED", label: "Order Confirmed" },
-                { id: "DISPATCHED", label: "Dispatched from Warehouse" },
+                { id: "DISPATCHED", label: "Dispatched" },
                 { id: "IN_TRANSIT", label: "Out for Delivery" },
-                { id: "COMPLETED", label: "Delivery Completed" },
+                { id: "COMPLETED", label: "Delivered" },
                 { id: "CANCELLED", label: "Cancel" },
               ].map((st) => (
                 <button
@@ -357,9 +377,9 @@ export const OrdersManager = ({ orders }: { orders: OrderRecord[] }) => {
                   className={`cursor-pointer rounded-lg border px-2.5 py-1 text-xs font-semibold transition ${
                     order.status === st.id
                       ? st.id === "CANCELLED"
-                        ? "border-red-500 bg-red-500/20 text-red-300"
-                        : "border-emerald-500 bg-emerald-500/20 text-emerald-300"
-                      : "border-white/10 bg-black/40 text-zinc-300 hover:border-white/30"
+                        ? "border-red-500 bg-red-500/15 text-red-600 dark:text-red-300"
+                        : "border-emerald-500 bg-emerald-500/15 text-emerald-600 dark:text-emerald-300"
+                      : "border-[var(--admin-border)] bg-[var(--admin-surface-2)] text-[var(--admin-muted)] hover:border-[var(--admin-border-strong)] hover:text-[var(--admin-text)]"
                   }`}
                 >
                   {st.id === "COMPLETED" && (
@@ -374,46 +394,63 @@ export const OrdersManager = ({ orders }: { orders: OrderRecord[] }) => {
             </div>
 
             {Array.isArray(order.items) && order.items.length > 0 && (
-              <div className="mt-3 rounded-xl border border-white/10 bg-black/40 p-3 text-xs text-zinc-300">
+              <div className="mt-3 rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface-2)] p-3 text-xs text-[var(--admin-text)]">
                 {order.items.map((it, idx) => (
-                  <div key={idx} className="flex justify-between py-0.5">
-                    <span>
+                  <div key={idx} className="flex justify-between gap-2 py-0.5">
+                    <span className="min-w-0 truncate">
                       {it.name}
-                      {it.variant ? ` (${it.variant})` : ""} × {it.quantity ?? it.qty ?? 1}
+                      {it.variant ? ` (${it.variant})` : ""} ×{" "}
+                      {it.quantity ?? it.qty ?? 1}
                     </span>
-                    <span>
-                      ₹{(it.price * (it.quantity ?? it.qty ?? 1)).toLocaleString("en-IN")}
+                    <span className="shrink-0 font-medium">
+                      ₹
+                      {(
+                        it.price * (it.quantity ?? it.qty ?? 1)
+                      ).toLocaleString("en-IN")}
                     </span>
                   </div>
                 ))}
               </div>
             )}
 
-            <div className="mt-3 flex flex-wrap items-center gap-2">
-              <Truck className="h-4 w-4 text-[#FFD54A]" />
-              <input
-                type="text"
-                placeholder="Courier Tracking ID (e.g. DTDC12345)"
-                value={trackingInputs[order.id] ?? order.trackingId ?? ""}
-                onChange={(e) =>
-                  setTrackingInputs((prev) => ({ ...prev, [order.id]: e.target.value }))
-                }
-                className="w-full max-w-xs rounded-lg border border-white/15 bg-black/50 px-3 py-1.5 text-xs outline-none focus:border-[#FFD54A]"
-              />
-              <Calendar className="h-4 w-4 text-[#FFD54A]" />
-              <input
-                type="text"
-                placeholder="Arriving By (e.g. 24 Nov 2026)"
-                value={dateInputs[order.id] ?? order.expectedDeliveryDate ?? ""}
-                onChange={(e) =>
-                  setDateInputs((prev) => ({ ...prev, [order.id]: e.target.value }))
-                }
-                className="w-full max-w-[200px] rounded-lg border border-white/15 bg-black/50 px-3 py-1.5 text-xs outline-none focus:border-[#FFD54A]"
-              />
+            <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+              <div className="flex flex-1 items-center gap-2 sm:max-w-xs">
+                <Truck className="h-4 w-4 shrink-0 text-[var(--admin-muted)]" />
+                <input
+                  type="text"
+                  placeholder="Courier Tracking ID (e.g. DTDC12345)"
+                  value={trackingInputs[order.id] ?? order.trackingId ?? ""}
+                  onChange={(e) =>
+                    setTrackingInputs((prev) => ({
+                      ...prev,
+                      [order.id]: e.target.value,
+                    }))
+                  }
+                  className="w-full rounded-lg border border-[var(--admin-border)] bg-[var(--admin-surface-2)] px-3 py-1.5 text-xs text-[var(--admin-text)] outline-none focus:border-[var(--admin-accent)]"
+                />
+              </div>
+              <div className="flex flex-1 items-center gap-2 sm:max-w-[210px]">
+                <Calendar className="h-4 w-4 shrink-0 text-[var(--admin-muted)]" />
+                <input
+                  type="text"
+                  placeholder="Arriving By (e.g. 24 Dec 2026)"
+                  value={
+                    dateInputs[order.id] ?? order.expectedDeliveryDate ?? ""
+                  }
+                  onChange={(e) =>
+                    setDateInputs((prev) => ({
+                      ...prev,
+                      [order.id]: e.target.value,
+                    }))
+                  }
+                  className="w-full rounded-lg border border-[var(--admin-border)] bg-[var(--admin-surface-2)] px-3 py-1.5 text-xs text-[var(--admin-text)] outline-none focus:border-[var(--admin-accent)]"
+                />
+              </div>
               <button
+                type="button"
                 onClick={() => handleSaveDeliveryDetails(order.id)}
                 disabled={savingTracking === order.id}
-                className="cursor-pointer rounded-lg bg-[#FFD54A] px-3.5 py-1.5 text-xs font-bold text-black hover:bg-[#ffdf70] disabled:opacity-50"
+                className="w-full cursor-pointer rounded-lg bg-[var(--admin-accent)] px-3.5 py-1.5 text-xs font-bold text-[var(--admin-accent-text)] hover:opacity-90 disabled:opacity-50 sm:w-auto"
               >
                 {savingTracking === order.id ? "Saving..." : "Save"}
               </button>
@@ -425,11 +462,11 @@ export const OrdersManager = ({ orders }: { orders: OrderRecord[] }) => {
       {previewImage && (
         <div
           onClick={() => setPreviewImage(null)}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="relative max-h-[90vh] max-w-lg overflow-hidden rounded-2xl border border-white/20 bg-zinc-950 p-3"
+            className="relative max-h-[90vh] max-w-lg overflow-hidden rounded-2xl border border-[var(--admin-border)] bg-[var(--admin-surface)] p-3"
           >
             <button
               type="button"
