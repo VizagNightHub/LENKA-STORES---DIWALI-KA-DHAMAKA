@@ -3,6 +3,7 @@ import { Space_Grotesk } from "next/font/google";
 import { VisitorTracker } from "@/components/analytics/VisitorTracker";
 import { SiteHealthTracker } from "@/components/analytics/SiteHealthTracker";
 import { CartProvider } from "@/components/cart/CartProvider";
+import { CustomerCareWidget } from "@/components/support/CustomerCareWidget";
 import { ConditionalFooter } from "@/components/ui/ConditionalFooter";
 import { MobileBottomNav } from "@/components/ui/MobileBottomNav";
 import "./globals.css";
@@ -159,6 +160,7 @@ export default function RootLayout({
           {children}
           <ConditionalFooter />
           <MobileBottomNav />
+          <CustomerCareWidget />
         </CartProvider>
       </body>
     </html>
