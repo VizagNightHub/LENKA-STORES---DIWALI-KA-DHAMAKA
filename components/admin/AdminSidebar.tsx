@@ -3,6 +3,7 @@
 import {
   Activity,
   FileSpreadsheet,
+  HardDrive,
   Headphones,
   Landmark,
   LayoutDashboard,
@@ -30,7 +31,8 @@ export type AdminTab =
   | "coupons"
   | "customers"
   | "support"
-  | "feedback";
+  | "feedback"
+  | "backup";
 
 interface NavItem {
   id: AdminTab;
@@ -165,6 +167,17 @@ const NAV_GROUPS: NavGroup[] = [
         desc: "Reviews & Messages",
         icon: MessageSquare,
         badgeKey: "feedback",
+      },
+    ],
+  },
+  {
+    title: "System",
+    items: [
+      {
+        id: "backup",
+        label: "Data & Backup",
+        desc: "JSON Vault, CSV & Restore",
+        icon: HardDrive,
       },
     ],
   },
