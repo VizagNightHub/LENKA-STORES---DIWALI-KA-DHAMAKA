@@ -13,8 +13,19 @@ const firebaseConfig = {
   measurementId: "G-DZCM25T6B3",
 };
 
-const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
+// Storefront (Customer) Firebase Instance
+const app = getApps().some((a) => a.name === "[DEFAULT]")
+  ? getApp()
+  : initializeApp(firebaseConfig);
 
 export const db = getFirestore(app);
 export const auth = getAuth(app);
 export const storage = getStorage(app);
+
+// Isolated Admin Panel Firebase Instance (prevents customer/admin auto-logout conflict)
+const adminApp = getApps().some((a) => a.name === "lenka-admin-ops")
+  ? getApp("lenka-admin-ops")
+  : initializeApp(firebaseConfig, "lenka-admin-ops");
+
+export const adminDb = getFirestore(adminApp);
+export const adminAuth = getAuth(adminApp);
