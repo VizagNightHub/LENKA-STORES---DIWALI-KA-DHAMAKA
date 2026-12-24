@@ -4,6 +4,7 @@ import {
   Activity,
   FileSpreadsheet,
   Headphones,
+  Landmark,
   LayoutDashboard,
   LogOut,
   Megaphone,
@@ -23,6 +24,7 @@ export type AdminTab =
   | "orders"
   | "labels"
   | "sheets"
+  | "bank"
   | "products"
   | "ads"
   | "coupons"
@@ -109,6 +111,12 @@ const NAV_GROUPS: NavGroup[] = [
         icon: FileSpreadsheet,
         badgeKey: "pendingUtr",
         highlightBadge: true,
+      },
+      {
+        id: "bank",
+        label: "Bank Auto-Verify",
+        desc: "Axis Gmail & Credits",
+        icon: Landmark,
       },
       {
         id: "products",
