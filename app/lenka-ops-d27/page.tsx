@@ -934,15 +934,6 @@ export default function AdminDashboardPage() {
                     setTab("ads");
                   }}
                 />
-                <OverviewOpsSuite
-                  orders={orders as unknown as Array<Record<string, unknown>>}
-                  products={
-                    productsList as unknown as Array<Record<string, unknown>>
-                  }
-                  onOpenLiveTab={() => setTab("live")}
-                  onOpenOrders={() => setTab("orders")}
-                  onOpenProducts={() => setTab("products")}
-                />
                 <MagicBento
                   items={bentoItems}
                   columns={4}
@@ -971,7 +962,19 @@ export default function AdminDashboardPage() {
               </div>
             )}
 
-            {tab === "live" && <LiveSiteMonitor />}
+            {tab === "live" && (
+              <div className="space-y-6">
+                <LiveSiteMonitor />
+                <OverviewOpsSuite
+                  orders={orders as unknown as Array<Record<string, unknown>>}
+                  products={
+                    productsList as unknown as Array<Record<string, unknown>>
+                  }
+                  onOpenOrders={() => setTab("orders")}
+                  onOpenProducts={() => setTab("products")}
+                />
+              </div>
+            )}
 
             {tab === "orders" && (
               <div className="space-y-5">
