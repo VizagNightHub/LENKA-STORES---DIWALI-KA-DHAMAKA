@@ -1,5 +1,6 @@
 "use client";
 
+import { CustomerCareDesk } from "@/components/admin/CustomerCareDesk";
 import { ShippingLabelsCenter } from "@/components/admin/ShippingLabelsCenter";
 import { AdminCommandPalette } from "@/components/admin/AdminCommandPalette";
 import {
@@ -111,6 +112,10 @@ const TAB_TITLES: Record<AdminTab, { title: string; subtitle: string }> = {
     title: "Products & 3D Catalog",
     subtitle: "Manage products, 3D (.glb) models, and restock low-stock items.",
   },
+  support: {
+    title: "Customer Care Support Desk",
+    subtitle: "WhatsApp-style live chat with GANI triage, CRM context & tickets.",
+  },
   ads: {
     title: "Ads & Festival Campaigns",
     subtitle: "Launch banners, sliders, popups & ready-to-post festival kits.",
@@ -174,6 +179,7 @@ export default function AdminDashboardPage() {
   const [couponsCount, setCouponsCount] = useState({ total: 0, active: 0 });
   const [customersCount, setCustomersCount] = useState(0);
   const [feedbackCount, setFeedbackCount] = useState(0);
+  const [openSupportCount, setOpenSupportCount] = useState(0);
   const [openSiteErrorsCount, setOpenSiteErrorsCount] = useState(0);
   const [siteErrorsList, setSiteErrorsList] = useState<SiteErrorSummary[]>([]);
   const [visits1h, setVisits1h] = useState(0);
@@ -332,6 +338,18 @@ export default function AdminDashboardPage() {
       setFeedbackCount(snap.size);
     });
 
+    const unsubSupport = onSnapshot(
+      collection(db, "support_chats"),
+      (snap) => {
+        const open = snap.docs.filter((d) => {
+          const data = d.data() as { status?: string };
+          return data.status !== "RESOLVED";
+        }).length;
+        setOpenSupportCount(open);
+      },
+      () => setOpenSupportCount(0)
+    );
+
     const unsubSiteErrors = onSnapshot(
       collection(db, "site_errors"),
       (snap) => {
@@ -392,6 +410,7 @@ export default function AdminDashboardPage() {
       unsubCoupons();
       unsubCustomers();
       unsubFeedback();
+      unsubSupport();
       unsubSiteErrors();
       unsubSiteVisits();
     };
@@ -870,6 +889,7 @@ export default function AdminDashboardPage() {
           ads: adsCount.active,
           coupons: couponsCount.active,
           customers: customersCount,
+          openSupport: openSupportCount,
           feedback: feedbackCount,
           siteErrors: openSiteErrorsCount,
         }}
@@ -1033,6 +1053,10 @@ export default function AdminDashboardPage() {
               </div>
             )}
 
+            {tab === "support" && (
+              <CustomerCareDesk orders={orders} adminEmail={user.email} />
+            )}
+
             {tab === "ads" && (
               <div className="space-y-5">
                 <AdminSubTabs
@@ -1097,6 +1121,7 @@ export default function AdminDashboardPage() {
             "labels",
             "sheets",
             "products",
+            "support",
             "ads",
             "coupons",
             "customers",
