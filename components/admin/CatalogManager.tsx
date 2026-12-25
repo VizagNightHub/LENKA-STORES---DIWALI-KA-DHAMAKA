@@ -18,20 +18,25 @@ import {
   BarChart3,
   BookOpen,
   Box,
+  CheckCircle2,
   Eye,
   EyeOff,
   FolderPlus,
+  ImagePlus,
   MessageSquare,
+  Package,
   Pencil,
   Plus,
+  Search,
+  Star,
   Trash2,
   Upload,
   X,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ProductReviewsModal } from "@/components/product/ProductReviewsModal";
 import { SUBCATEGORIES } from "@/data/subcategories";
-import { db } from "@/lib/firebase";
+import { adminDb } from "@/lib/firebase";
 
 const CLOUDINARY_CLOUD_NAME = "vn9omrij";
 const CLOUDINARY_UPLOAD_PRESET = "lenka_3d_models";
@@ -47,15 +52,30 @@ interface LiveProduct {
   subcategory?: string | null;
   name: string;
   tagline: string;
+  brand?: string;
+  sku?: string;
   price: number;
   mrp: number;
+  gstPercent?: number;
   badge?: string;
   itemCount?: string;
   items?: string[];
+  highlights?: string[];
+  inTheBox?: string;
+  weight?: string;
+  dimensions?: string;
+  warranty?: string;
+  returnPolicy?: string;
+  codAvailable?: boolean;
+  freeShipping?: boolean;
+  featured?: boolean;
+  newArrival?: boolean;
   images: string[];
   model3dUrl?: string | null;
   variants?: VariantOption[];
   showOnShelf?: boolean;
+  active?: boolean;
+  fulfillmentType?: string;
 }
 
 interface CategoryItem {
@@ -109,6 +129,13 @@ const DEFAULT_CATEGORIES: CategoryItem[] = [
 
 const QUICK_SIZES = ["XS", "S", "M", "L", "XL", "XXL", "Free Size"];
 const QUICK_COLOURS = ["Black", "White", "Red", "Blue", "Gold", "Green"];
+const RETURN_OPTIONS = [
+  "7-Day Replacement",
+  "7-Day Easy Return",
+  "3-Day Damaged Only",
+  "No Returns",
+];
+const GST_OPTIONS = [0, 5, 12, 18, 28];
 
 function compressPhoto(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -116,15 +143,17 @@ function compressPhoto(file: File): Promise<string> {
     reader.onload = () => {
       const img = new Image();
       img.onload = () => {
-        const maxW = 640;
-        const scale = Math.min(1, maxW / img.width);
+        const maxW = 720;
+        const scale = Math.min(1, maxW / Math.max(img.width, img.height));
         const canvas = document.createElement("canvas");
-        canvas.width = img.width * scale;
-        canvas.height = img.height * scale;
+        canvas.width = Math.max(1, Math.round(img.width * scale));
+        canvas.height = Math.max(1, Math.round(img.height * scale));
         const ctx = canvas.getContext("2d");
         if (!ctx) return reject(new Error("Canvas error"));
+        ctx.fillStyle = "#FFFFFF";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
         ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        resolve(canvas.toDataURL("image/jpeg", 0.7));
+        resolve(canvas.toDataURL("image/jpeg", 0.72));
       };
       img.onerror = reject;
       img.src = reader.result as string;
@@ -140,6 +169,7 @@ function getProductStock(p: LiveProduct): number {
 }
 
 export const CatalogManager = () => {
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [products, setProducts] = useState<LiveProduct[]>([]);
   const [categoryDocs, setCategoryDocs] = useState<
     Record<string, CategoryDocEntry>
@@ -148,23 +178,42 @@ export const CatalogManager = () => {
   const [newCatIcon, setNewCatIcon] = useState("");
   const [catSaving, setCatSaving] = useState(false);
   const [catError, setCatError] = useState("");
+  const [toast, setToast] = useState("");
 
+  // Form State
   const [editingId, setEditingId] = useState<string | null>(null);
   const [category, setCategory] = useState("diwali-ka-dhamaka");
   const [customCategoryName, setCustomCategoryName] = useState("");
   const [subcategory, setSubcategory] = useState("");
   const [name, setName] = useState("");
   const [tagline, setTagline] = useState("");
+  const [brand, setBrand] = useState("LENKA STORES");
+  const [sku, setSku] = useState("");
   const [price, setPrice] = useState("");
   const [mrp, setMrp] = useState("");
+  const [gstPercent, setGstPercent] = useState("0");
   const [badge, setBadge] = useState("");
   const [itemCount, setItemCount] = useState("");
   const [itemsText, setItemsText] = useState("");
+  const [highlightsText, setHighlightsText] = useState("");
+  const [inTheBox, setInTheBox] = useState("");
+  const [weight, setWeight] = useState("");
+  const [dimensions, setDimensions] = useState("");
+  const [warranty, setWarranty] = useState("No Warranty");
+  const [returnPolicy, setReturnPolicy] = useState("7-Day Replacement");
+  const [codAvailable, setCodAvailable] = useState(false);
+  const [freeShipping, setFreeShipping] = useState(true);
+  const [featured, setFeatured] = useState(false);
+  const [newArrival, setNewArrival] = useState(true);
+  const [isActive, setIsActive] = useState(true);
+
   const [images, setImages] = useState<string[]>([]);
+  const [urlToAdd, setUrlToAdd] = useState("");
   const [model3dUrl, setModel3dUrl] = useState("");
   const [modelUploading, setModelUploading] = useState(false);
   const [modelUploadPct, setModelUploadPct] = useState(0);
   const [modelUploadError, setModelUploadError] = useState("");
+
   const [variants, setVariants] = useState<VariantOption[]>([]);
   const [showOnShelf, setShowOnShelf] = useState(false);
   const [customVariantLabel, setCustomVariantLabel] = useState("");
@@ -172,25 +221,34 @@ export const CatalogManager = () => {
   const [saving, setSaving] = useState(false);
 
   const [listFilter, setListFilter] = useState<string>("all");
+  const [listSearch, setListSearch] = useState("");
   const [graphFilter, setGraphFilter] = useState<string>("all");
   const [reviewProduct, setReviewProduct] = useState<{
     id: string;
     name: string;
   } | null>(null);
 
+  const flash = (msg: string) => {
+    setToast(msg);
+    setTimeout(() => setToast(""), 2800);
+  };
+
   useEffect(() => {
-    const q1 = query(collection(db, "products"), orderBy("createdAt", "desc"));
+    const q1 = query(collection(adminDb, "products"), orderBy("createdAt", "desc"));
     const unsub1 = onSnapshot(q1, (snap) => {
-      setProducts(
-        snap.docs.map((d) => ({
+      const normalOnly = snap.docs
+        .map((d) => ({
           id: d.id,
           ...(d.data() as Omit<LiveProduct, "id">),
         }))
-      );
+        .filter(
+          (p) => String(p.fulfillmentType || "NORMAL").toUpperCase() !== "DROPSHIP"
+        );
+      setProducts(normalOnly);
     });
 
     const unsub2 = onSnapshot(
-      doc(db, "stats", "categories"),
+      doc(adminDb, "stats", "categories"),
       (snap) => {
         if (snap.exists()) {
           const items = (snap.data()?.items || {}) as Record<
@@ -211,7 +269,7 @@ export const CatalogManager = () => {
     };
   }, []);
 
-  const managedCategories: CategoryItem[] = (() => {
+  const managedCategories: CategoryItem[] = useMemo(() => {
     const map = new Map<string, CategoryItem>();
     for (const def of DEFAULT_CATEGORIES) {
       const override = categoryDocs[def.slug];
@@ -237,13 +295,17 @@ export const CatalogManager = () => {
       }
     }
     return Array.from(map.values());
-  })();
+  }, [categoryDocs]);
 
-  const allCategorySlugs = Array.from(
-    new Set([
-      ...managedCategories.map((c) => c.slug),
-      ...products.map((p) => p.category).filter(Boolean),
-    ])
+  const allCategorySlugs = useMemo(
+    () =>
+      Array.from(
+        new Set([
+          ...managedCategories.map((c) => c.slug),
+          ...products.map((p) => p.category).filter(Boolean),
+        ])
+      ),
+    [managedCategories, products]
   );
 
   const getCategoryLabel = (slug: string) =>
@@ -261,7 +323,6 @@ export const CatalogManager = () => {
   const handleToggleCategory = async (cat: CategoryItem) => {
     setCatError("");
     const nextActive = !cat.active;
-
     setCategoryDocs((prev) => ({
       ...prev,
       [cat.slug]: {
@@ -272,10 +333,9 @@ export const CatalogManager = () => {
         active: nextActive,
       },
     }));
-
     try {
       await setDoc(
-        doc(db, "stats", "categories"),
+        doc(adminDb, "stats", "categories"),
         {
           items: {
             [cat.slug]: {
@@ -291,6 +351,7 @@ export const CatalogManager = () => {
         { merge: true }
       );
       clearCatCache();
+      flash(`${cat.label} is now ${nextActive ? "ON (Visible)" : "OFF (Hidden)"}`);
     } catch (err) {
       setCatError(
         err instanceof Error
@@ -314,7 +375,7 @@ export const CatalogManager = () => {
     setCatSaving(true);
     try {
       await setDoc(
-        doc(db, "stats", "categories"),
+        doc(adminDb, "stats", "categories"),
         {
           items: {
             [slug]: {
@@ -332,6 +393,7 @@ export const CatalogManager = () => {
       clearCatCache();
       setNewCatTitle("");
       setNewCatIcon("");
+      flash(`Category "${title}" added!`);
     } catch (err) {
       setCatError(
         err instanceof Error
@@ -346,10 +408,11 @@ export const CatalogManager = () => {
   const handleDeleteCustomCategory = async (slug: string) => {
     setCatError("");
     try {
-      await updateDoc(doc(db, "stats", "categories"), {
+      await updateDoc(doc(adminDb, "stats", "categories"), {
         [`items.${slug}`]: deleteField(),
       });
       clearCatCache();
+      flash("Custom category deleted.");
     } catch (err) {
       setCatError(
         err instanceof Error
@@ -366,12 +429,27 @@ export const CatalogManager = () => {
     setSubcategory("");
     setName("");
     setTagline("");
+    setBrand("LENKA STORES");
+    setSku("");
     setPrice("");
     setMrp("");
+    setGstPercent("0");
     setBadge("");
     setItemCount("");
     setItemsText("");
+    setHighlightsText("");
+    setInTheBox("");
+    setWeight("");
+    setDimensions("");
+    setWarranty("No Warranty");
+    setReturnPolicy("7-Day Replacement");
+    setCodAvailable(false);
+    setFreeShipping(true);
+    setFeatured(false);
+    setNewArrival(true);
+    setIsActive(true);
     setImages([]);
+    setUrlToAdd("");
     setModel3dUrl("");
     setModelUploading(false);
     setModelUploadPct(0);
@@ -395,11 +473,25 @@ export const CatalogManager = () => {
     setSubcategory(p.subcategory || "");
     setName(p.name || "");
     setTagline(p.tagline || "");
+    setBrand(p.brand || "LENKA STORES");
+    setSku(p.sku || "");
     setPrice(String(p.price || ""));
     setMrp(String(p.mrp || ""));
+    setGstPercent(String(p.gstPercent ?? 0));
     setBadge(p.badge || "");
     setItemCount(p.itemCount || "");
     setItemsText(Array.isArray(p.items) ? p.items.join("\n") : "");
+    setHighlightsText(Array.isArray(p.highlights) ? p.highlights.join("\n") : "");
+    setInTheBox(p.inTheBox || "");
+    setWeight(p.weight || "");
+    setDimensions(p.dimensions || "");
+    setWarranty(p.warranty || "No Warranty");
+    setReturnPolicy(p.returnPolicy || "7-Day Replacement");
+    setCodAvailable(Boolean(p.codAvailable));
+    setFreeShipping(p.freeShipping !== false);
+    setFeatured(Boolean(p.featured));
+    setNewArrival(Boolean(p.newArrival));
+    setIsActive(p.active !== false);
     setImages(Array.isArray(p.images) ? p.images : []);
     setModel3dUrl(p.model3dUrl || "");
     setModelUploadError("");
@@ -451,25 +543,54 @@ export const CatalogManager = () => {
   };
 
   const toggleShowOnShelf = async (p: LiveProduct) => {
-    await updateDoc(doc(db, "products", p.id), {
+    await updateDoc(doc(adminDb, "products", p.id), {
       showOnShelf: !p.showOnShelf,
+    });
+  };
+
+  const toggleProductActive = async (p: LiveProduct) => {
+    const next = p.active === false;
+    await updateDoc(doc(adminDb, "products", p.id), {
+      active: next,
+      hidden: !next,
     });
   };
 
   const handleDeleteProduct = async (id: string) => {
     await setDoc(
-      doc(db, "stats", "catalog"),
+      doc(adminDb, "stats", "catalog"),
       { initialized: true },
       { merge: true }
     );
-    await deleteDoc(doc(db, "products", id));
+    await deleteDoc(doc(adminDb, "products", id));
+    flash("Product deleted.");
   };
 
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []);
     if (files.length === 0) return;
-    const compressed = await Promise.all(files.slice(0, 4).map(compressPhoto));
-    setImages((prev) => [...prev, ...compressed].slice(0, 4));
+    const remaining = Math.max(0, 6 - images.length);
+    if (remaining === 0) return;
+    const compressed = await Promise.all(
+      files.slice(0, remaining).map(compressPhoto)
+    );
+    setImages((prev) => [...prev, ...compressed].slice(0, 6));
+    if (fileInputRef.current) fileInputRef.current.value = "";
+  };
+
+  const handleAddImageUrl = () => {
+    const clean = urlToAdd.trim();
+    if (!clean || images.length >= 6) return;
+    setImages((prev) => [...prev, clean]);
+    setUrlToAdd("");
+  };
+
+  const setAsMainImage = (idx: number) => {
+    setImages((prev) => {
+      const copy = [...prev];
+      const [chosen] = copy.splice(idx, 1);
+      return [chosen, ...copy];
+    });
   };
 
   const handleModelUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -518,6 +639,7 @@ export const CatalogManager = () => {
         };
         if (xhr.status >= 200 && xhr.status < 300 && res.secure_url) {
           setModel3dUrl(res.secure_url);
+          flash("3D model uploaded!");
         } else {
           setModelUploadError(
             res.error?.message || "Cloudinary upload failed. Try again."
@@ -554,17 +676,37 @@ export const CatalogManager = () => {
       .split("\n")
       .map((s) => s.trim())
       .filter(Boolean);
+    const parsedHighlights = highlightsText
+      .split("\n")
+      .map((s) => s.trim())
+      .filter(Boolean);
 
     const payload = {
       category: finalCategory,
       subcategory: subcategory || null,
       name: name.trim(),
       tagline: tagline.trim(),
+      brand: brand.trim() || "LENKA STORES",
+      sku: sku.trim() || null,
       price: Number(price),
       mrp: Number(mrp) || Number(price),
+      gstPercent: Number(gstPercent) || 0,
       badge: badge.trim() || null,
       itemCount: itemCount.trim() || null,
       items: parsedItems.length > 0 ? parsedItems : null,
+      highlights: parsedHighlights.length > 0 ? parsedHighlights : null,
+      inTheBox: inTheBox.trim() || null,
+      weight: weight.trim() || null,
+      dimensions: dimensions.trim() || null,
+      warranty: warranty.trim() || null,
+      returnPolicy,
+      codAvailable,
+      freeShipping,
+      featured,
+      newArrival,
+      active: isActive,
+      hidden: !isActive,
+      fulfillmentType: "NORMAL",
       variants: variants.length > 0 ? variants : [],
       images: images.length > 0 ? images : ["/images/new-launch.png"],
       model3dUrl: model3dUrl.trim() || null,
@@ -573,12 +715,14 @@ export const CatalogManager = () => {
 
     try {
       if (editingId) {
-        await updateDoc(doc(db, "products", editingId), payload);
+        await updateDoc(doc(adminDb, "products", editingId), payload);
+        flash("Product updated!");
       } else {
-        await addDoc(collection(db, "products"), {
+        await addDoc(collection(adminDb, "products"), {
           ...payload,
           createdAt: serverTimestamp(),
         });
+        flash("Product published live!");
       }
       resetForm();
     } finally {
@@ -587,6 +731,12 @@ export const CatalogManager = () => {
   };
 
   const subOptions = SUBCATEGORIES[category] || [];
+  const formPrice = Number(price) || 0;
+  const formMrp = Number(mrp) || 0;
+  const formDiscount =
+    formMrp > formPrice && formPrice > 0
+      ? Math.round(((formMrp - formPrice) / formMrp) * 100)
+      : 0;
 
   const graphProducts =
     graphFilter === "all"
@@ -637,50 +787,67 @@ export const CatalogManager = () => {
 
   const maxBarUnits = Math.max(1, ...graphBars.map((b) => b.units));
 
-  const visibleProducts =
-    listFilter === "all"
-      ? products
-      : products.filter((p) => p.category === listFilter);
+  const visibleProducts = products.filter((p) => {
+    const matchCat = listFilter === "all" || p.category === listFilter;
+    const q = listSearch.trim().toLowerCase();
+    const matchSearch =
+      !q ||
+      p.name.toLowerCase().includes(q) ||
+      (p.sku || "").toLowerCase().includes(q) ||
+      (p.category || "").toLowerCase().includes(q);
+    return matchCat && matchSearch;
+  });
+
+  const inputCls =
+    "w-full rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface-2)] px-3 py-2.5 text-xs text-[var(--admin-text)] outline-none transition focus:border-[var(--admin-accent)]";
+  const labelCls =
+    "mb-1 block text-[10px] font-bold uppercase tracking-wider text-[var(--admin-muted)]";
 
   return (
-    <div className="mt-6 space-y-8">
-      {/* Storefront Categories Visibility (ON/OFF) & Add New Category */}
-      <div className="rounded-2xl border border-white/10 bg-zinc-900/80 p-5 sm:p-6">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <h2 className="flex items-center gap-2 text-base font-bold text-white">
-              <FolderPlus className="h-5 w-5 text-[#FFD54A]" />
-              Storefront Categories (Show / Hide &amp; Add New)
-            </h2>
-            <p className="text-xs text-zinc-400">
-              Turn any category OFF to hide it from the main website &amp; Shop page. Turn ON to show it again.
-            </p>
-          </div>
+    <div className="space-y-6 text-[var(--admin-text)]">
+      {toast && (
+        <div className="flex items-center gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-4 py-2.5 text-xs font-semibold text-emerald-500">
+          <CheckCircle2 className="h-4 w-4 shrink-0" />
+          {toast}
+        </div>
+      )}
+
+      {/* 1. Storefront Categories Visibility (ON/OFF) & Add New Category */}
+      <div className="space-y-4 rounded-2xl border border-[var(--admin-border)] bg-[var(--admin-surface)] p-5">
+        <div>
+          <h2 className="flex items-center gap-2 text-sm font-bold">
+            <FolderPlus className="h-4 w-4 text-[var(--admin-accent)]" />
+            Storefront Categories (Show / Hide &amp; Add New)
+          </h2>
+          <p className="text-[11px] text-[var(--admin-muted)]">
+            Turn any category OFF to hide it from the main website &amp; Shop page. Turn ON to show it again.
+          </p>
         </div>
 
         {catError && (
-          <p className="mt-3 rounded-xl border border-red-500/30 bg-red-950/40 px-3 py-2 text-xs font-semibold text-red-300">
+          <p className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs font-semibold text-rose-500">
             {catError}
           </p>
         )}
 
-        {/* Category ON/OFF Grid */}
-        <div className="mt-4 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
           {managedCategories.map((cat) => (
             <div
               key={cat.slug}
               className={`flex items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 transition ${
                 cat.active
-                  ? "border-emerald-500/30 bg-emerald-950/20"
-                  : "border-red-500/30 bg-red-950/20 opacity-80"
+                  ? "border-emerald-500/40 bg-emerald-500/10"
+                  : "border-rose-500/35 bg-rose-500/10 opacity-85"
               }`}
             >
               <div className="min-w-0">
-                <p className="truncate text-xs font-bold text-white">
+                <p className="truncate text-xs font-bold">
                   {cat.icon ? `${cat.icon} ` : ""}
                   {cat.label}
                 </p>
-                <p className="truncate text-[10px] text-zinc-400">/{cat.slug}</p>
+                <p className="truncate text-[10px] text-[var(--admin-muted)]">
+                  /{cat.slug}
+                </p>
               </div>
 
               <div className="flex shrink-0 items-center gap-1.5">
@@ -689,8 +856,8 @@ export const CatalogManager = () => {
                   onClick={() => handleToggleCategory(cat)}
                   className={`inline-flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-bold transition ${
                     cat.active
-                      ? "bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30"
-                      : "bg-red-500/20 text-red-300 hover:bg-red-500/30"
+                      ? "bg-emerald-500 text-white"
+                      : "bg-rose-500 text-white"
                   }`}
                 >
                   {cat.active ? (
@@ -709,7 +876,7 @@ export const CatalogManager = () => {
                     type="button"
                     onClick={() => handleDeleteCustomCategory(cat.slug)}
                     title="Delete custom category"
-                    className="cursor-pointer rounded-lg border border-red-500/20 bg-red-500/10 p-1 text-red-400 hover:bg-red-500/20"
+                    className="cursor-pointer rounded-lg border border-rose-500/30 p-1 text-rose-500 hover:bg-rose-500/10"
                   >
                     <Trash2 className="h-3 w-3" />
                   </button>
@@ -719,10 +886,9 @@ export const CatalogManager = () => {
           ))}
         </div>
 
-        {/* Add New Category Bar */}
         <form
           onSubmit={handleAddCategory}
-          className="mt-4 flex flex-wrap items-center gap-2 border-t border-white/10 pt-4"
+          className="flex flex-wrap items-center gap-2 border-t border-[var(--admin-border)] pt-3"
         >
           <input
             type="text"
@@ -730,19 +896,19 @@ export const CatalogManager = () => {
             value={newCatTitle}
             onChange={(e) => setNewCatTitle(e.target.value)}
             required
-            className="min-w-[200px] flex-1 rounded-xl border border-white/15 bg-black/50 px-3.5 py-2 text-xs text-white outline-none focus:border-[#FFD54A]"
+            className={`${inputCls} min-w-[200px] flex-1`}
           />
           <input
             type="text"
-            placeholder="Emoji / Symbol (optional e.g. 🎁)"
+            placeholder="Emoji (optional e.g. 🎁)"
             value={newCatIcon}
             onChange={(e) => setNewCatIcon(e.target.value)}
-            className="w-44 rounded-xl border border-white/15 bg-black/50 px-3.5 py-2 text-xs text-white outline-none focus:border-[#FFD54A]"
+            className={`${inputCls} w-44`}
           />
           <button
             type="submit"
             disabled={catSaving}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#FFD54A] px-4 py-2 text-xs font-bold text-black hover:bg-[#ffdf70] disabled:opacity-50"
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[var(--admin-accent)] px-4 py-2.5 text-xs font-bold text-[var(--admin-accent-text)] disabled:opacity-50"
           >
             <Plus className="h-3.5 w-3.5" />
             {catSaving ? "Adding..." : "Add Category"}
@@ -750,27 +916,26 @@ export const CatalogManager = () => {
         </form>
       </div>
 
-      {/* Digital Display + Interactive Stock Graph + Restock Advisor */}
-      <div className="rounded-2xl border border-white/10 bg-zinc-900/80 p-5 sm:p-6">
-        <div className="flex flex-wrap items-center justify-between gap-4">
+      {/* 2. Digital Stock Monitor & Purchase Advisor */}
+      <div className="space-y-4 rounded-2xl border border-[var(--admin-border)] bg-[var(--admin-surface)] p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="flex items-center gap-2 text-base font-bold text-white">
-              <BarChart3 className="h-5 w-5 text-[#FFD54A]" />
+            <h2 className="flex items-center gap-2 text-sm font-bold">
+              <BarChart3 className="h-4 w-4 text-[var(--admin-accent)]" />
               Digital Stock Monitor &amp; Purchase Advisor
             </h2>
-            <p className="text-xs text-zinc-400">
-              Select a category to inspect live digital counts and what to purchase next.
+            <p className="text-[11px] text-[var(--admin-muted)]">
+              Filter by category to inspect stock units and restock alerts.
             </p>
           </div>
-
           <div className="flex flex-wrap gap-1.5">
             <button
               type="button"
               onClick={() => setGraphFilter("all")}
-              className={`cursor-pointer rounded-full px-3 py-1 text-xs font-semibold transition ${
+              className={`cursor-pointer rounded-full px-3 py-1 text-[11px] font-bold transition ${
                 graphFilter === "all"
-                  ? "bg-[#FFD54A] text-black"
-                  : "border border-white/10 bg-black/40 text-zinc-300 hover:border-white/30"
+                  ? "bg-[var(--admin-accent)] text-[var(--admin-accent-text)]"
+                  : "border border-[var(--admin-border)] bg-[var(--admin-surface-2)] text-[var(--admin-muted)]"
               }`}
             >
               All
@@ -780,10 +945,10 @@ export const CatalogManager = () => {
                 key={slug}
                 type="button"
                 onClick={() => setGraphFilter(slug)}
-                className={`cursor-pointer rounded-full px-3 py-1 text-xs font-semibold transition ${
+                className={`cursor-pointer rounded-full px-3 py-1 text-[11px] font-bold transition ${
                   graphFilter === slug
-                    ? "bg-[#FFD54A] text-black"
-                    : "border border-white/10 bg-black/40 text-zinc-300 hover:border-white/30"
+                    ? "bg-[var(--admin-accent)] text-[var(--admin-accent-text)]"
+                    : "border border-[var(--admin-border)] bg-[var(--admin-surface-2)] text-[var(--admin-muted)]"
                 }`}
               >
                 {getCategoryLabel(slug)}
@@ -792,52 +957,46 @@ export const CatalogManager = () => {
           </div>
         </div>
 
-        {/* Digital Counters */}
-        <div className="mt-4 grid grid-cols-3 gap-3">
-          <div className="rounded-xl border border-white/10 bg-black p-3.5">
-            <p className="text-[11px] uppercase tracking-wider text-zinc-400">
-              Products
-            </p>
-            <p className="mt-1 font-mono text-2xl font-bold text-white">
+        <div className="grid grid-cols-3 gap-3">
+          <div className="rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface-2)] p-3.5">
+            <p className={labelCls}>Products</p>
+            <p className="font-mono text-2xl font-bold">
               {String(graphProducts.length).padStart(2, "0")}
             </p>
           </div>
-          <div className="rounded-xl border border-emerald-500/20 bg-black p-3.5">
-            <p className="text-[11px] uppercase tracking-wider text-zinc-400">
+          <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3.5">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-500">
               Total Stock Units
             </p>
-            <p className="mt-1 font-mono text-2xl font-bold text-emerald-400">
+            <p className="font-mono text-2xl font-bold text-emerald-500">
               {String(totalGraphUnits).padStart(3, "0")}
             </p>
           </div>
-          <div className="rounded-xl border border-red-500/20 bg-black p-3.5">
-            <p className="text-[11px] uppercase tracking-wider text-zinc-400">
+          <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3.5">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-rose-500">
               Need Purchase (&lt; 3)
             </p>
-            <p className="mt-1 font-mono text-2xl font-bold text-red-400">
+            <p className="font-mono text-2xl font-bold text-rose-500">
               {String(restockAlerts.length).padStart(2, "0")}
             </p>
           </div>
         </div>
 
-        {/* Visual Bar Graph */}
-        <div className="mt-5 space-y-2.5">
+        <div className="space-y-2">
           {graphBars.map((bar) => {
             const pct = Math.round((bar.units / maxBarUnits) * 100);
             return (
               <div key={bar.key} className="space-y-1">
                 <div className="flex justify-between text-xs">
-                  <span className="truncate font-medium text-zinc-200">
-                    {bar.label}
-                  </span>
-                  <span className="font-mono font-bold text-[#FFD54A]">
+                  <span className="truncate font-medium">{bar.label}</span>
+                  <span className="font-mono font-bold text-[var(--admin-accent)]">
                     {bar.units} units
                   </span>
                 </div>
-                <div className="h-2.5 w-full overflow-hidden rounded-full bg-black/60">
+                <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--admin-surface-2)]">
                   <div
-                    className="h-full rounded-full bg-[#FFD54A] transition-all duration-500"
-                    style={{ width: `${Math.max(4, pct)}%` }}
+                    className="h-full rounded-full bg-[var(--admin-accent)] transition-all duration-500"
+                    style={{ width: `${Math.max(3, pct)}%` }}
                   />
                 </div>
               </div>
@@ -845,28 +1004,27 @@ export const CatalogManager = () => {
           })}
         </div>
 
-        {/* Smart Purchase Advisor */}
-        <div className="mt-5 rounded-xl border border-[#FFD54A]/25 bg-black/50 p-4">
-          <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#FFD54A]">
-            <AlertTriangle className="h-4 w-4" />
+        <div className="rounded-xl border border-amber-400/40 bg-amber-500/10 p-3.5">
+          <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-amber-500">
+            <AlertTriangle className="h-3.5 w-3.5" />
             Next Purchase Advisor
           </p>
           {restockAlerts.length === 0 ? (
-            <p className="mt-1.5 text-xs text-emerald-400">
+            <p className="mt-1 text-xs font-medium text-emerald-500">
               All sizes and colours in this view have healthy stock (3+ units).
             </p>
           ) : (
-            <div className="mt-2 grid gap-2 sm:grid-cols-2">
+            <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
               {restockAlerts.slice(0, 6).map((r, i) => (
                 <div
                   key={`${r.productName}-${r.variant}-${i}`}
-                  className="flex items-center justify-between rounded-lg border border-red-500/20 bg-red-950/20 px-3 py-2 text-xs"
+                  className="flex items-center justify-between rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-1.5 text-xs"
                 >
-                  <span className="truncate font-semibold text-white">
+                  <span className="truncate font-semibold">
                     {r.productName} ({r.variant})
                   </span>
-                  <span className="ml-2 shrink-0 font-mono font-bold text-red-400">
-                    {r.stock === 0 ? "BUY NOW (0)" : `${r.stock} left`}
+                  <span className="ml-2 shrink-0 font-mono font-bold text-rose-500">
+                    {r.stock === 0 ? "0 LEFT" : `${r.stock} left`}
                   </span>
                 </div>
               ))}
@@ -875,132 +1033,317 @@ export const CatalogManager = () => {
         </div>
       </div>
 
-      {/* Add/Edit Form + Category Slider Product List */}
-      <div className="grid gap-8 lg:grid-cols-12">
-        <form
-          onSubmit={handleSaveProduct}
-          className="space-y-4 rounded-2xl border border-white/10 bg-zinc-900/80 p-6 lg:col-span-5"
-        >
-          <div className="flex items-center justify-between">
-            <h2 className="text-lg font-semibold text-white">
-              {editingId ? "Edit Product" : "Add New Product"}
+      {/* 3. Full-Width Clean A-to-Z Add / Edit Product Form */}
+      <form
+        onSubmit={handleSaveProduct}
+        className="space-y-5 rounded-2xl border border-[var(--admin-border)] bg-[var(--admin-surface)] p-5"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--admin-border)] pb-3">
+          <div>
+            <h2 className="text-base font-bold">
+              {editingId ? "Edit Product" : "Add New Product (Own Stock & 3D)"}
             </h2>
-            {editingId && (
+            <p className="text-[11px] text-[var(--admin-muted)]">
+              Clean A-to-Z listing with multi-image upload, 3D model (.glb), variants &amp; shelf controls.
+            </p>
+          </div>
+          {editingId && (
+            <button
+              type="button"
+              onClick={resetForm}
+              className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-rose-500/30 px-3 py-1.5 text-xs font-bold text-rose-500"
+            >
+              <X className="h-3.5 w-3.5" /> Cancel Edit
+            </button>
+          )}
+        </div>
+
+        {/* Multi-Image Uploader */}
+        <div className="space-y-2.5">
+          <label className={labelCls}>
+            Product Photos ({images.length}/6) — First image is Cover / 3D Book Photo
+          </label>
+          <div className="grid gap-2.5 sm:grid-cols-2">
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border-2 border-dashed border-[var(--admin-border-strong)] bg-[var(--admin-surface-2)] px-4 py-3.5 text-xs font-bold transition hover:border-[var(--admin-accent)]"
+            >
+              <Upload className="h-4 w-4 text-[var(--admin-accent)]" />
+              Upload 1 or More Photos from Device
+            </button>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              multiple
+              onChange={handleImageUpload}
+              className="hidden"
+            />
+            <div className="flex gap-2">
+              <input
+                value={urlToAdd}
+                onChange={(e) => setUrlToAdd(e.target.value)}
+                placeholder="Or paste Image URL (https://...)"
+                className={inputCls}
+              />
               <button
                 type="button"
-                onClick={resetForm}
-                className="inline-flex cursor-pointer items-center gap-1 text-xs text-red-400 hover:underline"
+                onClick={handleAddImageUrl}
+                className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface-2)] px-3 text-xs font-bold"
               >
-                <X className="h-3.5 w-3.5" /> Cancel Edit
+                <ImagePlus className="h-3.5 w-3.5" /> Add
               </button>
-            )}
+            </div>
           </div>
 
-          <select
-            value={category}
-            onChange={(e) => {
-              setCategory(e.target.value);
-              setSubcategory("");
-            }}
-            className="w-full rounded-xl border border-white/15 bg-black/50 px-4 py-3 text-sm text-white outline-none focus:border-[#FFD54A]"
-          >
-            {managedCategories.map((c) => (
-              <option key={c.slug} value={c.slug} className="bg-zinc-900">
-                {c.label} {!c.active ? "(Hidden)" : ""}
-              </option>
-            ))}
-            <option value="__custom__" className="bg-zinc-900">
-              + Custom Category...
-            </option>
-          </select>
-
-          {category === "__custom__" && (
-            <input
-              type="text"
-              placeholder="Enter Custom Category Name (e.g. Home Decor)"
-              value={customCategoryName}
-              onChange={(e) => setCustomCategoryName(e.target.value)}
-              required
-              className="w-full rounded-xl border border-[#FFD54A]/40 bg-black/50 px-4 py-3 text-sm text-white outline-none focus:border-[#FFD54A]"
-            />
+          {images.length > 0 && (
+            <div className="flex flex-wrap gap-2.5 pt-1">
+              {images.map((src, idx) => (
+                <div
+                  key={idx}
+                  className={`group relative h-20 w-20 overflow-hidden rounded-xl border-2 ${
+                    idx === 0
+                      ? "border-emerald-500"
+                      : "border-[var(--admin-border)]"
+                  }`}
+                >
+                  <img
+                    src={src}
+                    alt=""
+                    className="h-full w-full object-cover"
+                  />
+                  {idx === 0 ? (
+                    <span className="absolute bottom-1 left-1 inline-flex items-center gap-0.5 rounded bg-emerald-500 px-1.5 py-0.5 text-[8px] font-bold text-white">
+                      <Star className="h-2.5 w-2.5 fill-current" /> MAIN
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setAsMainImage(idx)}
+                      className="absolute bottom-1 left-1 cursor-pointer rounded bg-black/70 px-1.5 py-0.5 text-[8px] font-bold text-white opacity-0 transition group-hover:opacity-100"
+                    >
+                      Set Main
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setImages((prev) => prev.filter((_, i) => i !== idx))
+                    }
+                    className="absolute right-1 top-1 cursor-pointer rounded-full bg-rose-500 p-0.5 text-white"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                </div>
+              ))}
+            </div>
           )}
+        </div>
 
-          {subOptions.length > 0 && (
+        {/* Category, Subcategory, Name, Tagline */}
+        <div className="grid gap-3 border-t border-[var(--admin-border)] pt-4 sm:grid-cols-4">
+          <div>
+            <label className={labelCls}>Category</label>
             <select
-              value={subcategory}
-              onChange={(e) => setSubcategory(e.target.value)}
-              className="w-full rounded-xl border border-[#FFD54A]/30 bg-black/50 px-4 py-3 text-sm text-white outline-none focus:border-[#FFD54A]"
+              value={category}
+              onChange={(e) => {
+                setCategory(e.target.value);
+                setSubcategory("");
+              }}
+              className={inputCls}
             >
-              <option value="" className="bg-zinc-900">
-                Select Subcategory (e.g. {subOptions[0]?.label})
-              </option>
-              {subOptions.map((sub) => (
-                <option key={sub.slug} value={sub.slug} className="bg-zinc-900">
-                  {sub.label}
+              {managedCategories.map((c) => (
+                <option key={c.slug} value={c.slug}>
+                  {c.label} {!c.active ? "(Hidden)" : ""}
+                </option>
+              ))}
+              <option value="__custom__">+ Custom Category...</option>
+            </select>
+          </div>
+          {category === "__custom__" ? (
+            <div>
+              <label className={labelCls}>Custom Category Name</label>
+              <input
+                required
+                value={customCategoryName}
+                onChange={(e) => setCustomCategoryName(e.target.value)}
+                placeholder="e.g. Home Decor"
+                className={inputCls}
+              />
+            </div>
+          ) : subOptions.length > 0 ? (
+            <div>
+              <label className={labelCls}>Subcategory</label>
+              <select
+                value={subcategory}
+                onChange={(e) => setSubcategory(e.target.value)}
+                className={inputCls}
+              >
+                <option value="">Select Subcategory</option>
+                {subOptions.map((sub) => (
+                  <option key={sub.slug} value={sub.slug}>
+                    {sub.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : null}
+          <div>
+            <label className={labelCls}>Brand</label>
+            <input
+              value={brand}
+              onChange={(e) => setBrand(e.target.value)}
+              className={inputCls}
+            />
+          </div>
+          <div>
+            <label className={labelCls}>SKU Code</label>
+            <input
+              value={sku}
+              onChange={(e) => setSku(e.target.value)}
+              placeholder="Optional (e.g. LS-101)"
+              className={inputCls}
+            />
+          </div>
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div>
+            <label className={labelCls}>Product / Combo Name *</label>
+            <input
+              required
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="e.g. Premium Wireless Earbuds"
+              className={inputCls}
+            />
+          </div>
+          <div>
+            <label className={labelCls}>Short Tagline / Description</label>
+            <input
+              value={tagline}
+              onChange={(e) => setTagline(e.target.value)}
+              placeholder="e.g. Deep Bass · 24H Battery"
+              className={inputCls}
+            />
+          </div>
+        </div>
+
+        {/* Pricing, GST, Badge, Count */}
+        <div className="grid gap-3 sm:grid-cols-5">
+          <div>
+            <label className={labelCls}>Selling Price (₹) *</label>
+            <input
+              required
+              type="number"
+              value={price}
+              onChange={(e) => setPrice(e.target.value)}
+              className={`${inputCls} font-bold`}
+            />
+          </div>
+          <div>
+            <label className={labelCls}>MRP (₹)</label>
+            <input
+              type="number"
+              value={mrp}
+              onChange={(e) => setMrp(e.target.value)}
+              className={inputCls}
+            />
+          </div>
+          <div>
+            <label className={labelCls}>GST Slab (%)</label>
+            <select
+              value={gstPercent}
+              onChange={(e) => setGstPercent(e.target.value)}
+              className={inputCls}
+            >
+              {GST_OPTIONS.map((g) => (
+                <option key={g} value={String(g)}>
+                  {g}% GST
                 </option>
               ))}
             </select>
-          )}
-
-          <input
-            type="text"
-            placeholder="Product / Combo Name"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            required
-            className="w-full rounded-xl border border-white/15 bg-black/50 px-4 py-3 text-sm text-white outline-none focus:border-[#FFD54A]"
-          />
-
-          <input
-            type="text"
-            placeholder="Short Tagline / Description"
-            value={tagline}
-            onChange={(e) => setTagline(e.target.value)}
-            className="w-full rounded-xl border border-white/15 bg-black/50 px-4 py-3 text-sm text-white outline-none focus:border-[#FFD54A]"
-          />
-
-          <div className="grid grid-cols-2 gap-3">
-            <input
-              type="number"
-              placeholder="Price (₹)"
-              value={price}
-              onChange={(e) => setPrice(e.target.value)}
-              required
-              className="w-full rounded-xl border border-white/15 bg-black/50 px-4 py-3 text-sm text-white outline-none focus:border-[#FFD54A]"
-            />
-            <input
-              type="number"
-              placeholder="MRP (₹)"
-              value={mrp}
-              onChange={(e) => setMrp(e.target.value)}
-              className="w-full rounded-xl border border-white/15 bg-black/50 px-4 py-3 text-sm text-white outline-none focus:border-[#FFD54A]"
-            />
           </div>
-
-          <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className={labelCls}>Badge</label>
             <input
-              type="text"
-              placeholder="Badge (e.g. POPULAR)"
               value={badge}
               onChange={(e) => setBadge(e.target.value)}
-              className="w-full rounded-xl border border-white/15 bg-black/50 px-4 py-3 text-sm text-white outline-none focus:border-[#FFD54A]"
-            />
-            <input
-              type="text"
-              placeholder="Count (e.g. 36 Items)"
-              value={itemCount}
-              onChange={(e) => setItemCount(e.target.value)}
-              className="w-full rounded-xl border border-white/15 bg-black/50 px-4 py-3 text-sm text-white outline-none focus:border-[#FFD54A]"
+              placeholder="POPULAR / NEW"
+              className={inputCls}
             />
           </div>
+          <div>
+            <label className={labelCls}>Count / Pack Info</label>
+            <input
+              value={itemCount}
+              onChange={(e) => setItemCount(e.target.value)}
+              placeholder="e.g. 36 Items"
+              className={inputCls}
+            />
+          </div>
+        </div>
 
-          <div className="space-y-3 rounded-xl border border-white/10 bg-black/40 p-3.5">
-            <p className="text-xs font-semibold text-[#FFD54A]">
-              Sizes, Colours &amp; Stock Quantity
-            </p>
+        {formDiscount > 0 && (
+          <p className="inline-block rounded-full border border-emerald-500/40 bg-emerald-500/15 px-3 py-1 text-[11px] font-bold text-emerald-500">
+            Customer sees {formDiscount}% OFF (₹{formMrp} → ₹{formPrice})
+          </p>
+        )}
 
+        {/* Shipping & Policies */}
+        <div className="grid gap-3 border-t border-[var(--admin-border)] pt-4 sm:grid-cols-4">
+          <div>
+            <label className={labelCls}>Weight</label>
+            <input
+              value={weight}
+              onChange={(e) => setWeight(e.target.value)}
+              placeholder="e.g. 400g"
+              className={inputCls}
+            />
+          </div>
+          <div>
+            <label className={labelCls}>Dimensions</label>
+            <input
+              value={dimensions}
+              onChange={(e) => setDimensions(e.target.value)}
+              placeholder="15 × 10 × 6 cm"
+              className={inputCls}
+            />
+          </div>
+          <div>
+            <label className={labelCls}>Warranty</label>
+            <input
+              value={warranty}
+              onChange={(e) => setWarranty(e.target.value)}
+              placeholder="6 Months / 1 Year"
+              className={inputCls}
+            />
+          </div>
+          <div>
+            <label className={labelCls}>Return Policy</label>
+            <select
+              value={returnPolicy}
+              onChange={(e) => setReturnPolicy(e.target.value)}
+              className={inputCls}
+            >
+              {RETURN_OPTIONS.map((r) => (
+                <option key={r} value={r}>
+                  {r}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        {/* Variants (Quick Sizes + Quick Colours + Custom Stock) */}
+        <div className="space-y-3 rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface-2)] p-4">
+          <p className="text-xs font-bold">
+            Sizes, Colours &amp; Stock Quantity
+          </p>
+          <div className="grid gap-3 sm:grid-cols-2">
             <div>
-              <p className="mb-1.5 text-[11px] text-zinc-400">Quick Sizes</p>
+              <p className={labelCls}>Quick Sizes</p>
               <div className="flex flex-wrap gap-1.5">
                 {QUICK_SIZES.map((sz) => {
                   const active = variants.some((v) => v.label === sz);
@@ -1009,10 +1352,10 @@ export const CatalogManager = () => {
                       key={sz}
                       type="button"
                       onClick={() => toggleVariantOption(sz)}
-                      className={`cursor-pointer rounded-lg border px-2.5 py-1 text-xs font-semibold transition ${
+                      className={`cursor-pointer rounded-lg border px-2.5 py-1 text-xs font-bold transition ${
                         active
-                          ? "border-[#FFD54A] bg-[#FFD54A] text-black"
-                          : "border-white/15 bg-zinc-900 text-zinc-300 hover:border-white/30"
+                          ? "border-[var(--admin-accent)] bg-[var(--admin-accent)] text-[var(--admin-accent-text)]"
+                          : "border-[var(--admin-border)] bg-[var(--admin-surface)] text-[var(--admin-muted)]"
                       }`}
                     >
                       {sz}
@@ -1021,9 +1364,8 @@ export const CatalogManager = () => {
                 })}
               </div>
             </div>
-
             <div>
-              <p className="mb-1.5 text-[11px] text-zinc-400">Quick Colours</p>
+              <p className={labelCls}>Quick Colours</p>
               <div className="flex flex-wrap gap-1.5">
                 {QUICK_COLOURS.map((col) => {
                   const active = variants.some((v) => v.label === col);
@@ -1032,10 +1374,10 @@ export const CatalogManager = () => {
                       key={col}
                       type="button"
                       onClick={() => toggleVariantOption(col)}
-                      className={`cursor-pointer rounded-lg border px-2.5 py-1 text-xs font-semibold transition ${
+                      className={`cursor-pointer rounded-lg border px-2.5 py-1 text-xs font-bold transition ${
                         active
-                          ? "border-[#FFD54A] bg-[#FFD54A] text-black"
-                          : "border-white/15 bg-zinc-900 text-zinc-300 hover:border-white/30"
+                          ? "border-[var(--admin-accent)] bg-[var(--admin-accent)] text-[var(--admin-accent-text)]"
+                          : "border-[var(--admin-border)] bg-[var(--admin-surface)] text-[var(--admin-muted)]"
                       }`}
                     >
                       {col}
@@ -1044,136 +1386,131 @@ export const CatalogManager = () => {
                 })}
               </div>
             </div>
-
-            <div className="flex gap-2">
-              <input
-                type="text"
-                placeholder="Custom (e.g. Black - L or 128GB)"
-                value={customVariantLabel}
-                onChange={(e) => setCustomVariantLabel(e.target.value)}
-                className="flex-1 rounded-lg border border-white/15 bg-zinc-900 px-3 py-1.5 text-xs text-white outline-none focus:border-[#FFD54A]"
-              />
-              <input
-                type="number"
-                min={0}
-                placeholder="Qty"
-                value={customVariantStock}
-                onChange={(e) => setCustomVariantStock(e.target.value)}
-                className="w-16 rounded-lg border border-white/15 bg-zinc-900 px-2.5 py-1.5 text-xs text-white outline-none focus:border-[#FFD54A]"
-              />
-              <button
-                type="button"
-                onClick={addCustomVariant}
-                className="cursor-pointer rounded-lg bg-white/10 px-3 py-1.5 text-xs font-semibold text-white hover:bg-white/20"
-              >
-                + Add
-              </button>
-            </div>
-
-            {variants.length > 0 && (
-              <div className="space-y-2 pt-1">
-                {variants.map((v) => (
-                  <div
-                    key={v.label}
-                    className="flex items-center justify-between gap-2 rounded-lg border border-white/10 bg-zinc-900/80 px-3 py-1.5"
-                  >
-                    <span className="text-xs font-semibold text-white">
-                      {v.label}
-                    </span>
-                    <div className="flex items-center gap-2">
-                      <span className="text-[11px] text-zinc-400">Stock:</span>
-                      <input
-                        type="number"
-                        min={0}
-                        value={v.stock}
-                        onChange={(e) =>
-                          updateVariantStock(v.label, e.target.value)
-                        }
-                        className="w-16 rounded border border-white/15 bg-black/60 px-2 py-1 text-xs text-white outline-none focus:border-[#FFD54A]"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => toggleVariantOption(v.label)}
-                        className="cursor-pointer text-red-400 hover:text-red-300"
-                      >
-                        <X className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
           </div>
 
-          <textarea
-            rows={3}
-            placeholder="Combo Contents (one item per line — optional)"
-            value={itemsText}
-            onChange={(e) => setItemsText(e.target.value)}
-            className="w-full rounded-xl border border-white/15 bg-black/50 px-4 py-3 text-sm text-white outline-none focus:border-[#FFD54A]"
-          />
-
-          <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-white/20 bg-black/30 px-4 py-3 text-xs text-zinc-300 hover:border-[#FFD54A]">
-            <Upload className="h-4 w-4 text-[#FFD54A]" />
-            <span>Upload 1–4 Photos for 3D Book &amp; Viewer ({images.length}/4)</span>
+          <div className="flex gap-2">
             <input
-              type="file"
-              accept="image/*"
-              multiple
-              onChange={handleImageUpload}
-              className="hidden"
+              type="text"
+              placeholder="Custom (e.g. Black - L or 128GB)"
+              value={customVariantLabel}
+              onChange={(e) => setCustomVariantLabel(e.target.value)}
+              className={inputCls}
             />
-          </label>
+            <input
+              type="number"
+              min={0}
+              placeholder="Qty"
+              value={customVariantStock}
+              onChange={(e) => setCustomVariantStock(e.target.value)}
+              className={`${inputCls} w-24`}
+            />
+            <button
+              type="button"
+              onClick={addCustomVariant}
+              className="shrink-0 cursor-pointer rounded-xl bg-[var(--admin-accent)] px-4 text-xs font-bold text-[var(--admin-accent-text)]"
+            >
+              + Add
+            </button>
+          </div>
 
-          {images.length > 0 && (
-            <div className="flex flex-wrap gap-2">
-              {images.map((src, idx) => (
-                <div key={idx} className="relative h-14 w-14">
-                  <img
-                    src={src}
-                    alt={`Preview ${idx + 1}`}
-                    className="h-full w-full rounded-lg object-cover"
-                  />
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setImages((prev) => prev.filter((_, i) => i !== idx))
-                    }
-                    className="absolute -right-1.5 -top-1.5 cursor-pointer rounded-full bg-red-600 p-0.5 text-white"
-                  >
-                    <X className="h-3 w-3" />
-                  </button>
+          {variants.length > 0 && (
+            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+              {variants.map((v) => (
+                <div
+                  key={v.label}
+                  className="flex items-center justify-between gap-2 rounded-lg border border-[var(--admin-border)] bg-[var(--admin-surface)] px-3 py-1.5"
+                >
+                  <span className="text-xs font-bold">{v.label}</span>
+                  <div className="flex items-center gap-2">
+                    <span className="text-[10px] text-[var(--admin-muted)]">
+                      Qty:
+                    </span>
+                    <input
+                      type="number"
+                      min={0}
+                      value={v.stock}
+                      onChange={(e) =>
+                        updateVariantStock(v.label, e.target.value)
+                      }
+                      className="w-14 rounded border border-[var(--admin-border)] bg-[var(--admin-surface-2)] px-2 py-0.5 text-xs outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => toggleVariantOption(v.label)}
+                      className="cursor-pointer text-rose-500"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>
           )}
+        </div>
 
-          {/* 3D Model (.glb / .gltf / .fbx / .obj) Upload via Cloudinary */}
-          <div className="space-y-2 rounded-xl border border-purple-500/30 bg-black/40 p-3.5">
-            <div className="flex items-center justify-between">
-              <p className="flex items-center gap-1.5 text-xs font-semibold text-purple-300">
-                <Box className="h-4 w-4" />
-                3D Model (.glb / .fbx / .obj — Optional)
-              </p>
-              {model3dUrl && (
-                <button
-                  type="button"
-                  onClick={() => setModel3dUrl("")}
-                  className="inline-flex cursor-pointer items-center gap-1 text-[11px] text-red-400 hover:underline"
-                >
-                  <X className="h-3 w-3" /> Remove
-                </button>
-              )}
-            </div>
+        {/* Highlights, Combo Contents & In The Box */}
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div>
+            <label className={labelCls}>Key Highlights (1 per line)</label>
+            <textarea
+              rows={3}
+              value={highlightsText}
+              onChange={(e) => setHighlightsText(e.target.value)}
+              placeholder={"100% Original Quality\nFast Charging"}
+              className={inputCls}
+            />
+          </div>
+          <div>
+            <label className={labelCls}>
+              Combo Contents (1 item per line — optional)
+            </label>
+            <textarea
+              rows={3}
+              value={itemsText}
+              onChange={(e) => setItemsText(e.target.value)}
+              placeholder="List items inside combo pack..."
+              className={inputCls}
+            />
+          </div>
+        </div>
 
-            <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-purple-400/35 bg-black/40 px-4 py-2.5 text-xs text-zinc-200 hover:border-purple-400">
-              <Upload className="h-4 w-4 text-purple-300" />
+        <div>
+          <label className={labelCls}>In The Box</label>
+          <input
+            value={inTheBox}
+            onChange={(e) => setInTheBox(e.target.value)}
+            placeholder="e.g. 1× Earbuds, 1× Charging Case, 1× Cable"
+            className={inputCls}
+          />
+        </div>
+
+        {/* 3D Model (.glb / .gltf / .fbx / .obj) Upload via Cloudinary */}
+        <div className="space-y-2.5 rounded-xl border border-purple-500/35 bg-purple-500/10 p-4">
+          <div className="flex items-center justify-between">
+            <p className="flex items-center gap-1.5 text-xs font-bold text-purple-500">
+              <Box className="h-4 w-4" />
+              3D Model File (.glb / .gltf / .fbx / .obj — Optional)
+            </p>
+            {model3dUrl && (
+              <button
+                type="button"
+                onClick={() => setModel3dUrl("")}
+                className="inline-flex cursor-pointer items-center gap-1 text-[11px] font-bold text-rose-500 hover:underline"
+              >
+                <X className="h-3 w-3" /> Remove
+              </button>
+            )}
+          </div>
+
+          <div className="grid gap-2.5 sm:grid-cols-2">
+            <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-purple-500/45 bg-[var(--admin-surface)] px-4 py-2.5 text-xs font-bold hover:border-purple-500">
+              <Upload className="h-4 w-4 text-purple-500" />
               <span>
                 {modelUploading
                   ? `Uploading 3D Model... ${modelUploadPct}%`
                   : model3dUrl
-                  ? "Replace 3D Model File (.glb)"
-                  : "Upload 3D Model File (.glb, .fbx, .obj)"}
+                    ? "Replace 3D Model (.glb)"
+                    : "Upload 3D Model (.glb, .fbx, .obj)"}
               </span>
               <input
                 type="file"
@@ -1183,187 +1520,270 @@ export const CatalogManager = () => {
                 className="hidden"
               />
             </label>
-
-            {modelUploading && (
-              <div className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-800">
-                <div
-                  className="h-full rounded-full bg-purple-400 transition-all"
-                  style={{ width: `${modelUploadPct}%` }}
-                />
-              </div>
-            )}
-
-            {modelUploadError && (
-              <p className="text-[11px] text-red-400">{modelUploadError}</p>
-            )}
-
             <input
               type="text"
-              placeholder="3D Model URL (auto-filled after upload or paste /models/...)"
+              placeholder="3D Model URL (auto-filled after upload)"
               value={model3dUrl}
               onChange={(e) => setModel3dUrl(e.target.value)}
-              className="w-full rounded-lg border border-white/10 bg-zinc-900/90 px-3 py-1.5 text-xs text-white outline-none focus:border-purple-400"
+              className={inputCls}
             />
           </div>
 
-          {/* 3D Bookshelf Toggle */}
-          <label className="flex cursor-pointer items-center justify-between rounded-xl border border-[#FFD54A]/30 bg-black/40 px-4 py-3 text-xs font-semibold text-white">
-            <span className="flex items-center gap-2">
-              <BookOpen className="h-4 w-4 text-[#FFD54A]" />
-              Show as Book on Homepage 3D Shelf
-            </span>
-            <input
-              type="checkbox"
-              checked={showOnShelf}
-              onChange={(e) => setShowOnShelf(e.target.checked)}
-              className="h-4 w-4 accent-[#FFD54A]"
-            />
-          </label>
+          {modelUploading && (
+            <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--admin-surface)]">
+              <div
+                className="h-full rounded-full bg-purple-500 transition-all"
+                style={{ width: `${modelUploadPct}%` }}
+              />
+            </div>
+          )}
+          {modelUploadError && (
+            <p className="text-[11px] font-semibold text-rose-500">
+              {modelUploadError}
+            </p>
+          )}
+        </div>
+
+        {/* Toggles & Publish */}
+        <div className="flex flex-wrap items-center justify-between gap-4 border-t border-[var(--admin-border)] pt-4">
+          <div className="flex flex-wrap gap-4 text-xs font-semibold">
+            <label className="flex cursor-pointer items-center gap-2">
+              <input
+                type="checkbox"
+                checked={showOnShelf}
+                onChange={(e) => setShowOnShelf(e.target.checked)}
+              />
+              <BookOpen className="h-3.5 w-3.5 text-emerald-500" />
+              Show on 3D Shelf
+            </label>
+            <label className="flex cursor-pointer items-center gap-2">
+              <input
+                type="checkbox"
+                checked={isActive}
+                onChange={(e) => setIsActive(e.target.checked)}
+              />
+              Live on Website
+            </label>
+            <label className="flex cursor-pointer items-center gap-2">
+              <input
+                type="checkbox"
+                checked={freeShipping}
+                onChange={(e) => setFreeShipping(e.target.checked)}
+              />
+              Free Shipping
+            </label>
+            <label className="flex cursor-pointer items-center gap-2">
+              <input
+                type="checkbox"
+                checked={codAvailable}
+                onChange={(e) => setCodAvailable(e.target.checked)}
+              />
+              COD Available
+            </label>
+            <label className="flex cursor-pointer items-center gap-2">
+              <input
+                type="checkbox"
+                checked={featured}
+                onChange={(e) => setFeatured(e.target.checked)}
+              />
+              Featured
+            </label>
+            <label className="flex cursor-pointer items-center gap-2">
+              <input
+                type="checkbox"
+                checked={newArrival}
+                onChange={(e) => setNewArrival(e.target.checked)}
+              />
+              New Arrival
+            </label>
+          </div>
 
           <button
             type="submit"
             disabled={saving || modelUploading}
-            className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#FFD54A] py-3 text-sm font-bold text-black hover:bg-[#ffdf70] disabled:opacity-50"
+            className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-[var(--admin-accent)] px-6 py-3 text-xs font-bold text-[var(--admin-accent-text)] hover:opacity-90 disabled:opacity-50"
           >
             <Plus className="h-4 w-4" />
             {saving
               ? "Saving..."
               : modelUploading
-              ? `Uploading 3D (${modelUploadPct}%)...`
-              : editingId
-              ? "Update Product"
-              : "Publish Product Live"}
+                ? `Uploading 3D (${modelUploadPct}%)...`
+                : editingId
+                  ? "Update Product"
+                  : "Publish Product Live"}
           </button>
-        </form>
+        </div>
+      </form>
 
-        <div className="space-y-3 lg:col-span-7">
-          <div className="flex gap-2 overflow-x-auto pb-2">
-            <button
-              type="button"
-              onClick={() => setListFilter("all")}
-              className={`shrink-0 cursor-pointer rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
-                listFilter === "all"
-                  ? "bg-[#FFD54A] text-black"
-                  : "border border-white/15 bg-zinc-900 text-zinc-300 hover:border-white/30"
-              }`}
-            >
-              All Products ({products.length})
-            </button>
-            {allCategorySlugs.map((slug) => {
-              const count = products.filter((p) => p.category === slug).length;
-              return (
-                <button
-                  key={slug}
-                  type="button"
-                  onClick={() => setListFilter(slug)}
-                  className={`shrink-0 cursor-pointer rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
-                    listFilter === slug
-                      ? "bg-[#FFD54A] text-black"
-                      : "border border-white/15 bg-zinc-900 text-zinc-300 hover:border-white/30"
-                  }`}
-                >
-                  {getCategoryLabel(slug)} ({count})
-                </button>
-              );
-            })}
+      {/* 4. FULL-WIDTH PRODUCTS LIST BELOW (All Products + Category Pills) */}
+      <div className="space-y-4 rounded-2xl border border-[var(--admin-border)] bg-[var(--admin-surface)] p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h3 className="text-sm font-bold">
+            Own-Stock Products ({visibleProducts.length})
+          </h3>
+          <div className="relative min-w-[200px]">
+            <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--admin-muted)]" />
+            <input
+              value={listSearch}
+              onChange={(e) => setListSearch(e.target.value)}
+              placeholder="Search products..."
+              className="w-full rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface-2)] py-2 pl-8 pr-3 text-xs outline-none"
+            />
           </div>
+        </div>
 
-          {visibleProducts.map((p) => {
-            const hasLowStock =
-              Array.isArray(p.variants) && p.variants.some((v) => v.stock < 3);
-
+        {/* Category Filter Tabs */}
+        <div className="flex gap-2 overflow-x-auto pb-1">
+          <button
+            type="button"
+            onClick={() => setListFilter("all")}
+            className={`shrink-0 cursor-pointer rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
+              listFilter === "all"
+                ? "bg-[var(--admin-accent)] text-[var(--admin-accent-text)]"
+                : "border border-[var(--admin-border)] bg-[var(--admin-surface-2)] text-[var(--admin-muted)]"
+            }`}
+          >
+            All Products ({products.length})
+          </button>
+          {allCategorySlugs.map((slug) => {
+            const count = products.filter((p) => p.category === slug).length;
             return (
-              <div
-                key={p.id}
-                className="flex items-center justify-between gap-4 rounded-2xl border border-white/10 bg-zinc-900/70 p-4"
+              <button
+                key={slug}
+                type="button"
+                onClick={() => setListFilter(slug)}
+                className={`shrink-0 cursor-pointer rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
+                  listFilter === slug
+                    ? "bg-[var(--admin-accent)] text-[var(--admin-accent-text)]"
+                    : "border border-[var(--admin-border)] bg-[var(--admin-surface-2)] text-[var(--admin-muted)]"
+                }`}
               >
-                <div className="flex min-w-0 items-center gap-3">
-                  <img
-                    src={p.images?.[0] || "/images/new-launch.png"}
-                    alt={p.name}
-                    className="h-12 w-12 shrink-0 rounded-xl object-cover"
-                  />
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <p className="text-[10px] font-bold uppercase tracking-wider text-[#FFD54A]">
-                        {p.category}
-                        {p.subcategory ? ` • ${p.subcategory}` : ""}
-                      </p>
-                      {p.showOnShelf && (
-                        <span className="rounded-full bg-emerald-500/20 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
-                          3D Shelf
-                        </span>
-                      )}
-                      {p.model3dUrl && (
-                        <span className="rounded-full bg-purple-500/20 px-2 py-0.5 text-[10px] font-bold text-purple-200">
-                          3D Model
-                        </span>
-                      )}
-                      {hasLowStock && (
-                        <span className="rounded-full bg-red-500/20 px-2 py-0.5 text-[10px] font-bold text-red-300">
-                          Low Stock
-                        </span>
-                      )}
-                    </div>
-                    <p className="truncate text-sm font-bold text-white">
-                      {p.name}
-                    </p>
-                    <p className="text-xs text-zinc-400">
-                      ₹{Number(p.price).toLocaleString("en-IN")} •{" "}
-                      {p.images?.length || 1} photo(s)
-                      {Array.isArray(p.variants) && p.variants.length > 0
-                        ? ` • ${p.variants
-                            .map((v) => `${v.label}:${v.stock}`)
-                            .join(", ")}`
-                        : ""}
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex shrink-0 items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => toggleShowOnShelf(p)}
-                    title={
-                      p.showOnShelf
-                        ? "Remove from Homepage 3D Shelf"
-                        : "Show as Book on Homepage 3D Shelf"
-                    }
-                    className={`cursor-pointer rounded-lg border p-2 transition ${
-                      p.showOnShelf
-                        ? "border-emerald-500/40 bg-emerald-500/20 text-emerald-300"
-                        : "border-white/10 bg-white/5 text-zinc-400 hover:text-white"
-                    }`}
-                  >
-                    <BookOpen className="h-4 w-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setReviewProduct({ id: p.id, name: p.name })}
-                    title="View & Manage Reviews"
-                    className="cursor-pointer rounded-lg border border-white/10 bg-white/5 p-2 text-sky-400 hover:bg-white/10"
-                  >
-                    <MessageSquare className="h-4 w-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => startEdit(p)}
-                    className="cursor-pointer rounded-lg border border-white/10 bg-white/5 p-2 text-[#FFD54A] hover:bg-white/10"
-                  >
-                    <Pencil className="h-4 w-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleDeleteProduct(p.id)}
-                    className="cursor-pointer rounded-lg border border-red-500/20 bg-red-500/10 p-2 text-red-400 hover:bg-red-500/20"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
-                </div>
-              </div>
+                {getCategoryLabel(slug)} ({count})
+              </button>
             );
           })}
         </div>
+
+        {visibleProducts.length === 0 ? (
+          <div className="py-10 text-center text-xs text-[var(--admin-muted)]">
+            <Package className="mx-auto mb-2 h-6 w-6 opacity-40" />
+            No products in this category yet.
+          </div>
+        ) : (
+          <div className="grid gap-3 md:grid-cols-2">
+            {visibleProducts.map((p) => {
+              const hasLowStock =
+                Array.isArray(p.variants) && p.variants.some((v) => v.stock < 3);
+              return (
+                <div
+                  key={p.id}
+                  className="flex items-center justify-between gap-3 rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface-2)] p-3.5"
+                >
+                  <div className="flex min-w-0 items-center gap-3">
+                    <img
+                      src={p.images?.[0] || "/images/new-launch.png"}
+                      alt={p.name}
+                      className="h-14 w-14 shrink-0 rounded-xl border border-[var(--admin-border)] object-cover"
+                    />
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--admin-accent)]">
+                          {p.category}
+                        </span>
+                        {p.showOnShelf && (
+                          <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[9px] font-bold text-emerald-500">
+                            3D Shelf
+                          </span>
+                        )}
+                        {p.model3dUrl && (
+                          <span className="rounded-full bg-purple-500/15 px-2 py-0.5 text-[9px] font-bold text-purple-500">
+                            3D Model
+                          </span>
+                        )}
+                        {hasLowStock && (
+                          <span className="rounded-full bg-rose-500/15 px-2 py-0.5 text-[9px] font-bold text-rose-500">
+                            Low Stock
+                          </span>
+                        )}
+                      </div>
+                      <p className="truncate text-sm font-bold">{p.name}</p>
+                      <p className="text-[11px] text-[var(--admin-muted)]">
+                        ₹{Number(p.price).toLocaleString("en-IN")} •{" "}
+                        {p.images?.length || 1} photo(s)
+                        {Array.isArray(p.variants) && p.variants.length > 0
+                          ? ` • ${p.variants
+                              .map((v) => `${v.label}:${v.stock}`)
+                              .join(", ")}`
+                          : ""}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => toggleProductActive(p)}
+                      title={p.active === false ? "Show Live" : "Hide Product"}
+                      className={`cursor-pointer rounded-lg border p-1.5 ${
+                        p.active === false
+                          ? "border-rose-500/35 bg-rose-500/10 text-rose-500"
+                          : "border-emerald-500/35 bg-emerald-500/10 text-emerald-500"
+                      }`}
+                    >
+                      {p.active === false ? (
+                        <EyeOff className="h-3.5 w-3.5" />
+                      ) : (
+                        <Eye className="h-3.5 w-3.5" />
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => toggleShowOnShelf(p)}
+                      title={
+                        p.showOnShelf
+                          ? "Remove from 3D Shelf"
+                          : "Show on 3D Shelf"
+                      }
+                      className={`cursor-pointer rounded-lg border p-1.5 ${
+                        p.showOnShelf
+                          ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-500"
+                          : "border-[var(--admin-border)] bg-[var(--admin-surface)] text-[var(--admin-muted)]"
+                      }`}
+                    >
+                      <BookOpen className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setReviewProduct({ id: p.id, name: p.name })
+                      }
+                      title="Reviews"
+                      className="cursor-pointer rounded-lg border border-[var(--admin-border)] bg-[var(--admin-surface)] p-1.5 text-sky-500"
+                    >
+                      <MessageSquare className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => startEdit(p)}
+                      title="Edit"
+                      className="cursor-pointer rounded-lg border border-[var(--admin-border)] bg-[var(--admin-surface)] p-1.5"
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteProduct(p.id)}
+                      title="Delete"
+                      className="cursor-pointer rounded-lg border border-rose-500/30 bg-rose-500/10 p-1.5 text-rose-500"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {reviewProduct && (
