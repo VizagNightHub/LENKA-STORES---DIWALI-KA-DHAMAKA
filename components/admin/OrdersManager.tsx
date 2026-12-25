@@ -5,6 +5,7 @@ import {
   AlertTriangle,
   Calendar,
   CheckCircle2,
+  Clock,
   Download,
   Lock,
   MessageCircle,
@@ -57,15 +58,24 @@ export interface OrderRecord {
   cancelComment?: string;
   cancelledBy?: string;
   cancelledAt?: unknown;
+  dispatchedAt?: unknown;
   createdAt?: unknown;
   rtoAt?: unknown;
   rtoReason?: string;
   rtoReceived?: boolean;
   restocked?: boolean;
   restockedAt?: unknown;
-  refundStatus?: "REFUND_PENDING" | "REFUNDED" | "NO_REFUND_NEEDED" | string;
+  refundStatus?:
+    | "APPEAL_REVIEW"
+    | "APPEAL_UNDER_PROCESS"
+    | "REFUND_PENDING"
+    | "REFUNDED"
+    | "NO_REFUND_NEEDED"
+    | string;
+  refundPercent?: number;
   refundUtr?: string;
   refundAmount?: number;
+  appealApprovedAt?: unknown;
   refundedAt?: unknown;
 }
 
@@ -144,16 +154,36 @@ function isRtoOrder(order: OrderRecord): boolean {
   return String(order.status || "").toUpperCase() === "RTO";
 }
 
-function needsRefund(order: OrderRecord): boolean {
+function getAutoRefundTier(order: OrderRecord): {
+  pct: number;
+  label: string;
+} {
   const st = String(order.status || "").toUpperCase();
-  const isClosedReturn = st === "CANCELLED" || st === "RTO";
-  if (!isClosedReturn) return false;
+  if (st === "CANCELLED" && String(order.cancelledBy || "").toUpperCase() !== "CUSTOMER") {
+    return { pct: 100, label: "Store cancellation (100%)" };
+  }
+  if (st === "RTO") {
+    return { pct: 60, label: "Doorstep / RTO return (60%)" };
+  }
+  if (order.dispatchedAt || (order.trackingId && order.trackingId.trim())) {
+    return { pct: 80, label: "Post-dispatch cancellation (80%)" };
+  }
+  const orderedAt = toDateObj(order.createdAt);
+  const cancelledAt = toDateObj(order.cancelledAt || order.rtoAt) || new Date();
+  if (orderedAt) {
+    const diffHours = (cancelledAt.getTime() - orderedAt.getTime()) / 3600000;
+    if (diffHours <= 48) {
+      return { pct: 100, label: "Within 48 hrs pre-dispatch (100%)" };
+    }
+  }
+  return { pct: 100, label: "Pre-dispatch guideline (100%)" };
+}
+
+function needsRefundQueue(order: OrderRecord): boolean {
+  const st = String(order.status || "").toUpperCase();
+  if (st !== "CANCELLED" && st !== "RTO") return false;
   const rf = String(order.refundStatus || "").toUpperCase();
-  if (rf === "REFUNDED" || rf === "NO_REFUND_NEEDED") return false;
-  const hasPaidSignal =
-    Boolean(order.utr && String(order.utr).trim()) ||
-    Number(order.totalAmount || 0) > 0;
-  return hasPaidSignal;
+  return rf === "REFUND_PENDING";
 }
 
 function downloadCsv(filename: string, rows: string[][]) {
@@ -207,6 +237,9 @@ export const OrdersManager = ({ orders }: { orders: OrderRecord[] }) => {
   const [dateInputs, setDateInputs] = useState<Record<string, string>>({});
   const [refundUtrInputs, setRefundUtrInputs] = useState<
     Record<string, string>
+  >({});
+  const [refundPctInputs, setRefundPctInputs] = useState<
+    Record<string, number>
   >({});
   const [rtoReasonInputs, setRtoReasonInputs] = useState<
     Record<string, string>
@@ -271,6 +304,10 @@ export const OrdersManager = ({ orders }: { orders: OrderRecord[] }) => {
 
       const updates: Record<string, unknown> = { status: newStatus };
 
+      if (newStatus === "DISPATCHED" && !order.dispatchedAt) {
+        updates.dispatchedAt = new Date().toISOString();
+      }
+
       if (!wasClosed && willCancel) {
         if (!order.restocked) {
           await adjustOrderStock(order.items, 1);
@@ -280,10 +317,9 @@ export const OrdersManager = ({ orders }: { orders: OrderRecord[] }) => {
         updates.cancelledBy = order.cancelledBy || "ADMIN";
         updates.cancelledAt = new Date().toISOString();
         if (!order.refundStatus && Number(order.totalAmount || 0) > 0) {
-          updates.refundStatus = "REFUND_PENDING";
+          updates.refundStatus = "APPEAL_REVIEW";
         }
       } else if (wasClosed && !willCancel && newStatus !== "RTO") {
-        // Reopening an Admin-cancelled or RTO order deducts stock again if it was previously restocked
         if (order.restocked) {
           await adjustOrderStock(order.items, -1);
           updates.restocked = false;
@@ -303,9 +339,7 @@ export const OrdersManager = ({ orders }: { orders: OrderRecord[] }) => {
   };
 
   const handleMarkRto = async (order: OrderRecord) => {
-    const reason = (
-      rtoReasonInputs[order.id] || RTO_REASONS[0]
-    ).trim();
+    const reason = (rtoReasonInputs[order.id] || RTO_REASONS[0]).trim();
     if (
       !confirm(
         `Mark order ${order.orderId || order.id} as RTO?\nReason: ${reason}\n\nNote: Stock will ONLY be restocked after you confirm physical parcel receipt.`
@@ -324,14 +358,67 @@ export const OrdersManager = ({ orders }: { orders: OrderRecord[] }) => {
           order.refundStatus === "REFUNDED" ||
           order.refundStatus === "NO_REFUND_NEEDED"
             ? order.refundStatus
-            : "REFUND_PENDING",
+            : "APPEAL_REVIEW",
       });
       showToast(
         "ok",
-        `Order ${order.orderId || order.id} moved to RTO & Returns.`
+        `Order ${order.orderId || order.id} moved to RTO & Returns for appeal review.`
       );
     } catch {
       showToast("err", "Failed to mark order as RTO.");
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleAppealUnderProcess = async (order: OrderRecord) => {
+    const pct = refundPctInputs[order.id] ?? getAutoRefundTier(order).pct;
+    const refundAmt = Math.round((Number(order.totalAmount || 0) * pct) / 100);
+    setBusyId(order.id);
+    try {
+      await updateDoc(doc(db, "orders", order.id), {
+        refundStatus: "APPEAL_UNDER_PROCESS",
+        refundPercent: pct,
+        refundAmount: refundAmt,
+      });
+      showToast(
+        "ok",
+        `Appeal set to Under Process (${pct}% = ₹${refundAmt.toLocaleString("en-IN")}).`
+      );
+    } catch {
+      showToast("err", "Failed to update appeal status.");
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleApproveAppealToRefund = async (order: OrderRecord) => {
+    const pct =
+      refundPctInputs[order.id] ??
+      order.refundPercent ??
+      getAutoRefundTier(order).pct;
+    const refundAmt = Math.round((Number(order.totalAmount || 0) * pct) / 100);
+    if (
+      !confirm(
+        `Approve cancellation appeal for ${order.orderId || order.id}?\n\nEligible Refund: ${pct}% = ₹${refundAmt.toLocaleString("en-IN")}\nThis moves the order into the Refund Queue (3 working days SLA).`
+      )
+    ) {
+      return;
+    }
+    setBusyId(order.id);
+    try {
+      await updateDoc(doc(db, "orders", order.id), {
+        refundStatus: "REFUND_PENDING",
+        refundPercent: pct,
+        refundAmount: refundAmt,
+        appealApprovedAt: new Date().toISOString(),
+      });
+      showToast(
+        "ok",
+        `Appeal approved! Moved to Refund Queue (₹${refundAmt.toLocaleString("en-IN")}).`
+      );
+    } catch {
+      showToast("err", "Failed to approve appeal.");
     } finally {
       setBusyId(null);
     }
@@ -358,10 +445,7 @@ export const OrdersManager = ({ orders }: { orders: OrderRecord[] }) => {
         restockedAt: new Date().toISOString(),
         ...(isRtoPhysicalConfirm ? { rtoReceived: true } : {}),
       });
-      showToast(
-        "ok",
-        `Stock restored for ${order.orderId || order.id}.`
-      );
+      showToast("ok", `Stock restored for ${order.orderId || order.id}.`);
     } catch {
       showToast("err", "Failed to restore stock.");
     } finally {
@@ -378,17 +462,25 @@ export const OrdersManager = ({ orders }: { orders: OrderRecord[] }) => {
       );
       return;
     }
+    const pct =
+      order.refundPercent ??
+      refundPctInputs[order.id] ??
+      getAutoRefundTier(order).pct;
+    const finalAmt =
+      order.refundAmount ??
+      Math.round((Number(order.totalAmount || 0) * pct) / 100);
     setBusyId(order.id);
     try {
       await updateDoc(doc(db, "orders", order.id), {
         refundStatus: "REFUNDED",
         refundUtr: utr,
-        refundAmount: Number(order.totalAmount || 0),
+        refundPercent: pct,
+        refundAmount: finalAmt,
         refundedAt: new Date().toISOString(),
       });
       showToast(
         "ok",
-        `Refund logged for ${order.orderId || order.id} (UTR: ${utr}).`
+        `Refund logged for ${order.orderId || order.id} (₹${finalAmt.toLocaleString("en-IN")}, UTR: ${utr}).`
       );
     } catch {
       showToast("err", "Failed to log refund.");
@@ -398,11 +490,7 @@ export const OrdersManager = ({ orders }: { orders: OrderRecord[] }) => {
   };
 
   const handleNoRefundNeeded = async (order: OrderRecord) => {
-    if (
-      !confirm(
-        `Mark ${order.orderId || order.id} as "No Refund Needed"?`
-      )
-    ) {
+    if (!confirm(`Mark ${order.orderId || order.id} as "No Refund Needed"?`)) {
       return;
     }
     setBusyId(order.id);
@@ -474,7 +562,10 @@ export const OrdersManager = ({ orders }: { orders: OrderRecord[] }) => {
     () => orders.filter((o) => o.status === "CANCELLED"),
     [orders]
   );
-  const allRtoOrders = useMemo(() => orders.filter(isRtoOrder), [orders]);
+  const allRtoOrders = useMemo(
+    () => orders.filter((o) => isRtoOrder(o) || isCustomerCancelled(o)),
+    [orders]
+  );
   const filteredRtoOrders = useMemo(
     () =>
       allRtoOrders.filter((o) =>
@@ -482,18 +573,33 @@ export const OrdersManager = ({ orders }: { orders: OrderRecord[] }) => {
       ),
     [allRtoOrders, rtoPeriod]
   );
-  const refundQueueOrders = useMemo(() => orders.filter(needsRefund), [orders]);
+  const refundQueueOrders = useMemo(
+    () => orders.filter(needsRefundQueue),
+    [orders]
+  );
 
   const rtoStats = useMemo(() => {
     let value = 0;
     let restocked = 0;
-    let pendingRefund = 0;
+    let pendingAppeal = 0;
     for (const o of filteredRtoOrders) {
       value += Number(o.totalAmount || 0);
       if (o.restocked) restocked += 1;
-      if (needsRefund(o)) pendingRefund += 1;
+      const rf = String(o.refundStatus || "").toUpperCase();
+      if (
+        rf !== "REFUNDED" &&
+        rf !== "NO_REFUND_NEEDED" &&
+        rf !== "REFUND_PENDING"
+      ) {
+        pendingAppeal += 1;
+      }
     }
-    return { count: filteredRtoOrders.length, value, restocked, pendingRefund };
+    return {
+      count: filteredRtoOrders.length,
+      value,
+      restocked,
+      pendingAppeal,
+    };
   }, [filteredRtoOrders]);
 
   const visibleOrders =
@@ -514,28 +620,38 @@ export const OrdersManager = ({ orders }: { orders: OrderRecord[] }) => {
       "Order ID",
       "Customer",
       "Phone",
-      "Amount (INR)",
+      "Order Amount (INR)",
+      "Eligible Refund %",
+      "Refund Amount (INR)",
       "UTR",
-      "RTO Reason",
+      "Reason",
       "Parcel Received",
       "Restocked",
-      "Refund Status",
+      "Appeal / Refund Status",
       "Refund UTR",
-      "RTO Date",
+      "Date",
     ];
-    const rows = filteredRtoOrders.map((o) => [
-      o.orderId || o.id,
-      o.customerName || "",
-      o.phone || "",
-      String(Number(o.totalAmount || 0)),
-      o.utr || "",
-      o.rtoReason || o.cancelReason || "",
-      o.rtoReceived ? "YES" : "NO",
-      o.restocked ? "YES" : "NO",
-      o.refundStatus || "REFUND_PENDING",
-      o.refundUtr || "",
-      formatDate(o.rtoAt || o.cancelledAt || o.createdAt),
-    ]);
+    const rows = filteredRtoOrders.map((o) => {
+      const tier = getAutoRefundTier(o);
+      const pct = o.refundPercent ?? tier.pct;
+      const amt =
+        o.refundAmount ?? Math.round((Number(o.totalAmount || 0) * pct) / 100);
+      return [
+        o.orderId || o.id,
+        o.customerName || "",
+        o.phone || "",
+        String(Number(o.totalAmount || 0)),
+        `${pct}%`,
+        String(amt),
+        o.utr || "",
+        o.rtoReason || o.cancelReason || "",
+        o.rtoReceived ? "YES" : "NO",
+        o.restocked ? "YES" : "NO",
+        o.refundStatus || "APPEAL_REVIEW",
+        o.refundUtr || "",
+        formatDate(o.rtoAt || o.cancelledAt || o.createdAt),
+      ];
+    });
     downloadCsv(`lenka-rto-${rtoPeriod.toLowerCase()}.csv`, [header, ...rows]);
   };
 
@@ -573,7 +689,7 @@ export const OrdersManager = ({ orders }: { orders: OrderRecord[] }) => {
           { id: "PROCESSING", label: `Processing (${processingOrders.length})` },
           { id: "COMPLETED", label: `Completed (${completedOrders.length})` },
           { id: "CANCELLED", label: `Cancelled (${cancelledOrders.length})` },
-          { id: "RTO", label: `RTO & Returns (${allRtoOrders.length})` },
+          { id: "RTO", label: `RTO & Appeals (${allRtoOrders.length})` },
           {
             id: "REFUNDS",
             label: `Refund Queue (${refundQueueOrders.length})`,
@@ -638,7 +754,9 @@ export const OrdersManager = ({ orders }: { orders: OrderRecord[] }) => {
           </div>
           <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
             <div className="rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface-2)] p-3">
-              <p className="text-[11px] text-[var(--admin-muted)]">RTO Orders</p>
+              <p className="text-[11px] text-[var(--admin-muted)]">
+                RTO / Appeals
+              </p>
               <p className="text-lg font-bold text-[var(--admin-text)]">
                 {rtoStats.count}
               </p>
@@ -657,10 +775,10 @@ export const OrdersManager = ({ orders }: { orders: OrderRecord[] }) => {
             </div>
             <div className="rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface-2)] p-3">
               <p className="text-[11px] text-[var(--admin-muted)]">
-                Refund Pending
+                Appeal Review
               </p>
               <p className="text-lg font-bold text-amber-600 dark:text-amber-400">
-                {rtoStats.pendingRefund}
+                {rtoStats.pendingAppeal}
               </p>
             </div>
           </div>
@@ -672,9 +790,10 @@ export const OrdersManager = ({ orders }: { orders: OrderRecord[] }) => {
         <div className="flex items-start gap-2.5 rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4 text-xs text-amber-800 dark:text-amber-200">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
           <p>
-            <strong>Safe Manual Refund Flow:</strong> Verify the original UTR
-            in your slice Bank app, send the refund back to the customer UPI,
-            then paste the <strong>Refund UTR</strong> below and click{" "}
+            <strong>Approved Refund Queue (3 Working Days SLA):</strong> These
+            appeals are approved. Verify the original UTR in slice Bank, send
+            the exact calculated refund amount to the customer&apos;s UPI, then
+            paste the <strong>Refund UTR</strong> and click{" "}
             <strong>Mark Refunded</strong>.
           </p>
         </div>
@@ -693,11 +812,23 @@ export const OrdersManager = ({ orders }: { orders: OrderRecord[] }) => {
             order.status === "DISPATCHED" ||
             order.status === "IN_TRANSIT" ||
             order.status === "CONFIRMED";
-          const showRefundBox =
+
+          const rfStatus = String(order.refundStatus || "").toUpperCase();
+          const autoTier = getAutoRefundTier(order);
+          const selectedPct =
+            refundPctInputs[order.id] ?? order.refundPercent ?? autoTier.pct;
+          const eligibleRefundAmt = Math.round(
+            (Number(order.totalAmount || 0) * selectedPct) / 100
+          );
+
+          const showAppealBox =
             isClosed &&
-            String(order.refundStatus || "").toUpperCase() !== "REFUNDED" &&
-            String(order.refundStatus || "").toUpperCase() !==
-              "NO_REFUND_NEEDED";
+            rfStatus !== "REFUND_PENDING" &&
+            rfStatus !== "REFUNDED" &&
+            rfStatus !== "NO_REFUND_NEEDED";
+          const showRefundBox = isClosed && rfStatus === "REFUND_PENDING";
+
+          const approvalWaMsg = `Hi ${order.customerName || ""}, your cancellation appeal for LENKA STORES order ${order.orderId || order.id} has been APPROVED. Your eligible refund of ₹${eligibleRefundAmt.toLocaleString("en-IN")} (${selectedPct}% per our Cancellation & RTO Policy) will be credited to your original UPI/bank account within 3 working days.`;
 
           return (
             <div
@@ -727,12 +858,22 @@ export const OrdersManager = ({ orders }: { orders: OrderRecord[] }) => {
                         <PackageCheck className="h-3 w-3" /> Restocked
                       </span>
                     )}
-                    {order.refundStatus === "REFUNDED" && (
+                    {rfStatus === "APPEAL_UNDER_PROCESS" && (
+                      <span className="inline-flex items-center gap-1 rounded-full border border-sky-500/40 bg-sky-500/15 px-2.5 py-0.5 text-[10px] font-bold text-sky-600 dark:text-sky-300">
+                        <Clock className="h-3 w-3" /> Appeal Under Process
+                      </span>
+                    )}
+                    {rfStatus === "REFUND_PENDING" && (
+                      <span className="rounded-full border border-amber-500/40 bg-amber-500/15 px-2.5 py-0.5 text-[10px] font-bold text-amber-600 dark:text-amber-300">
+                        Refund Approved ({order.refundPercent ?? selectedPct}%)
+                      </span>
+                    )}
+                    {rfStatus === "REFUNDED" && (
                       <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-bold text-emerald-600 dark:text-emerald-300">
                         Refunded
                       </span>
                     )}
-                    {order.refundStatus === "NO_REFUND_NEEDED" && (
+                    {rfStatus === "NO_REFUND_NEEDED" && (
                       <span className="rounded-full border border-[var(--admin-border)] bg-[var(--admin-surface-2)] px-2.5 py-0.5 text-[10px] font-bold text-[var(--admin-muted)]">
                         No Refund Needed
                       </span>
@@ -826,23 +967,28 @@ export const OrdersManager = ({ orders }: { orders: OrderRecord[] }) => {
                   {order.phone && (
                     <a
                       href={`https://wa.me/91${order.phone.replace(/\D/g, "").slice(-10)}?text=${encodeURIComponent(
-                        `Hi ${order.customerName || ""}, your LENKA STORES order ${
-                          order.orderId || order.id
-                        } status is: ${order.status || "PENDING_VERIFICATION"}${
-                          order.expectedDeliveryDate
-                            ? `. Expected Delivery: ${order.expectedDeliveryDate}`
-                            : ""
-                        }${
-                          order.trackingId
-                            ? `. Courier Tracking ID: ${order.trackingId}`
-                            : ""
-                        }`
+                        rfStatus === "REFUND_PENDING"
+                          ? approvalWaMsg
+                          : `Hi ${order.customerName || ""}, your LENKA STORES order ${
+                              order.orderId || order.id
+                            } status is: ${order.status || "PENDING_VERIFICATION"}${
+                              order.expectedDeliveryDate
+                                ? `. Expected Delivery: ${order.expectedDeliveryDate}`
+                                : ""
+                            }${
+                              order.trackingId
+                                ? `. Courier Tracking ID: ${order.trackingId}`
+                                : ""
+                            }`
                       )}`}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-500"
                     >
-                      <MessageCircle className="h-3.5 w-3.5" /> WhatsApp
+                      <MessageCircle className="h-3.5 w-3.5" />{" "}
+                      {rfStatus === "REFUND_PENDING"
+                        ? "Send Approval Msg"
+                        : "WhatsApp"}
                     </a>
                   )}
 
@@ -868,6 +1014,15 @@ export const OrdersManager = ({ orders }: { orders: OrderRecord[] }) => {
                         : "border-red-500/30 bg-red-500/10 text-red-700 dark:text-red-200"
                     }`}
                   >
+                    <div className="mb-1 flex flex-wrap gap-x-4 gap-y-1 text-[11px] opacity-85">
+                      <span>
+                        <strong>Ordered:</strong> {formatDate(order.createdAt)}
+                      </span>
+                      <span>
+                        <strong>Cancelled / RTO:</strong>{" "}
+                        {formatDate(order.cancelledAt || order.rtoAt)}
+                      </span>
+                    </div>
                     {order.rtoReason && (
                       <p>
                         <strong>RTO Reason:</strong> {order.rtoReason}
@@ -945,7 +1100,6 @@ export const OrdersManager = ({ orders }: { orders: OrderRecord[] }) => {
                   );
                 })}
 
-                {/* Restock Action for Cancelled / RTO */}
                 {isClosed && !order.restocked && (
                   <button
                     type="button"
@@ -954,14 +1108,12 @@ export const OrdersManager = ({ orders }: { orders: OrderRecord[] }) => {
                     className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-sky-500/40 bg-sky-500/15 px-2.5 py-1 text-xs font-semibold text-sky-700 hover:bg-sky-500/25 disabled:opacity-50 dark:text-sky-300"
                   >
                     <RefreshCcw className="h-3 w-3" />
-                    {isRto
-                      ? "Parcel Received & Restock"
-                      : "Restock Items"}
+                    {isRto ? "Parcel Received & Restock" : "Restock Items"}
                   </button>
                 )}
               </div>
 
-              {/* Mark RTO Bar (for active/dispatched orders) */}
+              {/* Mark RTO Bar */}
               {canMarkRto && (
                 <div className="mt-3 flex flex-col gap-2 rounded-xl border border-orange-500/25 bg-orange-500/5 p-2.5 sm:flex-row sm:items-center">
                   <select
@@ -991,12 +1143,79 @@ export const OrdersManager = ({ orders }: { orders: OrderRecord[] }) => {
                 </div>
               )}
 
-              {/* Refund Action Box (for Cancelled / RTO orders) */}
+              {/* Step 1: Appeal Review & Auto Policy Tier Calculator */}
+              {showAppealBox && (
+                <div className="mt-3 space-y-2.5 rounded-xl border border-sky-500/30 bg-sky-500/5 p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="font-bold text-sky-700 dark:text-sky-300">
+                      Appeal Review · Suggested: {autoTier.label}
+                    </span>
+                    <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400">
+                      Eligible Refund: ₹
+                      {eligibleRefundAmt.toLocaleString("en-IN")} ({selectedPct}
+                      %)
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-[11px] font-semibold text-[var(--admin-muted)]">
+                      Policy Tier:
+                    </span>
+                    {[100, 80, 60].map((pct) => (
+                      <button
+                        key={pct}
+                        type="button"
+                        onClick={() =>
+                          setRefundPctInputs((prev) => ({
+                            ...prev,
+                            [order.id]: pct,
+                          }))
+                        }
+                        className={`cursor-pointer rounded-lg border px-2.5 py-1 text-xs font-bold transition ${
+                          selectedPct === pct
+                            ? "border-sky-500 bg-sky-600 text-white"
+                            : "border-[var(--admin-border)] bg-[var(--admin-surface)] text-[var(--admin-muted)]"
+                        }`}
+                      >
+                        {pct}%
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      disabled={busyId === order.id}
+                      onClick={() => handleAppealUnderProcess(order)}
+                      className="cursor-pointer rounded-lg border border-sky-500/40 bg-sky-500/15 px-3 py-1.5 text-xs font-semibold text-sky-700 hover:bg-sky-500/25 disabled:opacity-50 dark:text-sky-300"
+                    >
+                      Under Process
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busyId === order.id}
+                      onClick={() => handleApproveAppealToRefund(order)}
+                      className="cursor-pointer rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
+                    >
+                      Approve Appeal → Refund Queue
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busyId === order.id}
+                      onClick={() => handleNoRefundNeeded(order)}
+                      className="cursor-pointer rounded-lg border border-[var(--admin-border)] bg-[var(--admin-surface-2)] px-3 py-1.5 text-xs font-semibold text-[var(--admin-muted)] hover:text-[var(--admin-text)] disabled:opacity-50"
+                    >
+                      No Refund
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Step 2: Approved Refund Action Box */}
               {showRefundBox && (
                 <div className="mt-3 flex flex-col gap-2 rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 sm:flex-row sm:items-center">
                   <span className="shrink-0 text-xs font-semibold text-amber-700 dark:text-amber-300">
-                    Refund Pending (₹
-                    {Number(order.totalAmount || 0).toLocaleString("en-IN")}):
+                    Refund Due: ₹
+                    {(order.refundAmount ?? eligibleRefundAmt).toLocaleString(
+                      "en-IN"
+                    )}{" "}
+                    ({order.refundPercent ?? selectedPct}%)
                   </span>
                   <input
                     type="text"
