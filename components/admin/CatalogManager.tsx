@@ -14,11 +14,12 @@ import {
   updateDoc,
 } from "firebase/firestore";
 import {
-  AlertTriangle,
+  ArrowRight,
   BarChart3,
   BookOpen,
   Box,
   CheckCircle2,
+  Download,
   Eye,
   EyeOff,
   FolderPlus,
@@ -76,6 +77,18 @@ interface LiveProduct {
   showOnShelf?: boolean;
   active?: boolean;
   fulfillmentType?: string;
+}
+
+interface OrderItemSummary {
+  id?: string;
+  name?: string;
+  quantity?: number;
+  qty?: number;
+}
+
+interface OrderSummaryDoc {
+  status?: string;
+  items?: OrderItemSummary[];
 }
 
 interface CategoryItem {
@@ -168,9 +181,22 @@ function getProductStock(p: LiveProduct): number {
   return p.variants.reduce((sum, v) => sum + (Number(v.stock) || 0), 0);
 }
 
+function downloadStockCsv(filename: string, rows: string[][]) {
+  const esc = (v: string) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const csv = rows.map((r) => r.map(esc).join(",")).join("\n");
+  const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
 export const CatalogManager = () => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [products, setProducts] = useState<LiveProduct[]>([]);
+  const [ordersData, setOrdersData] = useState<OrderSummaryDoc[]>([]);
   const [categoryDocs, setCategoryDocs] = useState<
     Record<string, CategoryDocEntry>
   >({});
@@ -223,6 +249,9 @@ export const CatalogManager = () => {
   const [listFilter, setListFilter] = useState<string>("all");
   const [listSearch, setListSearch] = useState("");
   const [graphFilter, setGraphFilter] = useState<string>("all");
+  const [fullSheetOpen, setFullSheetOpen] = useState(false);
+  const [sheetSearch, setSheetSearch] = useState("");
+  const [sheetLowOnly, setSheetLowOnly] = useState(false);
   const [reviewProduct, setReviewProduct] = useState<{
     id: string;
     name: string;
@@ -263,9 +292,22 @@ export const CatalogManager = () => {
       }
     );
 
+    const unsub3 = onSnapshot(
+      collection(adminDb, "orders"),
+      (snap) => {
+        setOrdersData(
+          snap.docs.map((d) => d.data() as OrderSummaryDoc)
+        );
+      },
+      () => {
+        // Ignore listener error
+      }
+    );
+
     return () => {
       unsub1();
       unsub2();
+      unsub3();
     };
   }, []);
 
@@ -738,54 +780,121 @@ export const CatalogManager = () => {
       ? Math.round(((formMrp - formPrice) / formMrp) * 100)
       : 0;
 
-  const graphProducts =
-    graphFilter === "all"
-      ? products
-      : products.filter((p) => p.category === graphFilter);
-  const totalGraphUnits = graphProducts.reduce(
-    (sum, p) => sum + getProductStock(p),
+  // Compute live per-product stock & order stats
+  const stockMetrics = useMemo(() => {
+    const placedById = new Map<string, number>();
+    const placedByName = new Map<string, number>();
+    const deliveredById = new Map<string, number>();
+    const deliveredByName = new Map<string, number>();
+
+    for (const o of ordersData) {
+      const st = String(o.status || "").toUpperCase();
+      if (st === "CANCELLED" || st === "RTO") continue;
+      if (!Array.isArray(o.items)) continue;
+      const isDeliv = st === "COMPLETED" || st === "DELIVERED";
+
+      for (const it of o.items) {
+        const q = Number(it.quantity ?? it.qty ?? 1) || 0;
+        if (q <= 0) continue;
+        if (it.id) {
+          placedById.set(it.id, (placedById.get(it.id) || 0) + q);
+          if (isDeliv) {
+            deliveredById.set(it.id, (deliveredById.get(it.id) || 0) + q);
+          }
+        }
+        const nKey = String(it.name || "").trim().toLowerCase();
+        if (nKey) {
+          placedByName.set(nKey, (placedByName.get(nKey) || 0) + q);
+          if (isDeliv) {
+            deliveredByName.set(nKey, (deliveredByName.get(nKey) || 0) + q);
+          }
+        }
+      }
+    }
+
+    return products.map((p) => {
+      const left = getProductStock(p);
+      const nKey = p.name.trim().toLowerCase();
+      const placed = placedById.get(p.id) ?? placedByName.get(nKey) ?? 0;
+      const delivered =
+        deliveredById.get(p.id) ?? deliveredByName.get(nKey) ?? 0;
+      const totalStock = left + placed;
+      const hasLowVariant =
+        Array.isArray(p.variants) && p.variants.some((v) => Number(v.stock) < 3);
+      const isLow = left < 3 || hasLowVariant;
+      return {
+        product: p,
+        left,
+        placed,
+        delivered,
+        totalStock,
+        isLow,
+      };
+    });
+  }, [products, ordersData]);
+
+  const filteredStockRows = useMemo(() => {
+    const base =
+      graphFilter === "all"
+        ? stockMetrics
+        : stockMetrics.filter((r) => r.product.category === graphFilter);
+    // Low stock rows float to the top so admin spots them immediately
+    return [...base].sort((a, b) => {
+      if (a.isLow !== b.isLow) return a.isLow ? -1 : 1;
+      return a.left - b.left;
+    });
+  }, [stockMetrics, graphFilter]);
+
+  const totalGraphUnits = filteredStockRows.reduce(
+    (sum, r) => sum + r.left,
     0
   );
+  const lowStockCount = filteredStockRows.filter((r) => r.isLow).length;
+  const previewStockRows = filteredStockRows.slice(0, 8);
 
-  const restockAlerts: {
-    productName: string;
-    category: string;
-    variant: string;
-    stock: number;
-  }[] = [];
-  graphProducts.forEach((p) => {
-    if (Array.isArray(p.variants)) {
-      p.variants.forEach((v) => {
-        if (v.stock < 3) {
-          restockAlerts.push({
-            productName: p.name,
-            category: p.category,
-            variant: v.label,
-            stock: v.stock,
-          });
-        }
-      });
-    }
-  });
-  restockAlerts.sort((a, b) => a.stock - b.stock);
+  const fullSheetRows = useMemo(() => {
+    const q = sheetSearch.trim().toLowerCase();
+    return filteredStockRows.filter((r) => {
+      if (sheetLowOnly && !r.isLow) return false;
+      if (!q) return true;
+      return (
+        r.product.name.toLowerCase().includes(q) ||
+        getCategoryLabel(r.product.category).toLowerCase().includes(q) ||
+        (r.product.sku || "").toLowerCase().includes(q)
+      );
+    });
+  }, [filteredStockRows, sheetSearch, sheetLowOnly]);
 
-  const graphBars =
-    graphFilter === "all"
-      ? allCategorySlugs.map((slug) => {
-          const prods = products.filter((p) => p.category === slug);
-          return {
-            key: slug,
-            label: getCategoryLabel(slug),
-            units: prods.reduce((s, p) => s + getProductStock(p), 0),
-          };
-        })
-      : graphProducts.map((p) => ({
-          key: p.id,
-          label: p.name,
-          units: getProductStock(p),
-        }));
-
-  const maxBarUnits = Math.max(1, ...graphBars.map((b) => b.units));
+  const exportStockCsv = () => {
+    const header = [
+      "S.No",
+      "Category",
+      "Product Name",
+      "SKU",
+      "Price (INR)",
+      "Total Stock",
+      "Orders Placed",
+      "Delivered",
+      "Left",
+      "Status",
+    ];
+    const rows = fullSheetRows.map((r, i) => [
+      String(i + 1),
+      getCategoryLabel(r.product.category),
+      r.product.name,
+      r.product.sku || "",
+      String(Number(r.product.price || 0)),
+      String(r.totalStock),
+      String(r.placed),
+      String(r.delivered),
+      String(r.left),
+      r.left === 0 ? "OUT OF STOCK" : r.isLow ? "LOW STOCK" : "HEALTHY",
+    ]);
+    downloadStockCsv(
+      `lenka-stock-sheet-${new Date().toISOString().slice(0, 10)}.csv`,
+      [header, ...rows]
+    );
+  };
 
   const visibleProducts = products.filter((p) => {
     const matchCat = listFilter === "all" || p.category === listFilter;
@@ -916,16 +1025,16 @@ export const CatalogManager = () => {
         </form>
       </div>
 
-      {/* 2. Digital Stock Monitor & Purchase Advisor */}
+      {/* 2. Digital Stock Monitor (Excel-Style Table, Top 8 Preview + Full Sheet) */}
       <div className="space-y-4 rounded-2xl border border-[var(--admin-border)] bg-[var(--admin-surface)] p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="flex items-center gap-2 text-sm font-bold">
               <BarChart3 className="h-4 w-4 text-[var(--admin-accent)]" />
-              Digital Stock Monitor &amp; Purchase Advisor
+              Digital Stock Monitor
             </h2>
             <p className="text-[11px] text-[var(--admin-muted)]">
-              Filter by category to inspect stock units and restock alerts.
+              Live Excel-style stock sheet. Red rows need restock (&lt; 3 units).
             </p>
           </div>
           <div className="flex flex-wrap gap-1.5">
@@ -961,7 +1070,7 @@ export const CatalogManager = () => {
           <div className="rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface-2)] p-3.5">
             <p className={labelCls}>Products</p>
             <p className="font-mono text-2xl font-bold">
-              {String(graphProducts.length).padStart(2, "0")}
+              {String(filteredStockRows.length).padStart(2, "0")}
             </p>
           </div>
           <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3.5">
@@ -977,59 +1086,105 @@ export const CatalogManager = () => {
               Need Purchase (&lt; 3)
             </p>
             <p className="font-mono text-2xl font-bold text-rose-500">
-              {String(restockAlerts.length).padStart(2, "0")}
+              {String(lowStockCount).padStart(2, "0")}
             </p>
           </div>
         </div>
 
-        <div className="space-y-2">
-          {graphBars.map((bar) => {
-            const pct = Math.round((bar.units / maxBarUnits) * 100);
-            return (
-              <div key={bar.key} className="space-y-1">
-                <div className="flex justify-between text-xs">
-                  <span className="truncate font-medium">{bar.label}</span>
-                  <span className="font-mono font-bold text-[var(--admin-accent)]">
-                    {bar.units} units
-                  </span>
-                </div>
-                <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--admin-surface-2)]">
-                  <div
-                    className="h-full rounded-full bg-[var(--admin-accent)] transition-all duration-500"
-                    style={{ width: `${Math.max(3, pct)}%` }}
-                  />
-                </div>
-              </div>
-            );
-          })}
+        {/* Excel-Style Compact Table (Top 8 Rows) */}
+        <div className="overflow-x-auto rounded-xl border border-[var(--admin-border)]">
+          <table className="w-full text-left text-xs">
+            <thead>
+              <tr className="border-b border-[var(--admin-border)] bg-[var(--admin-surface-2)] text-[10.5px] uppercase tracking-wider text-[var(--admin-muted)]">
+                <th className="px-3 py-2.5 font-bold">S.No</th>
+                <th className="px-3 py-2.5 font-bold">Category</th>
+                <th className="px-3 py-2.5 font-bold">Product Name</th>
+                <th className="px-3 py-2.5 font-bold">Price</th>
+                <th className="px-3 py-2.5 font-bold text-center">Stock</th>
+                <th className="px-3 py-2.5 font-bold text-center">Orders Placed</th>
+                <th className="px-3 py-2.5 font-bold text-center">Delivered</th>
+                <th className="px-3 py-2.5 font-bold text-center">Left</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[var(--admin-border)]">
+              {previewStockRows.length === 0 ? (
+                <tr>
+                  <td
+                    colSpan={8}
+                    className="px-3 py-6 text-center text-xs text-[var(--admin-muted)]"
+                  >
+                    No products found in this category.
+                  </td>
+                </tr>
+              ) : (
+                previewStockRows.map((row, idx) => (
+                  <tr
+                    key={row.product.id}
+                    className={
+                      row.isLow
+                        ? "border-l-4 border-l-rose-500 bg-rose-500/10 text-rose-600 dark:text-rose-300"
+                        : "hover:bg-[var(--admin-surface-2)]/60"
+                    }
+                  >
+                    <td className="px-3 py-2.5 font-mono font-bold">
+                      {idx + 1}
+                    </td>
+                    <td className="px-3 py-2.5 whitespace-nowrap text-[11px] opacity-85">
+                      {getCategoryLabel(row.product.category)}
+                    </td>
+                    <td className="px-3 py-2.5 font-semibold">
+                      <div className="flex items-center gap-2">
+                        <span className="max-w-[210px] truncate">
+                          {row.product.name}
+                        </span>
+                        {row.isLow && (
+                          <span className="shrink-0 rounded-full bg-rose-600 px-2 py-0.5 text-[9px] font-bold uppercase text-white">
+                            {row.left === 0 ? "OUT" : "LOW"}
+                          </span>
+                        )}
+                      </div>
+                    </td>
+                    <td className="px-3 py-2.5 font-mono font-semibold">
+                      ₹{Number(row.product.price || 0).toLocaleString("en-IN")}
+                    </td>
+                    <td className="px-3 py-2.5 text-center font-mono">
+                      {row.totalStock}
+                    </td>
+                    <td className="px-3 py-2.5 text-center font-mono">
+                      {row.placed}
+                    </td>
+                    <td className="px-3 py-2.5 text-center font-mono text-emerald-600 dark:text-emerald-400">
+                      {row.delivered}
+                    </td>
+                    <td
+                      className={`px-3 py-2.5 text-center font-mono font-bold ${
+                        row.isLow
+                          ? "text-rose-600 dark:text-rose-400"
+                          : "text-[var(--admin-text)]"
+                      }`}
+                    >
+                      {row.left}
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
         </div>
 
-        <div className="rounded-xl border border-amber-400/40 bg-amber-500/10 p-3.5">
-          <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-amber-500">
-            <AlertTriangle className="h-3.5 w-3.5" />
-            Next Purchase Advisor
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-[11px] text-[var(--admin-muted)]">
+            Showing top {previewStockRows.length} of {filteredStockRows.length}{" "}
+            product(s) (low-stock items shown first).
           </p>
-          {restockAlerts.length === 0 ? (
-            <p className="mt-1 text-xs font-medium text-emerald-500">
-              All sizes and colours in this view have healthy stock (3+ units).
-            </p>
-          ) : (
-            <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-              {restockAlerts.slice(0, 6).map((r, i) => (
-                <div
-                  key={`${r.productName}-${r.variant}-${i}`}
-                  className="flex items-center justify-between rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-1.5 text-xs"
-                >
-                  <span className="truncate font-semibold">
-                    {r.productName} ({r.variant})
-                  </span>
-                  <span className="ml-2 shrink-0 font-mono font-bold text-rose-500">
-                    {r.stock === 0 ? "0 LEFT" : `${r.stock} left`}
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
+          <button
+            type="button"
+            onClick={() => setFullSheetOpen(true)}
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[var(--admin-accent)] px-4 py-2 text-xs font-bold text-[var(--admin-accent-text)] transition hover:opacity-90"
+          >
+            View Full Stock Sheet ({filteredStockRows.length})
+            <ArrowRight className="h-3.5 w-3.5" />
+          </button>
         </div>
       </div>
 
@@ -1785,6 +1940,187 @@ export const CatalogManager = () => {
           </div>
         )}
       </div>
+
+      {/* Dedicated Full Stock Sheet Modal (Scales cleanly for 100+ products) */}
+      {fullSheetOpen && (
+        <div
+          onClick={() => setFullSheetOpen(false)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3 sm:p-6"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="flex max-h-[92vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-[var(--admin-border)] bg-[var(--admin-surface)] shadow-2xl"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--admin-border)] p-4 sm:p-5">
+              <div>
+                <h3 className="flex items-center gap-2 text-base font-bold">
+                  <BarChart3 className="h-4 w-4 text-[var(--admin-accent)]" />
+                  Full Digital Stock Sheet ({fullSheetRows.length} Products)
+                </h3>
+                <p className="text-[11px] text-[var(--admin-muted)]">
+                  Complete live inventory ledger. Red rows highlight items below 3 units.
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={exportStockCsv}
+                  disabled={fullSheetRows.length === 0}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[var(--admin-accent)] px-3.5 py-2 text-xs font-bold text-[var(--admin-accent-text)] disabled:opacity-50"
+                >
+                  <Download className="h-3.5 w-3.5" /> Export Excel / CSV
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFullSheetOpen(false)}
+                  className="cursor-pointer rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface-2)] p-2 text-[var(--admin-text)] hover:border-rose-500/40 hover:text-rose-500"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+
+            <div className="space-y-3 border-b border-[var(--admin-border)] p-4">
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative min-w-[220px] flex-1">
+                  <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--admin-muted)]" />
+                  <input
+                    value={sheetSearch}
+                    onChange={(e) => setSheetSearch(e.target.value)}
+                    placeholder="Search product name, category, or SKU..."
+                    className="w-full rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface-2)] py-2 pl-8 pr-3 text-xs outline-none"
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSheetLowOnly((v) => !v)}
+                  className={`cursor-pointer rounded-xl border px-3 py-2 text-xs font-bold transition ${
+                    sheetLowOnly
+                      ? "border-rose-500 bg-rose-600 text-white"
+                      : "border-rose-500/35 bg-rose-500/10 text-rose-500"
+                  }`}
+                >
+                  Low Stock Only ({lowStockCount})
+                </button>
+              </div>
+
+              <div className="flex flex-wrap gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setGraphFilter("all")}
+                  className={`cursor-pointer rounded-full px-3 py-1 text-[11px] font-bold transition ${
+                    graphFilter === "all"
+                      ? "bg-[var(--admin-accent)] text-[var(--admin-accent-text)]"
+                      : "border border-[var(--admin-border)] bg-[var(--admin-surface-2)] text-[var(--admin-muted)]"
+                  }`}
+                >
+                  All
+                </button>
+                {allCategorySlugs.map((slug) => (
+                  <button
+                    key={slug}
+                    type="button"
+                    onClick={() => setGraphFilter(slug)}
+                    className={`cursor-pointer rounded-full px-3 py-1 text-[11px] font-bold transition ${
+                      graphFilter === slug
+                        ? "bg-[var(--admin-accent)] text-[var(--admin-accent-text)]"
+                        : "border border-[var(--admin-border)] bg-[var(--admin-surface-2)] text-[var(--admin-muted)]"
+                    }`}
+                  >
+                    {getCategoryLabel(slug)}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex-1 overflow-auto p-4">
+              <table className="w-full text-left text-xs">
+                <thead className="sticky top-0 z-10 bg-[var(--admin-surface-2)] text-[10.5px] uppercase tracking-wider text-[var(--admin-muted)]">
+                  <tr className="border-b border-[var(--admin-border)]">
+                    <th className="px-3 py-2.5 font-bold">S.No</th>
+                    <th className="px-3 py-2.5 font-bold">Category</th>
+                    <th className="px-3 py-2.5 font-bold">Product Name</th>
+                    <th className="px-3 py-2.5 font-bold">Price</th>
+                    <th className="px-3 py-2.5 font-bold text-center">Stock</th>
+                    <th className="px-3 py-2.5 font-bold text-center">Orders Placed</th>
+                    <th className="px-3 py-2.5 font-bold text-center">Delivered</th>
+                    <th className="px-3 py-2.5 font-bold text-center">Left</th>
+                    <th className="px-3 py-2.5 font-bold">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--admin-border)]">
+                  {fullSheetRows.length === 0 ? (
+                    <tr>
+                      <td
+                        colSpan={9}
+                        className="px-3 py-8 text-center text-xs text-[var(--admin-muted)]"
+                      >
+                        No matching products found.
+                      </td>
+                    </tr>
+                  ) : (
+                    fullSheetRows.map((row, idx) => (
+                      <tr
+                        key={row.product.id}
+                        className={
+                          row.isLow
+                            ? "border-l-4 border-l-rose-500 bg-rose-500/10 text-rose-600 dark:text-rose-300"
+                            : "hover:bg-[var(--admin-surface-2)]/60"
+                        }
+                      >
+                        <td className="px-3 py-2.5 font-mono font-bold">
+                          {idx + 1}
+                        </td>
+                        <td className="px-3 py-2.5 whitespace-nowrap text-[11px] opacity-85">
+                          {getCategoryLabel(row.product.category)}
+                        </td>
+                        <td className="px-3 py-2.5 font-semibold">
+                          {row.product.name}
+                        </td>
+                        <td className="px-3 py-2.5 font-mono font-semibold">
+                          ₹
+                          {Number(row.product.price || 0).toLocaleString(
+                            "en-IN"
+                          )}
+                        </td>
+                        <td className="px-3 py-2.5 text-center font-mono">
+                          {row.totalStock}
+                        </td>
+                        <td className="px-3 py-2.5 text-center font-mono">
+                          {row.placed}
+                        </td>
+                        <td className="px-3 py-2.5 text-center font-mono text-emerald-600 dark:text-emerald-400">
+                          {row.delivered}
+                        </td>
+                        <td className="px-3 py-2.5 text-center font-mono font-bold">
+                          {row.left}
+                        </td>
+                        <td className="px-3 py-2.5">
+                          <span
+                            className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                              row.left === 0
+                                ? "bg-rose-600 text-white"
+                                : row.isLow
+                                  ? "bg-rose-500/20 text-rose-600 dark:text-rose-300"
+                                  : "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+                            }`}
+                          >
+                            {row.left === 0
+                              ? "OUT OF STOCK"
+                              : row.isLow
+                                ? "LOW STOCK"
+                                : "OK"}
+                          </span>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
 
       {reviewProduct && (
         <ProductReviewsModal
