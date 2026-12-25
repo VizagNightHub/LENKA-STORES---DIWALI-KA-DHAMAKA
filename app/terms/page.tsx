@@ -9,7 +9,7 @@ interface LegalSection {
   bullets?: string[];
 }
 
-const LAST_UPDATED = "December 24, 2026";
+const LAST_UPDATED = "December 25, 2026";
 
 const SECTIONS: LegalSection[] = [
   {
@@ -87,14 +87,17 @@ const SECTIONS: LegalSection[] = [
   {
     id: "cancellations",
     number: "07",
-    title: "Order Cancellations & Refunds",
+    title: "Order Cancellations, RTO & Refund Policy",
     paragraphs: [
-      "Customers may request order cancellation before delivery directly inside My Orders or by contacting our WhatsApp support desk with their Order ID.",
+      "Customers may request order cancellation directly inside My Orders or through our in-site Live Support Chat (/help) with their Order ID. Because prepaid orders trigger packing, courier booking, and reverse-logistics (RTO) costs, refunds are governed by the stage at which cancellation occurs:",
     ],
     bullets: [
-      "Because all orders are prepaid via UPI, approved refunds are transferred back to the source UPI ID (or verified UPI ID provided in the cancellation note).",
-      "Cancelled or unverified orders are processed for refund within 3–5 business days after verification.",
-      "Once an order is already dispatched, cancellation approval depends on courier interception and any non-recoverable transit charges.",
+      "Within 48 hours of Order Confirmation (Before Dispatch): 100% refund of the verified order amount.",
+      "After Order Dispatch (In Transit): 80% refund (20% deducted towards courier, packing, and reverse-transit handling charges).",
+      "At Delivery / Doorstep Cancellation or Unanswered Delivery Calls (RTO): 60% refund (40% deducted towards two-way freight, courier penalties, and RTO return handling).",
+      "Cancellation Appeal & Verification: Every cancellation request first enters 'Appeal Under Process' while our team checks order timestamps, guidelines, and confirms RTO parcel status with the delivery partner.",
+      "Refund Timeline: Once your cancellation appeal is approved and you receive the confirmation message/email, the eligible refund amount is credited back to your original UPI ID or bank account within 3 working days.",
+      "Orders cancelled directly by LENKA STORES (e.g., stock-out or unserviceable pincode) always receive a 100% refund.",
     ],
   },
   {
@@ -105,7 +108,7 @@ const SECTIONS: LegalSection[] = [
       "Every shipment undergoes inspection prior to dispatch. If you receive a damaged, defective, incomplete, or incorrect Fashion Wear, Electronics, or New Launch item, please report it within 48 hours of delivery.",
     ],
     bullets: [
-      "Send your Order ID and a continuous, unedited unboxing video clearly displaying the sealed shipping label and product condition to WhatsApp (+91 89776 27028).",
+      "Submit your Order ID and a continuous, unedited unboxing video clearly displaying the sealed shipping label and product condition via our Live Support Chat (/help) or support email.",
       "Eligible verified claims are resolved with a replacement or proportional refund based on stock availability.",
       "Claims raised after 48 hours of delivery or without clear proof cannot be guaranteed. Opened or partially used festive combos are non-returnable for safety reasons.",
     ],
@@ -182,7 +185,28 @@ const SECTIONS: LegalSection[] = [
     title: "Policy Updates & Grievance Redressal",
     paragraphs: [
       "We may update these Terms, Shipping & Refund Policies periodically to reflect new product categories, operational workflows, or legal compliance changes. Updated policies become effective immediately upon publication.",
-      "For unresolved order complaints, refund follow-ups, or legal/compliance notices, please contact our designated Grievance Redressal desk below.",
+      "In accordance with the Consumer Protection (E-Commerce) Rules, 2020, all grievances submitted to our Grievance Redressal desk are acknowledged within 48 hours and resolved within 1 month from receipt.",
+    ],
+  },
+  {
+    id: "rto-abuse",
+    number: "17",
+    title: "Repeat Cancellations & RTO Misuse",
+    paragraphs: [
+      "To protect honest buyers and keep product prices fair, LENKA STORES tracks repeated doorstep refusals, unreachable delivery attempts, and habitual post-dispatch cancellations.",
+    ],
+    bullets: [
+      "Accounts with repeated RTOs or false cancellation claims may be temporarily restricted or permanently suspended from placing new orders.",
+      "Any undisputed losses caused by intentionally wrong addresses or refusal to accept verified shipments remain subject to the applicable RTO deductions outlined in Section 07.",
+    ],
+  },
+  {
+    id: "severability",
+    number: "18",
+    title: "Severability & Entire Agreement",
+    paragraphs: [
+      "If any provision of these Terms is held to be invalid or unenforceable under applicable law, that provision shall be modified or severed only to the extent necessary, and all remaining provisions shall continue in full force and effect.",
+      "These Terms, together with our Privacy Policy and order checkout disclosures, constitute the entire agreement between you and LENKA STORES regarding your purchase.",
     ],
   },
 ];
@@ -191,7 +215,7 @@ export default function TermsPage() {
   return (
     <main className="min-h-screen bg-[#101316] px-4 py-10 pb-24 text-[#F8F6FA] sm:px-8">
       <div className="mx-auto max-w-5xl space-y-8">
-        {/* Original Top Header */}
+        {/* Top Header */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <LenkaLogo compact />
           <Link
@@ -202,7 +226,7 @@ export default function TermsPage() {
           </Link>
         </div>
 
-        {/* Original Heading */}
+        {/* Heading */}
         <div>
           <p className="text-xs font-semibold uppercase tracking-[0.25em] text-[#C4B8CC]">
             Policies
@@ -212,12 +236,13 @@ export default function TermsPage() {
           </h1>
           <p className="mt-3 max-w-2xl text-sm leading-relaxed text-[#C4B8CC] sm:text-base">
             Comprehensive buyer protections, prepaid UPI verification standards,
-            regional shipping guidelines, and grievance support terms for LENKA
-            STORES (a Lenka Ventures company).
+            tiered cancellation/RTO refund rules, regional shipping guidelines,
+            and grievance support terms for LENKA STORES (a Lenka Ventures
+            company).
           </p>
         </div>
 
-        {/* NEW: Policy Quick Metadata Strip */}
+        {/* Policy Quick Metadata Strip */}
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4">
           <div className="rounded-2xl border-2 border-[#472847] bg-[#2E1A2E] p-4">
             <p className="text-[11px] uppercase tracking-wider text-[#C4B8CC]">
@@ -233,9 +258,9 @@ export default function TermsPage() {
           </div>
           <div className="rounded-2xl border-2 border-[#472847] bg-[#2E1A2E] p-4">
             <p className="text-[11px] uppercase tracking-wider text-[#C4B8CC]">
-              Refund Timeline
+              Approved Refund Time
             </p>
-            <p className="mt-1 text-sm font-bold text-[#F8F6FA]">3–5 Business Days</p>
+            <p className="mt-1 text-sm font-bold text-[#F8F6FA]">3 Working Days</p>
           </div>
           <div className="rounded-2xl border-2 border-[#472847] bg-[#2E1A2E] p-4">
             <p className="text-[11px] uppercase tracking-wider text-[#C4B8CC]">
@@ -245,7 +270,7 @@ export default function TermsPage() {
           </div>
         </div>
 
-        {/* Original Summary Card (Preserved Verbatim) */}
+        {/* Summary Card */}
         <div className="rounded-3xl border-2 border-[#472847] bg-[#2E1A2E] p-6 shadow-[0_10px_30px_rgba(43,11,61,0.28)] sm:p-8">
           <p className="mb-4 text-[11px] font-semibold uppercase tracking-[0.22em] text-[#C4B8CC]">
             Key Policy Summary
@@ -268,16 +293,22 @@ export default function TermsPage() {
               rejected.
             </li>
             <li>
-              <strong className="text-[#F8F6FA]">Returns &amp; Refunds:</strong>{" "}
-              Damaged or wrong electronics/fashion items must be reported on
-              WhatsApp (+91 89776 27028) within 48 hours of delivery with an
-              unboxing video. Cancelled or unverified orders are refunded to the
-              source UPI ID within 3–5 business days.
+              <strong className="text-[#F8F6FA]">
+                Tiered Cancellations &amp; Refunds:
+              </strong>{" "}
+              Within 48 hours of confirmation (before dispatch) ={" "}
+              <strong className="text-[#F8F6FA]">100% refund</strong>; after
+              dispatch = <strong className="text-[#F8F6FA]">80% refund</strong>;
+              doorstep cancellation / unanswered calls (RTO) ={" "}
+              <strong className="text-[#F8F6FA]">60% refund</strong>. After
+              cancellation appeal approval confirmation, refunds are credited to
+              your original UPI/bank within{" "}
+              <strong className="text-[#F8F6FA]">3 working days</strong>.
             </li>
           </ul>
         </div>
 
-        {/* NEW: Detailed Legal Clauses + Sticky Quick Navigation */}
+        {/* Detailed Legal Clauses + Sticky Quick Navigation */}
         <div className="grid gap-8 lg:grid-cols-12">
           <aside className="hidden lg:col-span-3 lg:block">
             <div className="sticky top-6 rounded-2xl border-2 border-[#472847] bg-[#2E1A2E] p-4">
@@ -331,7 +362,7 @@ export default function TermsPage() {
               </section>
             ))}
 
-            {/* NEW: Grievance Redressal & Support Card */}
+            {/* Grievance Redressal & Support Card */}
             <section className="rounded-3xl border-2 border-[#472847] bg-gradient-to-br from-[#2B0B3D] to-[#2E1A2E] p-6 sm:p-8">
               <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-[#C4B8CC]">
                 Grievance Redressal &amp; Official Support
@@ -352,19 +383,17 @@ export default function TermsPage() {
                     Hyderabad &amp; Visakhapatnam
                   </p>
                 </div>
-                <a
-                  href="https://wa.me/918977627028"
-                  target="_blank"
-                  rel="noreferrer"
+                <Link
+                  href="/help"
                   className="rounded-xl border border-[#472847] bg-[#101316]/50 p-3.5 transition hover:border-[#C4B8CC]"
                 >
                   <p className="text-[10px] uppercase tracking-wider text-[#C4B8CC]">
-                    WhatsApp Support
+                    Live Support Chat
                   </p>
                   <p className="mt-1 font-semibold text-[#F8F6FA]">
-                    +91 89776 27028
+                    Open Help Desk (/help)
                   </p>
-                </a>
+                </Link>
                 <a
                   href="mailto:vardhansai8116@gmail.com"
                   className="rounded-xl border border-[#472847] bg-[#101316]/50 p-3.5 transition hover:border-[#C4B8CC]"
