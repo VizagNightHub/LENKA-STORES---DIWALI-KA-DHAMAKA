@@ -3,7 +3,9 @@
 import {
   addDoc,
   collection,
+  deleteDoc,
   doc,
+  getDocs,
   onSnapshot,
   orderBy,
   query,
@@ -20,6 +22,7 @@ import {
   Package,
   Send,
   Star,
+  Trash2,
   Truck,
   User,
   X,
@@ -326,6 +329,38 @@ export function CustomerCareDesk({
     });
   };
 
+  const deleteTicket = async (ticketId: string, label: string) => {
+    if (
+      !window.confirm(
+        `Delete support chat "${label}" and all messages inside it permanently?`
+      )
+    ) {
+      return;
+    }
+    try {
+      const msgSnap = await getDocs(
+        collection(db, "support_chats", ticketId, "messages")
+      );
+      await Promise.all(msgSnap.docs.map((m) => deleteDoc(m.ref)));
+      await deleteDoc(doc(db, "support_chats", ticketId));
+      if (selectedId === ticketId) {
+        setSelectedId(null);
+      }
+    } catch {
+      // Ignore error
+    }
+  };
+
+  const deleteMessage = async (msgId: string) => {
+    if (!selectedId) return;
+    if (!window.confirm("Delete this message from chat?")) return;
+    try {
+      await deleteDoc(doc(db, "support_chats", selectedId, "messages", msgId));
+    } catch {
+      // Ignore error
+    }
+  };
+
   return (
     <>
       <div className="grid min-h-[660px] gap-4 lg:grid-cols-12">
@@ -362,52 +397,66 @@ export function CustomerCareDesk({
                   t.unreadForAdmin || t.unreadAdmin || t.alertPending
                 );
                 return (
-                  <button
+                  <div
                     key={t.id}
-                    type="button"
-                    onClick={() => setSelectedId(t.id)}
-                    className={`flex w-full cursor-pointer items-start gap-2.5 p-3 text-left transition ${
+                    className={`flex items-start gap-2 p-3 transition ${
                       isSelected
                         ? "bg-[var(--admin-surface-2)]"
                         : "hover:bg-[var(--admin-surface-2)]/60"
                     }`}
                   >
-                    <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[var(--admin-border)] bg-[var(--admin-surface-2)]">
-                      {t.customerPhoto ? (
-                        <img
-                          src={t.customerPhoto}
-                          alt={t.customerName || "User"}
-                          className="h-full w-full object-cover"
-                        />
-                      ) : (
-                        <User className="h-4 w-4 text-[var(--admin-muted)]" />
-                      )}
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-1">
-                        <p className="truncate text-xs font-bold text-[var(--admin-text)]">
-                          {t.customerName || "Guest Shopper"}
+                    <button
+                      type="button"
+                      onClick={() => setSelectedId(t.id)}
+                      className="flex flex-1 min-w-0 cursor-pointer items-start gap-2.5 text-left"
+                    >
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[var(--admin-border)] bg-[var(--admin-surface-2)]">
+                        {t.customerPhoto ? (
+                          <img
+                            src={t.customerPhoto}
+                            alt={t.customerName || "User"}
+                            className="h-full w-full object-cover"
+                          />
+                        ) : (
+                          <User className="h-4 w-4 text-[var(--admin-muted)]" />
+                        )}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-1">
+                          <p className="truncate text-xs font-bold text-[var(--admin-text)]">
+                            {t.customerName || "Guest Shopper"}
+                          </p>
+                          {hasUnread && (
+                            <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-500" />
+                          )}
+                        </div>
+                        <p className="mt-0.5 truncate text-[11px] text-[var(--admin-muted)]">
+                          {t.lastMessage || "No messages"}
                         </p>
-                        {hasUnread && (
-                          <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-500" />
-                        )}
-                      </div>
-                      <p className="mt-0.5 truncate text-[11px] text-[var(--admin-muted)]">
-                        {t.lastMessage || "No messages"}
-                      </p>
-                      <div className="mt-1.5 flex flex-wrap items-center gap-1">
-                        {t.needsHuman && (
-                          <span className="inline-flex items-center gap-0.5 rounded bg-rose-500/20 px-1.5 py-0.5 text-[9px] font-bold text-rose-400 border border-rose-500/40">
-                            <AlertTriangle className="h-2.5 w-2.5" />
-                            LIVE ALERT
+                        <div className="mt-1.5 flex flex-wrap items-center gap-1">
+                          {t.needsHuman && (
+                            <span className="inline-flex items-center gap-0.5 rounded bg-rose-500/20 px-1.5 py-0.5 text-[9px] font-bold text-rose-400 border border-rose-500/40">
+                              <AlertTriangle className="h-2.5 w-2.5" />
+                              LIVE ALERT
+                            </span>
+                          )}
+                          <span className="rounded border border-[var(--admin-warning-border)] bg-[var(--admin-warning-bg)] px-1.5 py-0.5 text-[9px] font-bold text-[var(--admin-warning-text)]">
+                            {t.issueType || t.lastTopic || "GENERAL"}
                           </span>
-                        )}
-                        <span className="rounded border border-[var(--admin-warning-border)] bg-[var(--admin-warning-bg)] px-1.5 py-0.5 text-[9px] font-bold text-[var(--admin-warning-text)]">
-                          {t.issueType || t.lastTopic || "GENERAL"}
-                        </span>
+                        </div>
                       </div>
-                    </div>
-                  </button>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        deleteTicket(t.id, t.customerName || "Guest Shopper")
+                      }
+                      title="Delete chat"
+                      className="shrink-0 cursor-pointer rounded-lg p-1.5 text-rose-400 hover:bg-rose-500/15"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
                 );
               })
             )}
@@ -432,14 +481,30 @@ export function CustomerCareDesk({
                     {activeTicket.sourcePage || activeTicket.pagePath || "/help"}
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={markResolved}
-                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[var(--admin-success-border)] bg-[var(--admin-success-bg)] px-3 py-1.5 text-xs font-bold text-[var(--admin-success-text)]"
-                >
-                  <CheckCircle2 className="h-3.5 w-3.5" />
-                  Mark Resolved
-                </button>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={markResolved}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[var(--admin-success-border)] bg-[var(--admin-success-bg)] px-3 py-1.5 text-xs font-bold text-[var(--admin-success-text)]"
+                  >
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    Mark Resolved
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      deleteTicket(
+                        activeTicket.id,
+                        activeTicket.customerName || "Guest Shopper"
+                      )
+                    }
+                    title="Delete entire chat"
+                    className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-rose-500/40 bg-rose-500/10 px-2.5 py-1.5 text-xs font-bold text-rose-400 hover:bg-rose-500/20"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    Delete
+                  </button>
+                </div>
               </div>
 
               <div className="flex-1 space-y-2.5 overflow-y-auto bg-[var(--admin-surface-2)]/40 p-4 text-xs">
@@ -462,16 +527,26 @@ export function CustomerCareDesk({
                                 : "border border-[var(--admin-border)] bg-[var(--admin-surface)] text-[var(--admin-text)]"
                         }`}
                       >
-                        <p className="mb-1 flex items-center gap-1 text-[9.5px] font-bold uppercase tracking-wider opacity-75">
-                          {role === "NOTE" && <Lock className="h-2.5 w-2.5" />}
-                          {role === "NOTE"
-                            ? "Internal Team Note (Hidden)"
-                            : role === "ADMIN"
-                              ? m.senderName || "LENKA Team"
-                              : role === "BOT"
-                                ? "GANI Assistant"
-                                : activeTicket.customerName || "Customer"}
-                        </p>
+                        <div className="mb-1 flex items-center justify-between gap-3">
+                          <p className="flex items-center gap-1 text-[9.5px] font-bold uppercase tracking-wider opacity-75">
+                            {role === "NOTE" && <Lock className="h-2.5 w-2.5" />}
+                            {role === "NOTE"
+                              ? "Internal Team Note (Hidden)"
+                              : role === "ADMIN"
+                                ? m.senderName || "LENKA Team"
+                                : role === "BOT"
+                                  ? "GANI Assistant"
+                                  : activeTicket.customerName || "Customer"}
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => deleteMessage(m.id)}
+                            title="Delete message"
+                            className="cursor-pointer opacity-60 hover:opacity-100 text-rose-400"
+                          >
+                            <Trash2 className="h-3 w-3" />
+                          </button>
+                        </div>
 
                         {m.imageUrl && (
                           <button
