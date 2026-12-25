@@ -154,6 +154,8 @@ export default function CheckoutPage() {
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [altPhone, setAltPhone] = useState("");
+  const [customerEmail, setCustomerEmail] = useState("");
+  const [acceptedPolicy, setAcceptedPolicy] = useState(false);
   const [pincode, setPincode] = useState("");
   const [state, setState] = useState<string>(STORE_CONFIG.supportedStates[0]);
   const [district, setDistrict] = useState("");
@@ -220,6 +222,9 @@ export default function CheckoutPage() {
 
     const unsubAuth = onAuthStateChanged(auth, async (u) => {
       if (!u) return;
+      if (u.email && !u.email.endsWith("@users.lenkastore.in")) {
+        setCustomerEmail((prev) => prev || u.email || "");
+      }
       try {
         const snap = await getDoc(doc(db, "customers", u.uid));
         if (snap.exists()) {
@@ -227,6 +232,9 @@ export default function CheckoutPage() {
           const d = snap.data();
           if (d.name) setName((prev) => prev || d.name);
           if (d.phone) setPhone((prev) => prev || d.phone);
+          if (d.email && !String(d.email).endsWith("@users.lenkastore.in")) {
+            setCustomerEmail((prev) => prev || String(d.email));
+          }
           if (d.pincode) setPincode((prev) => prev || d.pincode);
           if (d.state && STORE_CONFIG.supportedStates.includes(d.state)) {
             setState(d.state);
@@ -504,12 +512,18 @@ export default function CheckoutPage() {
     setError("");
 
     const cleanUtr = utr.trim();
+    const cleanEmail = customerEmail.trim().toLowerCase();
+
     if (!name.trim() || !/^\d{10}$/.test(phone.trim())) {
       setError("Enter your full name and a valid 10-digit mobile number.");
       return;
     }
     if (altPhone.trim() && !/^\d{10}$/.test(altPhone.trim())) {
       setError("Alternative mobile number must be 10 digits.");
+      return;
+    }
+    if (cleanEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setError("Enter a valid email address or leave Email blank.");
       return;
     }
     if (!deliveryInfo.valid) {
@@ -526,6 +540,10 @@ export default function CheckoutPage() {
     }
     if (!screenshot) {
       setError("Please upload your UPI payment screenshot.");
+      return;
+    }
+    if (!acceptedPolicy) {
+      setError("Please accept the Terms & Cancellation/RTO Refund Policy to continue.");
       return;
     }
 
@@ -588,6 +606,8 @@ export default function CheckoutPage() {
           stateCode,
           customerUid: customerUid || null,
           customerName: name.trim(),
+          customerEmail: cleanEmail || null,
+          email: cleanEmail || null,
           phone: phone.trim(),
           altPhone: altPhone.trim() || null,
           pincode: pincode.trim(),
@@ -599,6 +619,7 @@ export default function CheckoutPage() {
           address: address.trim(),
           geoLat: geoCoords ? geoCoords.lat : null,
           geoLng: geoCoords ? geoCoords.lng : null,
+          acceptedPolicyAt: serverTimestamp(),
           items: cart.map((c) => ({
             id: c.id,
             name: c.name,
@@ -938,6 +959,19 @@ export default function CheckoutPage() {
                       className={inputCls}
                     />
                   </div>
+                </div>
+
+                <div>
+                  <label className={labelCls}>
+                    Email for Order &amp; Refund Updates (Optional)
+                  </label>
+                  <input
+                    type="email"
+                    placeholder="e.g. yourname@gmail.com"
+                    value={customerEmail}
+                    onChange={(e) => setCustomerEmail(e.target.value)}
+                    className={inputCls}
+                  />
                 </div>
 
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -1295,6 +1329,27 @@ export default function CheckoutPage() {
                   </div>
                 )}
               </div>
+
+              {/* Policy Consent Checkbox */}
+              <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-[#472847] bg-[#101316]/80 p-3 text-[11px] leading-relaxed text-[#C4B8CC]">
+                <input
+                  type="checkbox"
+                  checked={acceptedPolicy}
+                  onChange={(e) => setAcceptedPolicy(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 shrink-0 accent-amber-400"
+                />
+                <span>
+                  I agree to the{" "}
+                  <Link
+                    href="/terms"
+                    target="_blank"
+                    className="font-semibold text-amber-300 underline"
+                  >
+                    Terms &amp; Cancellation/RTO Policy
+                  </Link>{" "}
+                  (100% pre-dispatch • 80% post-dispatch • 60% doorstep/RTO).
+                </span>
+              </label>
 
               {error && (
                 <p className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs font-medium text-rose-300">
