@@ -1,5 +1,9 @@
 import { getApp, getApps, initializeApp } from "firebase/app";
-import { getAuth } from "firebase/auth";
+import {
+  browserLocalPersistence,
+  getAuth,
+  setPersistence,
+} from "firebase/auth";
 import { getFirestore } from "firebase/firestore";
 import { getStorage } from "firebase/storage";
 
@@ -29,3 +33,9 @@ const adminApp = getApps().some((a) => a.name === "lenka-admin-ops")
 
 export const adminDb = getFirestore(adminApp);
 export const adminAuth = getAuth(adminApp);
+
+// Lock both sessions to persistent browser storage
+if (typeof window !== "undefined") {
+  setPersistence(auth, browserLocalPersistence).catch(() => {});
+  setPersistence(adminAuth, browserLocalPersistence).catch(() => {});
+}
