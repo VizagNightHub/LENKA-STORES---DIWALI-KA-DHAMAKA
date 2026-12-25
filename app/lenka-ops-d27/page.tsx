@@ -83,6 +83,23 @@ interface SiteErrorSummary {
   source: string;
 }
 
+const VALID_TABS: AdminTab[] = [
+  "overview",
+  "live",
+  "orders",
+  "labels",
+  "sheets",
+  "bank",
+  "products",
+  "dropshipping",
+  "support",
+  "ads",
+  "coupons",
+  "customers",
+  "feedback",
+  "backup",
+];
+
 const DEFAULT_CATEGORIES: Record<string, CategoryEntry> = {
   "diwali-ka-dhamaka": {
     name: "Diwali Ka Dhamaka",
@@ -219,10 +236,25 @@ export default function AdminDashboardPage() {
     try {
       const saved = window.localStorage.getItem("lenka_admin_theme");
       if (saved === "dark") setDarkMode(true);
+      const savedEntered = window.sessionStorage.getItem("lenka_admin_entered");
+      if (savedEntered === "1") setEnteredDashboard(true);
+      const savedTab = window.sessionStorage.getItem("lenka_admin_tab");
+      if (savedTab && VALID_TABS.includes(savedTab as AdminTab)) {
+        setTab(savedTab as AdminTab);
+      }
     } catch {
       // Ignore storage errors
     }
   }, []);
+
+  const selectTab = (next: AdminTab) => {
+    setTab(next);
+    try {
+      window.sessionStorage.setItem("lenka_admin_tab", next);
+    } catch {
+      // Ignore storage errors
+    }
+  };
 
   const toggleTheme = () => {
     setDarkMode((prev) => {
@@ -635,7 +667,7 @@ export default function AdminDashboardPage() {
             </div>
           </div>
         ),
-        onClick: () => setTab("sheets"),
+        onClick: () => selectTab("sheets"),
       },
       {
         id: "orders-7d",
@@ -680,7 +712,7 @@ export default function AdminDashboardPage() {
             </div>
           </div>
         ),
-        onClick: () => setTab("orders"),
+        onClick: () => selectTab("orders"),
       },
       {
         id: "categories-visibility",
@@ -724,7 +756,7 @@ export default function AdminDashboardPage() {
             })}
           </div>
         ),
-        onClick: () => setTab("products"),
+        onClick: () => selectTab("products"),
       },
       {
         id: "order-pipeline",
@@ -772,7 +804,7 @@ export default function AdminDashboardPage() {
             ))}
           </div>
         ),
-        onClick: () => setTab("orders"),
+        onClick: () => selectTab("orders"),
       },
       {
         id: "catalog-promos",
@@ -808,7 +840,7 @@ export default function AdminDashboardPage() {
             </div>
           </div>
         ),
-        onClick: () => setTab("dropshipping"),
+        onClick: () => selectTab("dropshipping"),
       },
       {
         id: "customers-feedback",
@@ -830,7 +862,7 @@ export default function AdminDashboardPage() {
             </div>
           </div>
         ),
-        onClick: () => setTab("customers"),
+        onClick: () => selectTab("customers"),
       },
     ],
     [
@@ -925,6 +957,11 @@ export default function AdminDashboardPage() {
       <AdminWelcome
         onEnter={() => {
           setEnteredDashboard(true);
+          try {
+            window.sessionStorage.setItem("lenka_admin_entered", "1");
+          } catch {
+            // Ignore storage errors
+          }
           setGaniOpen(true);
         }}
       />
@@ -939,10 +976,16 @@ export default function AdminDashboardPage() {
     >
       <AdminSidebar
         activeTab={tab}
-        onSelectTab={setTab}
+        onSelectTab={selectTab}
         userEmail={user.email}
         onSignOut={() => {
           setEnteredDashboard(false);
+          try {
+            window.sessionStorage.removeItem("lenka_admin_entered");
+            window.sessionStorage.removeItem("lenka_admin_tab");
+          } catch {
+            // Ignore storage errors
+          }
           signOut(adminAuth);
         }}
         mobileOpen={mobileMenuOpen}
@@ -990,7 +1033,7 @@ export default function AdminDashboardPage() {
           <div className="flex shrink-0 items-center gap-2">
             <button
               type="button"
-              onClick={() => setTab("overview")}
+              onClick={() => selectTab("overview")}
               title="Click to switch Normal / Dropship / Hybrid Mode on Overview"
               className={`hidden cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider transition hover:opacity-85 sm:inline-flex ${
                 storePaused
@@ -1006,7 +1049,7 @@ export default function AdminDashboardPage() {
             </button>
             <AdminCommandPalette
               orders={orders as never[]}
-              onNavigateTab={(target) => setTab(target)}
+              onNavigateTab={(target) => selectTab(target)}
             />
             <button
               type="button"
@@ -1035,14 +1078,14 @@ export default function AdminDashboardPage() {
                   onDateRangeChange={setDateRange}
                   filteredRevenue={filteredPeriodStats.revenue}
                   filteredOrdersCount={filteredPeriodStats.count}
-                  onOpenSheets={() => setTab("sheets")}
+                  onOpenSheets={() => selectTab("sheets")}
                   onOpenRadar={() => {
                     setProductsSubTab("radar");
-                    setTab("products");
+                    selectTab("products");
                   }}
                   onOpenAds={() => {
                     setAdsSubTab("manager");
-                    setTab("ads");
+                    selectTab("ads");
                   }}
                 />
                 <MagicBento
@@ -1081,8 +1124,8 @@ export default function AdminDashboardPage() {
                   products={
                     productsList as unknown as Array<Record<string, unknown>>
                   }
-                  onOpenOrders={() => setTab("orders")}
-                  onOpenProducts={() => setTab("products")}
+                  onOpenOrders={() => selectTab("orders")}
+                  onOpenProducts={() => selectTab("products")}
                 />
               </div>
             )}
@@ -1138,7 +1181,7 @@ export default function AdminDashboardPage() {
                 />
                 {productsSubTab === "catalog" && <CatalogManager />}
                 {productsSubTab === "radar" && (
-                  <MissedSalesRadar onOpenCoupons={() => setTab("coupons")} />
+                  <MissedSalesRadar onOpenCoupons={() => selectTab("coupons")} />
                 )}
               </div>
             )}
@@ -1167,7 +1210,7 @@ export default function AdminDashboardPage() {
                 {adsSubTab === "festival" && (
                   <FestivalCampaignKit
                     onOpenAds={() => setAdsSubTab("manager")}
-                    onOpenCoupons={() => setTab("coupons")}
+                    onOpenCoupons={() => selectTab("coupons")}
                   />
                 )}
               </div>
@@ -1207,24 +1250,8 @@ export default function AdminDashboardPage() {
           visits24h,
         }}
         onNavigateTab={(target) => {
-          const validTabs = [
-            "overview",
-            "live",
-            "orders",
-            "labels",
-            "sheets",
-            "bank",
-            "products",
-            "dropshipping",
-            "support",
-            "ads",
-            "coupons",
-            "customers",
-            "feedback",
-            "backup",
-          ];
-          if (validTabs.includes(target)) {
-            setTab(target as AdminTab);
+          if (VALID_TABS.includes(target as AdminTab)) {
+            selectTab(target as AdminTab);
           }
         }}
       />
