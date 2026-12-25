@@ -8,6 +8,8 @@ export interface InvoiceItem {
 
 export interface InvoiceOrder {
   orderId: string;
+  invoiceNo?: string;
+  invoiceDate?: string;
   customerName: string;
   phone: string;
   addressText: string;
@@ -22,13 +24,37 @@ export interface InvoiceOrder {
   status?: string;
 }
 
+function buildInvoiceNumber(orderId: string): string {
+  const year = new Date().getFullYear();
+  const digits = String(orderId || "").replace(/\D/g, "");
+  const suffix =
+    digits.length >= 6
+      ? digits.slice(-6)
+      : String(orderId || "000001")
+          .replace(/[^A-Za-z0-9]/g, "")
+          .toUpperCase()
+          .slice(-6)
+          .padStart(6, "0");
+  return `LS-${year}-${suffix}`;
+}
+
 export function printOrderInvoice(order: InvoiceOrder) {
+  const invoiceNo = order.invoiceNo || buildInvoiceNumber(order.orderId);
+  const invoiceDate =
+    order.invoiceDate ||
+    new Date().toLocaleDateString("en-IN", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+    });
+
   const rows = (order.items || [])
-    .map((it) => {
+    .map((it, idx) => {
       const q = Number(it.quantity ?? it.qty ?? 1);
       const lineTotal = Number(it.price || 0) * q;
       return `
         <tr>
+          <td style="text-align:center;color:#555;">${idx + 1}</td>
           <td>${it.name}${it.variant ? ` (${it.variant})` : ""}</td>
           <td style="text-align:center;">${q}</td>
           <td style="text-align:right;">₹${Number(it.price || 0).toLocaleString("en-IN")}</td>
@@ -37,37 +63,42 @@ export function printOrderInvoice(order: InvoiceOrder) {
     })
     .join("");
 
-  const win = window.open("", "_blank", "width=800,height=750");
+  const win = window.open("", "_blank", "width=820,height=780");
   if (!win) return;
 
   win.document.write(`
     <html>
       <head>
-        <title>Invoice - ${order.orderId}</title>
+        <title>Invoice ${invoiceNo} - ${order.orderId}</title>
         <style>
           body { font-family: Arial, sans-serif; padding: 28px; color: #071410; font-size: 13px; }
-          .top { display: flex; justify-content: space-between; border-bottom: 2px solid #C9A45C; padding-bottom: 12px; }
+          .top { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #C9A45C; padding-bottom: 12px; gap: 16px; }
           .brand { font-size: 22px; font-weight: bold; letter-spacing: -0.5px; }
-          .sub { font-size: 11px; color: #555; }
-          .box { margin-top: 16px; background: #FAF8F3; padding: 12px; border-radius: 8px; }
+          .sub { font-size: 11px; color: #555; margin-top: 2px; }
+          .meta { text-align: right; line-height: 1.5; }
+          .box { margin-top: 16px; background: #FAF8F3; padding: 12px 14px; border-radius: 8px; border: 1px solid #E5E0D5; line-height: 1.55; }
           table { width: 100%; border-collapse: collapse; margin-top: 18px; }
           th, td { border-bottom: 1px solid #ddd; padding: 9px 6px; text-align: left; }
           th { background: #071410; color: #FFFDF2; font-size: 12px; }
-          .totals { margin-top: 16px; width: 280px; margin-left: auto; font-size: 13px; }
+          .totals { margin-top: 16px; width: 290px; margin-left: auto; font-size: 13px; }
           .totals div { display: flex; justify-content: space-between; padding: 4px 0; }
           .grand { font-size: 16px; font-weight: bold; border-top: 2px solid #071410; padding-top: 8px !important; margin-top: 6px; }
-          .foot { margin-top: 32px; font-size: 11px; color: #666; text-align: center; }
+          .policy { margin-top: 26px; padding: 10px 12px; background: #F8F9FA; border: 1px solid #E5E7EB; border-radius: 6px; font-size: 10.5px; color: #4B5563; line-height: 1.5; }
+          .foot { margin-top: 20px; font-size: 11px; color: #666; text-align: center; }
         </style>
       </head>
       <body>
         <div class="top">
           <div>
-            <div class="brand">LENKA STORE</div>
-            <div class="sub">Lenka Ventures • +91 89776 27028 • vardhansai8116@gmail.com</div>
+            <div class="brand">LENKA STORES</div>
+            <div class="sub">Lenka Ventures • Hyderabad &amp; Visakhapatnam, India</div>
+            <div class="sub">Support: lenka-stores-diwali-ka-dhamaka.vercel.app/help • vardhansai8116@gmail.com</div>
           </div>
-          <div style="text-align:right;">
-            <strong>INVOICE</strong><br/>
-            <span style="font-family:monospace;">${order.orderId}</span><br/>
+          <div class="meta">
+            <strong>TAX / ORDER INVOICE</strong><br/>
+            <span style="font-family:monospace;font-weight:bold;">${invoiceNo}</span><br/>
+            <span class="sub">Order ID: ${order.orderId}</span><br/>
+            <span class="sub">Date: ${invoiceDate}</span><br/>
             <span class="sub">Status: ${order.status || "PENDING_VERIFICATION"}</span>
           </div>
         </div>
@@ -76,16 +107,17 @@ export function printOrderInvoice(order: InvoiceOrder) {
           <strong>Billed &amp; Shipped To:</strong><br/>
           ${order.customerName} • +91 ${order.phone}<br/>
           ${order.addressText || "-"}<br/>
-          ${order.utr ? `<strong>UPI UTR:</strong> ${order.utr}` : ""}
+          ${order.utr ? `<strong>UPI UTR:</strong> <span style="font-family:monospace;">${order.utr}</span>` : ""}
         </div>
 
         <table>
           <thead>
             <tr>
+              <th style="text-align:center;width:44px;">#</th>
               <th>Item</th>
-              <th style="text-align:center;">Qty</th>
-              <th style="text-align:right;">Price</th>
-              <th style="text-align:right;">Total</th>
+              <th style="text-align:center;width:60px;">Qty</th>
+              <th style="text-align:right;width:100px;">Price</th>
+              <th style="text-align:right;width:110px;">Total</th>
             </tr>
           </thead>
           <tbody>${rows}</tbody>
@@ -99,7 +131,15 @@ export function printOrderInvoice(order: InvoiceOrder) {
           <div class="grand"><span>Grand Total</span><span>₹${Number(order.totalAmount).toLocaleString("en-IN")}</span></div>
         </div>
 
-        <div class="foot">Thank you for shopping with LENKA STORE!</div>
+        <div class="policy">
+          <strong>Cancellation &amp; Refund Policy:</strong>
+          Within 48 hrs of order confirmation (before dispatch): 100% refund •
+          After dispatch: 80% refund •
+          Doorstep cancellation / unanswered calls (RTO): 60% refund.
+          Approved refunds are credited to the original UPI/bank account within 3 working days of appeal approval confirmation.
+        </div>
+
+        <div class="foot">Thank you for shopping with LENKA STORES!</div>
         <script>window.onload = () => { window.print(); }</script>
       </body>
     </html>
