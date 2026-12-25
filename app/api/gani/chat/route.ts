@@ -14,6 +14,23 @@ export interface VisualCard {
   prompt: string;
 }
 
+export interface EmailActionPayload {
+  event?:
+    | "CONFIRMED"
+    | "READY_TO_DISPATCH"
+    | "IN_TRANSIT"
+    | "DELIVERED"
+    | "APPEAL_UNDER_PROCESS"
+    | "REFUND_PENDING"
+    | "REFUNDED"
+    | "CUSTOM_REPLY";
+  to: string;
+  customerName?: string;
+  orderId?: string;
+  subject?: string;
+  message: string;
+}
+
 interface StoreSnapshot {
   totalRevenue?: number;
   totalOrders?: number;
@@ -49,12 +66,18 @@ const VALID_TABS = [
   "overview",
   "live",
   "orders",
+  "labels",
   "sheets",
+  "bank",
   "products",
+  "dropshipping",
+  "support",
+  "mail",
   "ads",
   "coupons",
   "customers",
   "feedback",
+  "backup",
 ];
 
 function buildSystemPrompt(
@@ -104,7 +127,7 @@ function buildSystemPrompt(
 
   const memoryLines =
     Array.isArray(snapshot?.memoriesList) && snapshot.memoriesList.length > 0
-      ? snapshot.memoriesList.map((m, i) => `- ${m}`).join("\n")
+      ? snapshot.memoriesList.map((m) => `- ${m}`).join("\n")
       : "No permanent memories saved yet.";
 
   const errorLines =
@@ -130,6 +153,17 @@ LANGUAGE & VOICE STYLE (CRITICAL):
 - NEVER write romanized Telugu words (like "chala", "baguntayi", "ichhe", "kavali") because a voice engine reads your reply aloud.
 - Understand Telugu, Tenglish/Tanglish, slang, and typos fluently.
 - ${lengthRule}
+
+REAL EMAIL DISPATCH TOOL (CRITICAL — NEVER FAKE SENDING!):
+- You have a REAL email sender connected to lenkaventures26@gmail.com (usually arrives in the user's inbox within 5 to 15 seconds).
+- NEVER say "I have sent/dispatched the email" on your own in plain text. Only the system executes the send when you emit the [SEND_EMAIL:...] JSON tag!
+- Whenever Boss asks you to write or send an email to a recipient email address (order confirmation, ready to dispatch, on the way reminder, delivery confirmation, RTO appeal under process, appeal approved 3 working days, refund processed with UTR, or custom mail):
+  1. Show Boss a clear preview: To, Subject, and exact drafted message.
+  2. Tell Boss delivery takes about 5 to 15 seconds once confirmed.
+  3. Ask Boss to confirm ("Reply ok send it or click Confirm & Send").
+  4. Include this exact JSON tag at the very end so the Admin Panel renders a live Confirm & Send button (or sends automatically if Boss already confirmed with "ok send it" / "send it" / "confirm" / "yes send"):
+  [SEND_EMAIL:{"event":"CUSTOM_REPLY","to":"recipient@email.com","customerName":"Customer Name","orderId":"","subject":"Subject line","message":"Full plain-text email body"}]
+- Valid events: CONFIRMED, READY_TO_DISPATCH, IN_TRANSIT, DELIVERED, APPEAL_UNDER_PROCESS, REFUND_PENDING, REFUNDED, CUSTOM_REPLY.
 
 PERMANENT MEMORY (SAVED IN FIREBASE, SURVIVES CHAT CLEAR):
 ${memoryLines}
@@ -161,7 +195,7 @@ VISUAL STAGE POWER:
 
 NAVIGATION RULE:
 - ONLY include [NAVIGATE:tab] if Boss explicitly asks to open/go to/switch to a tab.
-  Allowed: [NAVIGATE:overview] [NAVIGATE:live] [NAVIGATE:orders] [NAVIGATE:sheets] [NAVIGATE:products] [NAVIGATE:ads] [NAVIGATE:coupons] [NAVIGATE:customers] [NAVIGATE:feedback]
+  Allowed: [NAVIGATE:overview] [NAVIGATE:live] [NAVIGATE:orders] [NAVIGATE:labels] [NAVIGATE:sheets] [NAVIGATE:bank] [NAVIGATE:products] [NAVIGATE:dropshipping] [NAVIGATE:support] [NAVIGATE:mail] [NAVIGATE:ads] [NAVIGATE:coupons] [NAVIGATE:customers] [NAVIGATE:feedback] [NAVIGATE:backup]
 
 Always address the founder respectfully as "Boss".`;
 }
@@ -198,11 +232,13 @@ function parseTags(raw: string): {
   navigateTab: string | null;
   visualCards: VisualCard[];
   newMemories: string[];
+  sendEmail: EmailActionPayload | null;
 } {
   let text = raw;
   let navigateTab: string | null = null;
   let visualCards: VisualCard[] = [];
   const newMemories: string[] = [];
+  let sendEmail: EmailActionPayload | null = null;
 
   const navMatch = text.match(/\[NAVIGATE:([a-z]+)\]/i);
   if (navMatch && VALID_TABS.includes(navMatch[1].toLowerCase())) {
@@ -213,10 +249,33 @@ function parseTags(raw: string): {
   const memMatches = text.match(/\[MEMORY:([^\]]+)\]/gi);
   if (memMatches) {
     for (let i = 0; i < memMatches.length; i++) {
-      const m = memMatches[i].replace(/^\[MEMORY:\s*/i, "").replace(/\]$/, "").trim();
+      const m = memMatches[i]
+        .replace(/^\[MEMORY:\s*/i, "")
+        .replace(/\]$/, "")
+        .trim();
       if (m) newMemories.push(m.slice(0, 240));
     }
     text = text.replace(/\[MEMORY:[^\]]+\]/gi, "");
+  }
+
+  const emailMatch = text.match(/\[SEND_EMAIL:\s*(\{[\s\S]*?\})\s*\]/i);
+  if (emailMatch?.[1]) {
+    try {
+      const parsed = JSON.parse(emailMatch[1]) as EmailActionPayload;
+      if (parsed && typeof parsed.to === "string" && parsed.to.includes("@")) {
+        sendEmail = {
+          event: parsed.event || "CUSTOM_REPLY",
+          to: parsed.to.trim(),
+          customerName: parsed.customerName || "Customer",
+          orderId: parsed.orderId || undefined,
+          subject: parsed.subject || "Update from LENKA STORES",
+          message: String(parsed.message || "").trim(),
+        };
+      }
+    } catch {
+      sendEmail = null;
+    }
+    text = text.replace(emailMatch[0], "");
   }
 
   const visMatch = text.match(/\[VISUALS:\s*(\[[\s\S]*?\])\s*\]/i);
@@ -244,7 +303,13 @@ function parseTags(raw: string): {
     text = text.replace(/\[VISUALS:\s*(\[[\s\S]*?\])\s*\]/gi, "");
   }
 
-  return { reply: text.trim(), navigateTab, visualCards, newMemories };
+  return {
+    reply: text.trim(),
+    navigateTab,
+    visualCards,
+    newMemories,
+    sendEmail,
+  };
 }
 
 async function callGemini(
@@ -348,7 +413,7 @@ export async function POST(req: NextRequest) {
       history?: ChatMessage[];
       message?: string;
       activeSection?: string;
-     answerMode?: "short" | "deep";
+      answerMode?: "short" | "deep";
       storeSnapshot?: StoreSnapshot;
     };
 
@@ -385,7 +450,8 @@ export async function POST(req: NextRequest) {
 
     const mergedSnapshot: StoreSnapshot = {
       ...(body.storeSnapshot || {}),
-      currentTab: body.storeSnapshot?.currentTab || body.activeSection || "overview",
+      currentTab:
+        body.storeSnapshot?.currentTab || body.activeSection || "overview",
     };
 
     const systemPrompt = buildSystemPrompt(
@@ -449,6 +515,7 @@ export async function POST(req: NextRequest) {
         navigateTab: null,
         visualCards: [],
         newMemories: [],
+        sendEmail: null,
       },
       { status: 503 }
     );
@@ -460,6 +527,7 @@ export async function POST(req: NextRequest) {
         navigateTab: null,
         visualCards: [],
         newMemories: [],
+        sendEmail: null,
       },
       { status: 500 }
     );
