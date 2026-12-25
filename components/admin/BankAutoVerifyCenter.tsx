@@ -20,7 +20,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { db } from "@/lib/firebase";
+import { adminDb as db } from "@/lib/firebase";
 import { OrderRecord } from "@/components/admin/OrdersManager";
 
 interface BankCreditDoc {
@@ -41,33 +41,40 @@ const SITE_WEBHOOK_URL =
 
 export function BankAutoVerifyCenter({ orders }: { orders: OrderRecord[] }) {
   const [accountHolder, setAccountHolder] = useState("Lenka Ventures");
-  const [bankName, setBankName] = useState("Axis Bank");
-  const [accountLast4, setAccountLast4] = useState("");
-  const [alertEmail, setAlertEmail] = useState("");
-  const [bankAlertSender, setBankAlertSender] = useState("alerts@axisbank.com");
-  const [upiId, setUpiId] = useState("8977627028@sbi");
+  const [bankName, setBankName] = useState("slice Bank");
+  const [accountLast4, setAccountLast4] = useState("5315");
+  const [alertEmail, setAlertEmail] = useState("lenkaventures26@gmail.com");
+  const [bankAlertSender, setBankAlertSender] = useState("alerts@slice.bank.in");
+  const [upiId, setUpiId] = useState("lenkastores@slc");
   const [orderPrefix, setOrderPrefix] = useState("LS");
-  const [autoConfirmEnabled, setAutoConfirmEnabled] = useState(false);
+  const [autoConfirmEnabled, setAutoConfirmEnabled] = useState(true);
 
   const [saving, setSaving] = useState(false);
   const [savedMsg, setSavedMsg] = useState("");
+  const [isError, setIsError] = useState(false);
   const [copiedScript, setCopiedScript] = useState(false);
   const [credits, setCredits] = useState<BankCreditDoc[]>([]);
 
   useEffect(() => {
-    const unsubCfg = onSnapshot(doc(db, "settings", "bank_verify"), (snap) => {
-      if (snap.exists()) {
-        const d = snap.data();
-        if (d.accountHolder) setAccountHolder(String(d.accountHolder));
-        if (d.bankName) setBankName(String(d.bankName));
-        if (d.accountLast4) setAccountLast4(String(d.accountLast4));
-        if (d.alertEmail) setAlertEmail(String(d.alertEmail));
-        if (d.bankAlertSender) setBankAlertSender(String(d.bankAlertSender));
-        if (d.upiId) setUpiId(String(d.upiId));
-        if (d.orderPrefix) setOrderPrefix(String(d.orderPrefix));
-        setAutoConfirmEnabled(Boolean(d.autoConfirmEnabled));
+    const unsubCfg = onSnapshot(
+      doc(db, "settings", "bank_verify"),
+      (snap) => {
+        if (snap.exists()) {
+          const d = snap.data();
+          if (d.accountHolder) setAccountHolder(String(d.accountHolder));
+          if (d.bankName) setBankName(String(d.bankName));
+          if (d.accountLast4) setAccountLast4(String(d.accountLast4));
+          if (d.alertEmail) setAlertEmail(String(d.alertEmail));
+          if (d.bankAlertSender) setBankAlertSender(String(d.bankAlertSender));
+          if (d.upiId) setUpiId(String(d.upiId));
+          if (d.orderPrefix) setOrderPrefix(String(d.orderPrefix));
+          setAutoConfirmEnabled(Boolean(d.autoConfirmEnabled));
+        }
+      },
+      () => {
+        // Ignore listener error
       }
-    });
+    );
 
     const unsubCredits = onSnapshot(
       query(collection(db, "bank_credits"), orderBy("createdAt", "desc")),
@@ -92,6 +99,7 @@ export function BankAutoVerifyCenter({ orders }: { orders: OrderRecord[] }) {
     e.preventDefault();
     setSaving(true);
     setSavedMsg("");
+    setIsError(false);
     try {
       await setDoc(
         doc(db, "settings", "bank_verify"),
@@ -108,8 +116,9 @@ export function BankAutoVerifyCenter({ orders }: { orders: OrderRecord[] }) {
         },
         { merge: true }
       );
-      setSavedMsg("Bank & company email settings saved!");
+      setSavedMsg("Bank & alert email settings saved!");
     } catch {
+      setIsError(true);
       setSavedMsg("Failed to save settings. Please retry.");
     } finally {
       setSaving(false);
@@ -117,46 +126,111 @@ export function BankAutoVerifyCenter({ orders }: { orders: OrderRecord[] }) {
   };
 
   const appsScriptCode = useMemo(() => {
-    return `// Paste this inside Google Apps Script of: ${alertEmail || "YOUR_LENKA_VENTURES_GMAIL"}
-// Add a Time-driven Trigger -> Every 1 minute -> scanBankAlerts()
+    const safeBank = bankName.trim() || "slice Bank";
+    const safeMail = alertEmail.trim() || "lenkaventures26@gmail.com";
+    return `// Paste inside Google Apps Script of: ${safeMail}
+// 1) Replace PUT_YOUR_VERCEL_SECRET with exact BANK_WEBHOOK_SECRET from Vercel
+// 2) Run testWebhookHealth() once -> check "configured": true
+// 3) Add Trigger: checkSlicePayments -> Time-driven -> Minutes timer -> Every minute
+
 const WEBHOOK_URL = "${SITE_WEBHOOK_URL}";
-const WEBHOOK_SECRET = "PUT_SAME_BANK_WEBHOOK_SECRET_FROM_VERCEL";
-const BANK_SENDER = "${bankAlertSender || "alerts@axisbank.com"}";
+const WEBHOOK_SECRET = "PUT_YOUR_VERCEL_SECRET";
+const SEARCH_QUERY = 'is:unread "You have received" "via UPI" "RRN" "slice"';
 
-function scanBankAlerts() {
-  const query = 'from:' + BANK_SENDER + ' is:unread newer_than:2d';
-  const threads = GmailApp.search(query, 0, 20);
-  threads.forEach(function (thread) {
-    thread.getMessages().forEach(function (msg) {
-      if (!msg.isUnread()) return;
-      const body = msg.getPlainBody() || "";
-      const amtMatch = body.match(/(?:INR|Rs\\.?|₹)\\s*([0-9,]+(?:\\.\\d{1,2})?)/i);
-      const utrMatch = body.match(/(?:UTR|Ref(?:erence)?\\s*(?:No\\.?|ID)?)[^0-9]{0,12}(\\d{12})/i) || body.match(/\\b(\\d{12})\\b/);
-      if (!amtMatch || !utrMatch) return;
+function stripHtml(html) {
+  return String(html || "")
+    .replace(/<style[\\s\\S]*?<\\/style>/gi, " ")
+    .replace(/<script[\\s\\S]*?<\\/script>/gi, " ")
+    .replace(/<br\\s*\\/?>/gi, "\\n")
+    .replace(/<\\/(p|div|tr|td|li|h\\d)>/gi, "\\n")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&#8377;|&rupee;/gi, "₹")
+    .replace(/\\s+\\n/g, "\\n")
+    .replace(/[ \\t]{2,}/g, " ")
+    .trim();
+}
 
-      const amount = Number(amtMatch[1].replace(/,/g, ""));
-      const utr = utrMatch[1];
+function parseSliceEmail(text) {
+  const amtMatch = text.match(
+    /You have received\\s*(?:₹|INR|Rs\\.?)\\s*([\\d,]+(?:\\.\\d{1,2})?)\\s*via\\s*UPI/i
+  );
+  const rrnMatch = text.match(/\\bRRN\\b[\\s:]*(\\d{12})\\b/i);
+  const fromMatch = text.match(/\\bFrom\\b[\\s:]+([^\\r\\n]+)/i);
+  const dateMatch = text.match(/Transaction date[\\s:]+([^\\r\\n]+)/i);
+
+  if (!amtMatch || !rrnMatch) return null;
+
+  const amount = Number(amtMatch[1].replace(/,/g, ""));
+  const utr = rrnMatch[1].replace(/\\D/g, "");
+  if (!(amount > 0) || utr.length !== 12) return null;
+
+  return {
+    amount: amount,
+    utr: utr,
+    senderName: fromMatch ? fromMatch[1].trim() : "",
+    txnDate: dateMatch ? dateMatch[1].trim() : "",
+  };
+}
+
+function checkSlicePayments() {
+  if (!WEBHOOK_SECRET || WEBHOOK_SECRET === "PUT_YOUR_VERCEL_SECRET") {
+    Logger.log("ERROR: Set WEBHOOK_SECRET first.");
+    return;
+  }
+
+  const threads = GmailApp.search(SEARCH_QUERY, 0, 20);
+  if (!threads.length) {
+    Logger.log("No new unread slice credit emails.");
+    return;
+  }
+
+  for (let i = 0; i < threads.length; i++) {
+    const messages = threads[i].getMessages();
+    for (let j = 0; j < messages.length; j++) {
+      const msg = messages[j];
+      if (!msg.isUnread()) continue;
+
+      const rawText = msg.getPlainBody() || stripHtml(msg.getBody());
+      const parsed = parseSliceEmail(rawText);
+      if (!parsed) {
+        Logger.log("Skipped non-matching email: " + msg.getSubject());
+        continue;
+      }
+
       const payload = {
-        utr: utr,
-        amount: amount,
-        bankName: "${bankName || "Axis Bank"}",
-        note: body.slice(0, 300),
-        rawSnippet: body.slice(0, 200),
-        receivedAt: msg.getDate().toISOString()
+        utr: parsed.utr,
+        amount: parsed.amount,
+        orderRef: parsed.senderName + " " + msg.getSubject(),
+        note: parsed.senderName + (parsed.txnDate ? " | " + parsed.txnDate : ""),
+        bankName: "${safeBank}",
+        receivedAt: msg.getDate().toISOString(),
+        rawSnippet: rawText.slice(0, 220),
       };
 
-      const res = UrlFetchApp.fetch(WEBHOOK_URL, {
-        method: "post",
-        contentType: "application/json",
-        headers: { "x-webhook-secret": WEBHOOK_SECRET },
-        payload: JSON.stringify(payload),
-        muteHttpExceptions: true
-      });
-      if (res.getResponseCode() === 200) msg.markRead();
-    });
-  });
+      try {
+        const res = UrlFetchApp.fetch(WEBHOOK_URL, {
+          method: "post",
+          contentType: "application/json",
+          headers: { "x-webhook-secret": WEBHOOK_SECRET },
+          payload: JSON.stringify(payload),
+          muteHttpExceptions: true,
+        });
+        const code = res.getResponseCode();
+        Logger.log("UTR " + parsed.utr + " | HTTP " + code + " | " + res.getContentText());
+        if (code === 200) msg.markRead();
+      } catch (err) {
+        Logger.log("Fetch error for UTR " + parsed.utr + ": " + err);
+      }
+    }
+  }
+}
+
+function testWebhookHealth() {
+  const res = UrlFetchApp.fetch(WEBHOOK_URL, { muteHttpExceptions: true });
+  Logger.log("Health HTTP " + res.getResponseCode() + " | " + res.getContentText());
 }`;
-  }, [alertEmail, bankAlertSender, bankName]);
+  }, [alertEmail, bankName]);
 
   const copyScript = () => {
     navigator.clipboard.writeText(appsScriptCode);
@@ -226,7 +300,7 @@ function scanBankAlerts() {
             </div>
             <div>
               <h3 className="text-sm font-bold text-[var(--admin-text)]">
-                Bank Auto-Verify Setup (Ready for Axis Bank + Company Gmail)
+                Bank Auto-Verify Setup (slice Bank + Dedicated Gmail)
               </h3>
               <p className="text-xs text-[var(--admin-muted)]">
                 Never enter bank passwords or OTPs here. Connect read-only credit email alerts safely via Google Apps Script.
@@ -269,7 +343,7 @@ function scanBankAlerts() {
             </span>
             <input
               maxLength={4}
-              placeholder="e.g. 4821"
+              placeholder="e.g. 5315"
               value={accountLast4}
               onChange={(e) => setAccountLast4(e.target.value.replace(/\D/g, ""))}
               className="w-full rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface-2)] px-3 py-2 font-mono text-[var(--admin-text)] outline-none"
@@ -281,7 +355,7 @@ function scanBankAlerts() {
             </span>
             <input
               type="email"
-              placeholder="lenkaventures@gmail.com"
+              placeholder="lenkaventures26@gmail.com"
               value={alertEmail}
               onChange={(e) => setAlertEmail(e.target.value)}
               className="w-full rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface-2)] px-3 py-2 text-[var(--admin-text)] outline-none"
@@ -292,7 +366,7 @@ function scanBankAlerts() {
               Bank Alert Sender Email
             </span>
             <input
-              placeholder="alerts@axisbank.com"
+              placeholder="alerts@slice.bank.in"
               value={bankAlertSender}
               onChange={(e) => setBankAlertSender(e.target.value)}
               className="w-full rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface-2)] px-3 py-2 text-[var(--admin-text)] outline-none"
@@ -340,7 +414,11 @@ function scanBankAlerts() {
         </div>
 
         {savedMsg && (
-          <p className="text-xs font-semibold text-[var(--admin-success-text)]">
+          <p
+            className={`text-xs font-semibold ${
+              isError ? "text-red-500" : "text-[var(--admin-success-text)]"
+            }`}
+          >
             {savedMsg}
           </p>
         )}
@@ -352,7 +430,7 @@ function scanBankAlerts() {
           <div className="flex items-center gap-2">
             <Mail className="h-4 w-4 text-[var(--admin-muted)]" />
             <h4 className="text-sm font-bold text-[var(--admin-text)]">
-              Connect Company Gmail in 3 Minutes (Read-Only Script)
+              Connect slice Alert Gmail in 3 Minutes (Read-Only Script)
             </h4>
           </div>
           <button
@@ -365,11 +443,11 @@ function scanBankAlerts() {
           </button>
         </div>
         <ol className="mb-3 list-decimal space-y-1 pl-5 text-xs text-[var(--admin-muted)]">
-          <li>Add env var <code className="font-mono text-[var(--admin-text)]">BANK_WEBHOOK_SECRET</code> inside Vercel Project Settings.</li>
-          <li>Open <strong>script.google.com</strong> inside your new company Gmail and paste the script below.</li>
-          <li>Add a <strong>1-minute Time Trigger</strong> for <code className="font-mono text-[var(--admin-text)]">scanBankAlerts</code>. Done!</li>
+          <li>Add env var <code className="font-mono text-[var(--admin-text)]">BANK_WEBHOOK_SECRET</code> inside Vercel Project Settings &amp; Redeploy.</li>
+          <li>Click <strong>Copy Apps Script</strong> above and paste it inside <strong>script.google.com</strong> logged into <code className="font-mono text-[var(--admin-text)]">{alertEmail || "lenkaventures26@gmail.com"}</code>.</li>
+          <li>Set <code className="font-mono text-[var(--admin-text)]">WEBHOOK_SECRET</code>, run <code className="font-mono text-[var(--admin-text)]">testWebhookHealth</code>, and add a <strong>1-minute Time Trigger</strong> for <code className="font-mono text-[var(--admin-text)]">checkSlicePayments</code>.</li>
         </ol>
-        <pre className="max-h-56 overflow-auto rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface-2)] p-3 font-mono text-[11px] text-[var(--admin-text)]">
+        <pre className="max-h-64 overflow-auto rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface-2)] p-3 font-mono text-[11px] text-[var(--admin-text)]">
           {appsScriptCode}
         </pre>
       </div>
@@ -413,7 +491,7 @@ function scanBankAlerts() {
                     colSpan={6}
                     className="py-6 text-center text-xs text-[var(--admin-muted)]"
                   >
-                    No bank alerts received yet. Once Axis Bank email alerts are connected, every credit appears here live!
+                    No bank alerts received yet. Once slice Bank email alerts are connected, every credit appears here live!
                   </td>
                 </tr>
               ) : (
