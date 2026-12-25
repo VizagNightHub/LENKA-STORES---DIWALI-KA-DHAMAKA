@@ -609,19 +609,13 @@ export default function CheckoutPage() {
               Download / Print Invoice
             </button>
 
-            <a
-              href={`https://wa.me/918977627028?text=${encodeURIComponent(
-                `Hi LENKA STORES, my Order ID is ${orderId} (UTR ending ${utr.slice(
-                  -6
-                )}, ₹${grandTotal}). Please confirm payment status.`
-              )}`}
-              target="_blank"
-              rel="noreferrer"
+            <Link
+              href="/help"
               className="inline-flex w-full items-center justify-center gap-2 rounded-full border border-emerald-500/40 bg-emerald-500/10 px-6 py-2.5 text-sm font-bold text-emerald-300 transition hover:bg-emerald-500/20"
             >
               <MessageCircle className="h-4 w-4" />
-              Need Help? WhatsApp Support
-            </a>
+              Need Help? Live Support Chat
+            </Link>
 
             <Link
               href="/track-order"
@@ -864,7 +858,7 @@ export default function CheckoutPage() {
                 </div>
               </div>
 
-              {/* Cart Items Preview + Trust Card (Fills Left Space Cleanly) */}
+              {/* Cart Items Preview + Trust Card */}
               <div className="rounded-3xl border-2 border-[#472847] bg-[#2E1A2E]/85 p-5 sm:p-6">
                 <p className={labelCls}>Items In Your Order ({cart.length})</p>
                 <div className="mt-3 space-y-2.5">
@@ -1023,7 +1017,6 @@ export default function CheckoutPage() {
                   </span>
                 </div>
 
-                {/* Scannable QR (works great on desktop & mobile!) */}
                 <div className="mt-3 flex flex-col items-center gap-3 sm:flex-row">
                   <div className="shrink-0 overflow-hidden rounded-2xl border-2 border-white bg-white p-1.5 shadow-md">
                     <img
@@ -1147,20 +1140,16 @@ export default function CheckoutPage() {
                 className="w-full text-sm shadow-lg"
               />
 
-              {/* Direct Help Line */}
+              {/* Direct Live Help Chat */}
               <div className="flex items-center justify-center gap-2 pt-1 text-[11px] text-[#C4B8CC]">
                 <span>Payment issue?</span>
-                <a
-                  href={`https://wa.me/918977627028?text=${encodeURIComponent(
-                    `Hi LENKA STORES, I need help on checkout (Ref: ${previewOrderRef}, ₹${grandTotal}).`
-                  )}`}
-                  target="_blank"
-                  rel="noreferrer"
+                <Link
+                  href="/help"
                   className="inline-flex items-center gap-1 font-bold text-emerald-300 hover:underline"
                 >
                   <MessageCircle className="h-3.5 w-3.5" />
                   Chat with Support
-                </a>
+                </Link>
               </div>
             </div>
           </form>
