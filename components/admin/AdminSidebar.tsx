@@ -9,6 +9,7 @@ import {
   Landmark,
   LayoutDashboard,
   LogOut,
+  Mail,
   Megaphone,
   MessageSquare,
   Package,
@@ -29,6 +30,7 @@ export type AdminTab =
   | "bank"
   | "products"
   | "dropshipping"
+  | "mail"
   | "ads"
   | "coupons"
   | "customers"
@@ -63,6 +65,7 @@ export interface AdminSidebarProps {
     pendingUtr?: number;
     products?: number;
     dropshipping?: number;
+    unreadMail?: number;
     ads?: number;
     coupons?: number;
     customers?: number;
@@ -148,6 +151,14 @@ const NAV_GROUPS: NavGroup[] = [
         desc: "Live Chat & Tickets",
         icon: Headphones,
         badgeKey: "openSupport",
+        highlightBadge: true,
+      },
+      {
+        id: "mail",
+        label: "Mail Center",
+        desc: "Gmail Replies & RTO Mail",
+        icon: Mail,
+        badgeKey: "unreadMail",
         highlightBadge: true,
       },
       {
