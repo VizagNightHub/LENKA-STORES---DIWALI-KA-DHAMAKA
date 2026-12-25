@@ -31,7 +31,17 @@ interface ProductLookup {
   backupUrl?: string;
 }
 
-type ExtendedOrder = OrderRecord & {
+interface ExtendedOrderItem {
+  id?: string;
+  name?: string;
+  title?: string;
+  qty?: number;
+  quantity?: number;
+  price?: number;
+  fulfillmentType?: string;
+}
+
+type ExtendedOrder = Omit<OrderRecord, "items"> & {
   sourceType?: string;
   customerName?: string;
   name?: string;
@@ -43,15 +53,7 @@ type ExtendedOrder = OrderRecord & {
   district?: string;
   state?: string;
   pincode?: string;
-  items?: {
-    id?: string;
-    name?: string;
-    title?: string;
-    qty?: number;
-    quantity?: number;
-    price?: number;
-    fulfillmentType?: string;
-  }[];
+  items?: ExtendedOrderItem[];
   dropshipStatus?: string;
   supplierOrderId?: string;
   supplierCostPaid?: number;
@@ -115,9 +117,11 @@ export function DropshippingOrders({ orders }: { orders: OrderRecord[] }) {
   }, []);
 
   const enrichedOrders = useMemo(() => {
-    return (orders as ExtendedOrder[])
+    return (orders as unknown as ExtendedOrder[])
       .map((o) => {
-        const items = Array.isArray(o.items) ? o.items : [];
+        const items: ExtendedOrderItem[] = Array.isArray(o.items)
+          ? o.items
+          : [];
         let hasDropship =
           (o.sourceType || "").toUpperCase() === "DROPSHIP" ||
           (o.sourceType || "").toUpperCase() === "MIXED";
@@ -282,160 +286,172 @@ export function DropshippingOrders({ orders }: { orders: OrderRecord[] }) {
         </div>
       ) : (
         <div className="space-y-4">
-          {enrichedOrders.map(({ order: o, isMixed, suppliers, estimatedCost }) => {
-            const d = getDraft(o, estimatedCost);
-            const paid = Number(o.totalAmount || 0);
-            const cost = Number(d.supplierCostPaid || estimatedCost || 0);
-            const profit = paid - cost;
-            const firstSupplier = suppliers[0];
-            return (
-              <div
-                key={o.id}
-                className="rounded-2xl border border-[var(--admin-border)] bg-[var(--admin-surface)] p-4 space-y-3"
-              >
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono text-sm font-bold">
-                        {o.orderId || o.id}
-                      </span>
-                      {isMixed && (
-                        <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/50 bg-amber-500/15 px-2.5 py-0.5 text-[10px] font-bold text-amber-400">
-                          <AlertTriangle className="h-3 w-3" />
-                          MIXED ORDER (2 Parcels)
+          {enrichedOrders.map(
+            ({ order: o, isMixed, suppliers, estimatedCost }) => {
+              const d = getDraft(o, estimatedCost);
+              const paid = Number(o.totalAmount || 0);
+              const cost = Number(d.supplierCostPaid || estimatedCost || 0);
+              const profit = paid - cost;
+              const firstSupplier = suppliers[0];
+              return (
+                <div
+                  key={o.id}
+                  className="space-y-3 rounded-2xl border border-[var(--admin-border)] bg-[var(--admin-surface)] p-4"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-mono text-sm font-bold">
+                          {o.orderId || o.id}
                         </span>
-                      )}
-                      <span className="rounded-full border border-[var(--admin-border)] bg-[var(--admin-surface-2)] px-2.5 py-0.5 text-[10px] font-bold">
-                        {o.status || "PENDING"}
-                      </span>
+                        {isMixed && (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/50 bg-amber-500/15 px-2.5 py-0.5 text-[10px] font-bold text-amber-400">
+                            <AlertTriangle className="h-3 w-3" />
+                            MIXED ORDER (2 Parcels)
+                          </span>
+                        )}
+                        <span className="rounded-full border border-[var(--admin-border)] bg-[var(--admin-surface-2)] px-2.5 py-0.5 text-[10px] font-bold">
+                          {o.status || "PENDING"}
+                        </span>
+                      </div>
+                      <p className="mt-1 text-xs text-[var(--admin-muted)]">
+                        {o.customerName || o.name || "Customer"} •{" "}
+                        {o.phone || "No phone"} • Paid ₹
+                        {paid.toLocaleString("en-IN")} •{" "}
+                        <span className="font-bold text-[var(--admin-success-text)]">
+                          Est. Profit ₹{profit.toLocaleString("en-IN")}
+                        </span>
+                      </p>
                     </div>
-                    <p className="mt-1 text-xs text-[var(--admin-muted)]">
-                      {o.customerName || o.name || "Customer"} •{" "}
-                      {o.phone || "No phone"} • Paid ₹
-                      {paid.toLocaleString("en-IN")} •{" "}
-                      <span className="font-bold text-[var(--admin-success-text)]">
-                        Est. Profit ₹{profit.toLocaleString("en-IN")}
-                      </span>
-                    </p>
+
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleCopyAddress(o)}
+                        className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface-2)] px-3 py-1.5 text-xs font-semibold hover:opacity-85"
+                      >
+                        {copiedId === o.id ? (
+                          <Check className="h-3.5 w-3.5 text-emerald-400" />
+                        ) : (
+                          <Copy className="h-3.5 w-3.5" />
+                        )}
+                        {copiedId === o.id ? "Address Copied!" : "Copy Address"}
+                      </button>
+
+                      {firstSupplier?.supplierUrl && (
+                        <a
+                          href={firstSupplier.supplierUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--admin-accent)] px-3 py-1.5 text-xs font-bold text-[var(--admin-accent-text)]"
+                        >
+                          <ExternalLink className="h-3.5 w-3.5" />
+                          Order on {firstSupplier.supplierPlatform || "Supplier"}
+                        </a>
+                      )}
+                      {firstSupplier?.backupUrl && (
+                        <a
+                          href={firstSupplier.backupUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 rounded-xl border border-[var(--admin-border)] px-3 py-1.5 text-xs font-semibold text-[var(--admin-muted)]"
+                        >
+                          Backup #2
+                        </a>
+                      )}
+                    </div>
                   </div>
 
-                  <div className="flex flex-wrap gap-2">
+                  {/* Items */}
+                  <div className="flex flex-wrap gap-2 text-[11px]">
+                    {(o.items || []).map((it, idx) => (
+                      <span
+                        key={idx}
+                        className="inline-flex items-center gap-1 rounded-lg border border-[var(--admin-border)] bg-[var(--admin-surface-2)] px-2.5 py-1"
+                      >
+                        <Package className="h-3 w-3 opacity-70" />
+                        {it.name || it.title} × {it.qty ?? it.quantity ?? 1}
+                      </span>
+                    ))}
+                  </div>
+
+                  {/* Supplier Fulfillment Fields */}
+                  <div className="grid gap-2 border-t border-[var(--admin-border)] pt-3 sm:grid-cols-2 lg:grid-cols-5">
+                    <select
+                      value={d.dropshipStatus}
+                      onChange={(e) =>
+                        setField(
+                          o,
+                          estimatedCost,
+                          "dropshipStatus",
+                          e.target.value
+                        )
+                      }
+                      className="rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface-2)] px-3 py-2 text-xs"
+                    >
+                      {DS_STEPS.map((st) => (
+                        <option key={st} value={st}>
+                          {st.replace(/_/g, " ")}
+                        </option>
+                      ))}
+                    </select>
+
+                    <input
+                      value={d.supplierOrderId}
+                      onChange={(e) =>
+                        setField(
+                          o,
+                          estimatedCost,
+                          "supplierOrderId",
+                          e.target.value
+                        )
+                      }
+                      placeholder="Supplier Order ID"
+                      className="rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface-2)] px-3 py-2 text-xs"
+                    />
+
+                    <input
+                      type="number"
+                      value={d.supplierCostPaid}
+                      onChange={(e) =>
+                        setField(
+                          o,
+                          estimatedCost,
+                          "supplierCostPaid",
+                          e.target.value
+                        )
+                      }
+                      placeholder="Cost Paid (₹)"
+                      className="rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface-2)] px-3 py-2 text-xs"
+                    />
+
+                    <input
+                      value={d.awbNumber}
+                      onChange={(e) =>
+                        setField(o, estimatedCost, "awbNumber", e.target.value)
+                      }
+                      placeholder="Courier AWB / Tracking"
+                      className="rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface-2)] px-3 py-2 text-xs"
+                    />
+
                     <button
                       type="button"
-                      onClick={() => handleCopyAddress(o)}
-                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface-2)] px-3 py-1.5 text-xs font-semibold hover:opacity-85"
+                      disabled={savingId === o.id}
+                      onClick={() => handleSave(o, estimatedCost)}
+                      className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-emerald-500 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-400 disabled:opacity-50"
                     >
-                      {copiedId === o.id ? (
-                        <Check className="h-3.5 w-3.5 text-emerald-400" />
+                      {savingId === o.id ? (
+                        <Truck className="h-3.5 w-3.5 animate-pulse" />
                       ) : (
-                        <Copy className="h-3.5 w-3.5" />
+                        <Save className="h-3.5 w-3.5" />
                       )}
-                      {copiedId === o.id ? "Address Copied!" : "Copy Address"}
+                      {savingId === o.id ? "Saving..." : "Save Update"}
                     </button>
-
-                    {firstSupplier?.supplierUrl && (
-                      <a
-                        href={firstSupplier.supplierUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--admin-accent)] px-3 py-1.5 text-xs font-bold text-[var(--admin-accent-text)]"
-                      >
-                        <ExternalLink className="h-3.5 w-3.5" />
-                        Order on {firstSupplier.supplierPlatform || "Supplier"}
-                      </a>
-                    )}
-                    {firstSupplier?.backupUrl && (
-                      <a
-                        href={firstSupplier.backupUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-1 rounded-xl border border-[var(--admin-border)] px-3 py-1.5 text-xs font-semibold text-[var(--admin-muted)]"
-                      >
-                        Backup #2
-                      </a>
-                    )}
                   </div>
                 </div>
-
-                {/* Items */}
-                <div className="flex flex-wrap gap-2 text-[11px]">
-                  {(o.items || []).map((it, idx) => (
-                    <span
-                      key={idx}
-                      className="inline-flex items-center gap-1 rounded-lg border border-[var(--admin-border)] bg-[var(--admin-surface-2)] px-2.5 py-1"
-                    >
-                      <Package className="h-3 w-3 opacity-70" />
-                      {it.name || it.title} × {it.qty ?? it.quantity ?? 1}
-                    </span>
-                  ))}
-                </div>
-
-                {/* Supplier Fulfillment Fields */}
-                <div className="grid gap-2 border-t border-[var(--admin-border)] pt-3 sm:grid-cols-2 lg:grid-cols-5">
-                  <select
-                    value={d.dropshipStatus}
-                    onChange={(e) =>
-                      setField(o, estimatedCost, "dropshipStatus", e.target.value)
-                    }
-                    className="rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface-2)] px-3 py-2 text-xs"
-                  >
-                    {DS_STEPS.map((st) => (
-                      <option key={st} value={st}>
-                        {st.replace(/_/g, " ")}
-                      </option>
-                    ))}
-                  </select>
-
-                  <input
-                    value={d.supplierOrderId}
-                    onChange={(e) =>
-                      setField(o, estimatedCost, "supplierOrderId", e.target.value)
-                    }
-                    placeholder="Supplier Order ID"
-                    className="rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface-2)] px-3 py-2 text-xs"
-                  />
-
-                  <input
-                    type="number"
-                    value={d.supplierCostPaid}
-                    onChange={(e) =>
-                      setField(
-                        o,
-                        estimatedCost,
-                        "supplierCostPaid",
-                        e.target.value
-                      )
-                    }
-                    placeholder="Cost Paid (₹)"
-                    className="rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface-2)] px-3 py-2 text-xs"
-                  />
-
-                  <input
-                    value={d.awbNumber}
-                    onChange={(e) =>
-                      setField(o, estimatedCost, "awbNumber", e.target.value)
-                    }
-                    placeholder="Courier AWB / Tracking"
-                    className="rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface-2)] px-3 py-2 text-xs"
-                  />
-
-                  <button
-                    type="button"
-                    disabled={savingId === o.id}
-                    onClick={() => handleSave(o, estimatedCost)}
-                    className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-emerald-500 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-400 disabled:opacity-50"
-                  >
-                    {savingId === o.id ? (
-                      <Truck className="h-3.5 w-3.5 animate-pulse" />
-                    ) : (
-                      <Save className="h-3.5 w-3.5" />
-                    )}
-                    {savingId === o.id ? "Saving..." : "Save Update"}
-                  </button>
-                </div>
-              </div>
-            );
-          })}
+              );
+            }
+          )}
         </div>
       )}
     </div>
