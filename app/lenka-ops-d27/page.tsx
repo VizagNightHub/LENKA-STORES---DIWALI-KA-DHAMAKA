@@ -120,7 +120,7 @@ const TAB_TITLES: Record<AdminTab, { title: string; subtitle: string }> = {
   bank: {
     title: "Bank Auto-Verify Setup",
     subtitle:
-      "Connect read-only Axis Bank credit email alerts via Google Apps Script.",
+      "Connect read-only slice Bank credit email alerts via Google Apps Script.",
   },
   products: {
     title: "Products & 3D Catalog",
