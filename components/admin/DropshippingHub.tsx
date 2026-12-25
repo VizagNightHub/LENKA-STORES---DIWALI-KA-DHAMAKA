@@ -14,6 +14,8 @@ import {
 } from "firebase/firestore";
 import {
   AlertTriangle,
+  BookOpen,
+  Box,
   CheckCircle2,
   Copy,
   Download,
@@ -22,8 +24,8 @@ import {
   Eye,
   EyeOff,
   FileSpreadsheet,
+  FolderPlus,
   ImagePlus,
-  Layers,
   Package,
   Plus,
   RefreshCw,
@@ -35,10 +37,14 @@ import {
 } from "lucide-react";
 import { adminDb } from "@/lib/firebase";
 
+const CLOUDINARY_CLOUD_NAME = "vn9omrij";
+const CLOUDINARY_UPLOAD_PRESET = "lenka_3d_models";
+
 interface DropshipCategory {
   name: string;
   slug: string;
   active: boolean;
+  icon?: string | null;
 }
 
 interface ProductVariant {
@@ -70,6 +76,8 @@ interface StoreProduct {
   freeShipping?: boolean;
   featured?: boolean;
   newArrival?: boolean;
+  showOnShelf?: boolean;
+  model3dUrl?: string | null;
   highlights?: string[];
   inTheBox?: string;
   variants?: ProductVariant[];
@@ -92,16 +100,19 @@ const DEFAULT_DS_CATEGORIES: Record<string, DropshipCategory> = {
     name: "Trending Gadgets",
     slug: "trending-gadgets",
     active: true,
+    icon: "⚡",
   },
   "home-kitchen": {
     name: "Home & Kitchen",
     slug: "home-kitchen",
     active: true,
+    icon: "🏠",
   },
   "mobile-accessories": {
     name: "Mobile Accessories",
     slug: "mobile-accessories",
     active: true,
+    icon: "📱",
   },
 };
 
@@ -194,6 +205,7 @@ export function DropshippingHub() {
     useState<Record<string, DropshipCategory>>(DEFAULT_DS_CATEGORIES);
 
   const [newCatName, setNewCatName] = useState("");
+  const [newCatIcon, setNewCatIcon] = useState("");
   const [saving, setSaving] = useState(false);
   const [uploadingImgs, setUploadingImgs] = useState(false);
   const [bulkBusy, setBulkBusy] = useState(false);
@@ -218,6 +230,13 @@ export function DropshippingHub() {
   // Multi-Image Gallery State
   const [images, setImages] = useState<string[]>([]);
   const [urlToAdd, setUrlToAdd] = useState("");
+
+  // 3D Model State (Cloudinary)
+  const [model3dUrl, setModel3dUrl] = useState("");
+  const [modelUploading, setModelUploading] = useState(false);
+  const [modelUploadPct, setModelUploadPct] = useState(0);
+  const [modelUploadError, setModelUploadError] = useState("");
+  const [showOnShelf, setShowOnShelf] = useState(false);
 
   // Private Sourcing & Pricing State
   const [supplierPlatform, setSupplierPlatform] = useState("");
@@ -348,7 +367,6 @@ export function DropshippingHub() {
     return { total: dropshipProducts.length, live, lowMargin, avgProfit };
   }, [dropshipProducts]);
 
-  // Live Pricing Math
   const formCost = Number(supplierCost) || 0;
   const formSell = Number(sellingPrice) || 0;
   const formMrp = Number(comparePrice) || 0;
@@ -359,10 +377,11 @@ export function DropshippingHub() {
       ? Math.round(((formMrp - formSell) / formMrp) * 100)
       : 0;
 
-  // Approximate payload size for base64 images
   const approxImagesKb = Math.round(
-    images.reduce((sum, img) => sum + (img.startsWith("data:") ? img.length * 0.75 : 0), 0) /
-      1024
+    images.reduce(
+      (sum, img) => sum + (img.startsWith("data:") ? img.length * 0.75 : 0),
+      0
+    ) / 1024
   );
 
   const handleFilesSelected = async (
@@ -390,6 +409,71 @@ export function DropshippingHub() {
       setUploadingImgs(false);
       if (fileInputRef.current) fileInputRef.current.value = "";
     }
+  };
+
+  const handleModelUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setModelUploadError("");
+
+    const ext = file.name.split(".").pop()?.toLowerCase() || "";
+    if (!["glb", "gltf", "fbx", "obj"].includes(ext)) {
+      setModelUploadError("Please upload a .glb, .gltf, .fbx, or .obj file.");
+      return;
+    }
+
+    if (file.size > 10 * 1024 * 1024) {
+      setModelUploadError(
+        "3D file must be under 10 MB (Cloudinary free limit)."
+      );
+      return;
+    }
+
+    setModelUploading(true);
+    setModelUploadPct(0);
+
+    const formData = new FormData();
+    formData.append("file", file);
+    formData.append("upload_preset", CLOUDINARY_UPLOAD_PRESET);
+
+    const xhr = new XMLHttpRequest();
+    xhr.open(
+      "POST",
+      `https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD_NAME}/raw/upload`
+    );
+
+    xhr.upload.onprogress = (ev) => {
+      if (ev.lengthComputable) {
+        setModelUploadPct(Math.round((ev.loaded / ev.total) * 100));
+      }
+    };
+
+    xhr.onload = () => {
+      setModelUploading(false);
+      try {
+        const res = JSON.parse(xhr.responseText) as {
+          secure_url?: string;
+          error?: { message?: string };
+        };
+        if (xhr.status >= 200 && xhr.status < 300 && res.secure_url) {
+          setModel3dUrl(res.secure_url);
+          showToast("3D model uploaded!");
+        } else {
+          setModelUploadError(
+            res.error?.message || "Cloudinary upload failed. Try again."
+          );
+        }
+      } catch {
+        setModelUploadError("Invalid response from Cloudinary.");
+      }
+    };
+
+    xhr.onerror = () => {
+      setModelUploading(false);
+      setModelUploadError("Network error while uploading 3D model.");
+    };
+
+    xhr.send(formData);
   };
 
   const handleAddImageUrl = () => {
@@ -444,7 +528,12 @@ export function DropshippingHub() {
     try {
       const next = {
         ...categories,
-        [slug]: { name: clean, slug, active: true },
+        [slug]: {
+          name: clean,
+          slug,
+          active: true,
+          icon: newCatIcon.trim() || null,
+        },
       };
       await setDoc(
         doc(adminDb, "stats", "dropship_categories"),
@@ -452,6 +541,7 @@ export function DropshippingHub() {
         { merge: true }
       );
       setNewCatName("");
+      setNewCatIcon("");
       setCategory(slug);
       showToast(`Category "${clean}" added.`);
     } catch (err) {
@@ -462,16 +552,18 @@ export function DropshippingHub() {
   const handleToggleCategory = async (slug: string) => {
     const cur = categories[slug];
     if (!cur) return;
+    const nextActive = !cur.active;
     try {
       const next = {
         ...categories,
-        [slug]: { ...cur, active: !cur.active },
+        [slug]: { ...cur, active: nextActive },
       };
       await setDoc(
         doc(adminDb, "stats", "dropship_categories"),
         { items: next, updatedAt: serverTimestamp() },
         { merge: true }
       );
+      showToast(`${cur.name} is now ${nextActive ? "ON (Live)" : "OFF (Hidden)"}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Category update failed.");
     }
@@ -501,6 +593,11 @@ export function DropshippingHub() {
     setProductType("Physical");
     setImages([]);
     setUrlToAdd("");
+    setModel3dUrl("");
+    setModelUploading(false);
+    setModelUploadPct(0);
+    setModelUploadError("");
+    setShowOnShelf(false);
     setSupplierPlatform("");
     setSupplierUrl("");
     setSupplierCost("");
@@ -530,15 +627,13 @@ export function DropshippingHub() {
 
   const handleSaveProduct = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim() || !sellingPrice) {
+    if (!name.trim() || !sellingPrice || modelUploading) {
       setError("Product name & selling price are required.");
       return;
     }
     if (approxImagesKb > 850) {
       setError(
-        "Total uploaded images size is too large (~" +
-          approxImagesKb +
-          " KB). Remove 1–2 photos or use image URLs."
+        `Total uploaded images size is too large (~${approxImagesKb} KB). Remove 1–2 photos or use image URLs.`
       );
       return;
     }
@@ -565,6 +660,7 @@ export function DropshippingHub() {
         category,
         price: sell,
         salePrice: sell,
+        mrp: Number(comparePrice) || sell,
         comparePrice: Number(comparePrice) || 0,
         gstPercent: Number(gstPercent) || 0,
         stock: Number(stockQty) || 0,
@@ -577,6 +673,8 @@ export function DropshippingHub() {
         freeShipping,
         featured,
         newArrival,
+        showOnShelf,
+        model3dUrl: model3dUrl.trim() || null,
         highlights,
         inTheBox: inTheBox.trim(),
         variants,
@@ -628,6 +726,9 @@ export function DropshippingHub() {
           ? [p.image]
           : []
     );
+    setModel3dUrl(p.model3dUrl || "");
+    setModelUploadError("");
+    setShowOnShelf(Boolean(p.showOnShelf));
     setSupplierPlatform(p.supplierPlatform || "");
     setSupplierUrl(p.supplierUrl || "");
     setSupplierCost(p.supplierCost ? String(p.supplierCost) : "");
@@ -659,9 +760,10 @@ export function DropshippingHub() {
         2,
         "0"
       )}`;
+      const rest: Record<string, unknown> = { ...p };
+      delete rest.id;
       await addDoc(collection(adminDb, "products"), {
-        ...p,
-        id: undefined,
+        ...rest,
         name: `${p.name || p.title || "Item"} (Copy)`,
         title: `${p.name || p.title || "Item"} (Copy)`,
         sku: `LS-${serialCode}`,
@@ -823,7 +925,99 @@ export function DropshippingHub() {
         </div>
       )}
 
-      {/* Top KPI Summary */}
+      {/* 1. TOP HORIZONTAL CATEGORIES BAR (Matches Products Page 1-to-1) */}
+      <div className="space-y-4 rounded-2xl border border-[var(--admin-border)] bg-[var(--admin-surface)] p-5">
+        <div>
+          <h2 className="flex items-center gap-2 text-sm font-bold">
+            <FolderPlus className="h-4 w-4 text-[var(--admin-accent)]" />
+            Dropshipping Categories (Show / Hide &amp; Add New)
+          </h2>
+          <p className="text-[11px] text-[var(--admin-muted)]">
+            Turn any category OFF to hide it when Dropship or Hybrid mode is active.
+          </p>
+        </div>
+
+        <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+          {Object.entries(categories).map(([slug, cat]) => (
+            <div
+              key={slug}
+              className={`flex items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 transition ${
+                cat.active
+                  ? "border-emerald-500/40 bg-emerald-500/10"
+                  : "border-rose-500/35 bg-rose-500/10 opacity-85"
+              }`}
+            >
+              <div className="min-w-0">
+                <p className="truncate text-xs font-bold">
+                  {cat.icon ? `${cat.icon} ` : ""}
+                  {cat.name}
+                </p>
+                <p className="truncate text-[10px] text-[var(--admin-muted)]">
+                  /{slug}
+                </p>
+              </div>
+              <div className="flex shrink-0 items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => handleToggleCategory(slug)}
+                  className={`inline-flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-bold transition ${
+                    cat.active
+                      ? "bg-emerald-500 text-white"
+                      : "bg-rose-500 text-white"
+                  }`}
+                >
+                  {cat.active ? (
+                    <>
+                      <Eye className="h-3 w-3" /> ON
+                    </>
+                  ) : (
+                    <>
+                      <EyeOff className="h-3 w-3" /> OFF
+                    </>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleDeleteCategory(slug)}
+                  title="Delete category"
+                  className="cursor-pointer rounded-lg border border-rose-500/30 p-1 text-rose-500 hover:bg-rose-500/10"
+                >
+                  <Trash2 className="h-3 w-3" />
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        <form
+          onSubmit={handleAddCategory}
+          className="flex flex-wrap items-center gap-2 border-t border-[var(--admin-border)] pt-3"
+        >
+          <input
+            type="text"
+            placeholder="New Category Name (e.g. Smart Lamps)"
+            value={newCatName}
+            onChange={(e) => setNewCatName(e.target.value)}
+            required
+            className={`${inputCls} min-w-[200px] flex-1`}
+          />
+          <input
+            type="text"
+            placeholder="Emoji (optional e.g. 💡)"
+            value={newCatIcon}
+            onChange={(e) => setNewCatIcon(e.target.value)}
+            className={`${inputCls} w-44`}
+          />
+          <button
+            type="submit"
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[var(--admin-accent)] px-4 py-2.5 text-xs font-bold text-[var(--admin-accent-text)]"
+          >
+            <Plus className="h-3.5 w-3.5" /> Add Category
+          </button>
+        </form>
+      </div>
+
+      {/* 2. Top KPI Summary */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <div className="rounded-2xl border border-[var(--admin-border)] bg-[var(--admin-surface)] p-4">
           <p className={labelCls}>Catalog Items</p>
@@ -859,614 +1053,605 @@ export function DropshippingHub() {
         </div>
       </div>
 
-      {/* Main Row: A-to-Z Seller Form + Custom Categories */}
-      <div className="grid gap-5 lg:grid-cols-12">
-        {/* LEFT: Professional A-to-Z Product Upload Form */}
-        <form
-          onSubmit={handleSaveProduct}
-          className="space-y-5 rounded-2xl border border-[var(--admin-border)] bg-[var(--admin-surface)] p-5 lg:col-span-8"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--admin-border)] pb-3">
-            <div>
-              <h3 className="text-base font-bold">
-                {editingId ? "Edit Product Listing" : "Add New Catalog Product"}
-              </h3>
-              <p className="text-[11px] text-[var(--admin-muted)]">
-                Complete A-to-Z listing. Sourcing columns stay 100% private —
-                customers only see <strong>LENKA STORES</strong>.
-              </p>
-            </div>
-            {editingId && (
-              <button
-                type="button"
-                onClick={resetForm}
-                className="cursor-pointer rounded-lg border border-[var(--admin-border)] px-3 py-1.5 text-xs font-semibold text-[var(--admin-muted)] hover:opacity-80"
-              >
-                Cancel Edit
-              </button>
-            )}
-          </div>
-
-          {/* 1. Multi-Image Device Uploader */}
-          <div className="space-y-2.5">
-            <div className="flex items-center justify-between">
-              <label className={labelCls}>
-                Product Images ({images.length}/6) — First image is Cover Photo
-              </label>
-              {approxImagesKb > 0 && (
-                <span
-                  className={`text-[10px] font-bold ${
-                    approxImagesKb > 700
-                      ? "text-rose-500"
-                      : "text-[var(--admin-muted)]"
-                  }`}
-                >
-                  {approxImagesKb} KB / 850 KB
-                </span>
-              )}
-            </div>
-
-            <div className="grid gap-2.5 sm:grid-cols-2">
-              <button
-                type="button"
-                disabled={uploadingImgs || images.length >= 6}
-                onClick={() => fileInputRef.current?.click()}
-                className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border-2 border-dashed border-[var(--admin-border-strong)] bg-[var(--admin-surface-2)] px-4 py-4 text-xs font-bold transition hover:border-[var(--admin-accent)] disabled:opacity-45"
-              >
-                {uploadingImgs ? (
-                  <RefreshCw className="h-4 w-4 animate-spin" />
-                ) : (
-                  <Upload className="h-4 w-4 text-[var(--admin-accent)]" />
-                )}
-                {uploadingImgs
-                  ? "Optimizing Images..."
-                  : "Upload 1 or More Images from Device"}
-              </button>
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/*"
-                multiple
-                onChange={handleFilesSelected}
-                className="hidden"
-              />
-
-              <div className="flex gap-2">
-                <input
-                  value={urlToAdd}
-                  onChange={(e) => setUrlToAdd(e.target.value)}
-                  placeholder="Or paste Image URL (https://...)"
-                  className={inputCls}
-                />
-                <button
-                  type="button"
-                  onClick={handleAddImageUrl}
-                  className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface-2)] px-3 text-xs font-bold hover:opacity-80"
-                >
-                  <ImagePlus className="h-3.5 w-3.5" /> Add
-                </button>
-              </div>
-            </div>
-
-            {images.length > 0 && (
-              <div className="flex flex-wrap gap-2.5 pt-1">
-                {images.map((src, idx) => (
-                  <div
-                    key={idx}
-                    className={`group relative h-20 w-20 overflow-hidden rounded-xl border-2 ${
-                      idx === 0
-                        ? "border-emerald-500"
-                        : "border-[var(--admin-border)]"
-                    }`}
-                  >
-                    <img
-                      src={src}
-                      alt=""
-                      className="h-full w-full object-cover"
-                    />
-                    {idx === 0 ? (
-                      <span className="absolute bottom-1 left-1 inline-flex items-center gap-0.5 rounded bg-emerald-500 px-1.5 py-0.5 text-[8px] font-bold text-white">
-                        <Star className="h-2.5 w-2.5 fill-current" /> MAIN
-                      </span>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => setAsMainImage(idx)}
-                        className="absolute bottom-1 left-1 cursor-pointer rounded bg-black/70 px-1.5 py-0.5 text-[8px] font-bold text-white opacity-0 transition group-hover:opacity-100"
-                      >
-                        Set Main
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => removeImage(idx)}
-                      className="absolute right-1 top-1 cursor-pointer rounded-full bg-rose-500 p-0.5 text-white shadow"
-                    >
-                      <X className="h-3 w-3" />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {/* 2. Basic Info */}
-          <div className="space-y-3 border-t border-[var(--admin-border)] pt-4">
-            <p className="text-xs font-bold">1. Basic Details</p>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div>
-                <label className={labelCls}>Product Name *</label>
-                <input
-                  required
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="e.g. Wireless LED Desk Lamp"
-                  className={inputCls}
-                />
-              </div>
-              <div>
-                <label className={labelCls}>Short Subtitle / Tagline</label>
-                <input
-                  value={subtitle}
-                  onChange={(e) => setSubtitle(e.target.value)}
-                  placeholder="e.g. Touch Dimmer · Rechargeable"
-                  className={inputCls}
-                />
-              </div>
-            </div>
-
-            <div className="grid gap-3 sm:grid-cols-4">
-              <div>
-                <label className={labelCls}>Category</label>
-                <select
-                  value={category}
-                  onChange={(e) => setCategory(e.target.value)}
-                  className={inputCls}
-                >
-                  {Object.entries(categories).map(([slug, cat]) => (
-                    <option key={slug} value={slug}>
-                      {cat.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className={labelCls}>Product Type</label>
-                <select
-                  value={productType}
-                  onChange={(e) => setProductType(e.target.value)}
-                  className={inputCls}
-                >
-                  {PRODUCT_TYPES.map((t) => (
-                    <option key={t} value={t}>
-                      {t}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className={labelCls}>Brand (Customer Sees)</label>
-                <input
-                  value={brand}
-                  onChange={(e) => setBrand(e.target.value)}
-                  placeholder="LENKA STORES"
-                  className={inputCls}
-                />
-              </div>
-              <div>
-                <label className={labelCls}>SKU Code</label>
-                <input
-                  value={sku}
-                  onChange={(e) => setSku(e.target.value)}
-                  placeholder="Auto (LS-DS01)"
-                  className={inputCls}
-                />
-              </div>
-            </div>
-          </div>
-
-          {/* 3. Pricing & Private Sourcing */}
-          <div className="space-y-3 border-t border-[var(--admin-border)] pt-4">
-            <p className="text-xs font-bold">
-              2. Pricing &amp; Private Sourcing (Admin Only)
+      {/* 3. Full-Width A-to-Z Product Upload Form (with 3D Model + 3D Shelf) */}
+      <form
+        onSubmit={handleSaveProduct}
+        className="space-y-5 rounded-2xl border border-[var(--admin-border)] bg-[var(--admin-surface)] p-5"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--admin-border)] pb-3">
+          <div>
+            <h3 className="text-base font-bold">
+              {editingId ? "Edit Product Listing" : "Add New Catalog Product"}
+            </h3>
+            <p className="text-[11px] text-[var(--admin-muted)]">
+              Complete A-to-Z listing with multi-image upload, 3D model (.glb) &amp; private sourcing note. Customers only see{" "}
+              <strong>LENKA STORES</strong>.
             </p>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div>
-                <label className={labelCls}>Platform (Order From)</label>
-                <input
-                  list="platform-presets"
-                  value={supplierPlatform}
-                  onChange={(e) => setSupplierPlatform(e.target.value)}
-                  placeholder="Meesho, Amazon, GlowRoad..."
-                  className={inputCls}
-                />
-                <datalist id="platform-presets">
-                  {PLATFORM_SUGGESTIONS.map((pl) => (
-                    <option key={pl} value={pl} />
-                  ))}
-                </datalist>
-              </div>
-              <div>
-                <label className={labelCls}>
-                  Platform Product Link (Private)
-                </label>
-                <input
-                  value={supplierUrl}
-                  onChange={(e) => setSupplierUrl(e.target.value)}
-                  placeholder="https://..."
-                  className={inputCls}
-                />
-              </div>
-            </div>
+          </div>
+          {editingId && (
+            <button
+              type="button"
+              onClick={resetForm}
+              className="cursor-pointer rounded-lg border border-rose-500/30 px-3 py-1.5 text-xs font-bold text-rose-500"
+            >
+              Cancel Edit
+            </button>
+          )}
+        </div>
 
-            <div className="grid gap-3 sm:grid-cols-4">
-              <div>
-                <label className={labelCls}>Platform Price (₹)</label>
-                <input
-                  type="number"
-                  min="0"
-                  value={supplierCost}
-                  onChange={(e) => setSupplierCost(e.target.value)}
-                  placeholder="0"
-                  className={inputCls}
-                />
-              </div>
-              <div>
-                <label className={labelCls}>Our Selling Price (₹) *</label>
-                <input
-                  required
-                  type="number"
-                  min="1"
-                  value={sellingPrice}
-                  onChange={(e) => setSellingPrice(e.target.value)}
-                  placeholder="799"
-                  className={`${inputCls} font-bold`}
-                />
-              </div>
-              <div>
-                <label className={labelCls}>MRP / Strike Price (₹)</label>
-                <input
-                  type="number"
-                  min="0"
-                  value={comparePrice}
-                  onChange={(e) => setComparePrice(e.target.value)}
-                  placeholder="1299"
-                  className={inputCls}
-                />
-              </div>
-              <div>
-                <label className={labelCls}>GST Slab (%)</label>
-                <select
-                  value={gstPercent}
-                  onChange={(e) => setGstPercent(e.target.value)}
-                  className={inputCls}
-                >
-                  {GST_OPTIONS.map((g) => (
-                    <option key={g} value={String(g)}>
-                      {g}% GST
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            {(formSell > 0 || formCost > 0) && (
-              <div
-                className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3.5 py-2 text-xs font-bold ${
-                  formCost > 0 && (formProfit < 100 || formMargin < 15)
-                    ? "border-rose-500/40 bg-rose-500/10 text-rose-500"
-                    : "border-emerald-500/40 bg-emerald-500/10 text-emerald-500"
+        {/* Multi-Image Device Uploader */}
+        <div className="space-y-2.5">
+          <div className="flex items-center justify-between">
+            <label className={labelCls}>
+              Product Images ({images.length}/6) — First image is Cover / 3D Book Photo
+            </label>
+            {approxImagesKb > 0 && (
+              <span
+                className={`text-[10px] font-bold ${
+                  approxImagesKb > 700
+                    ? "text-rose-500"
+                    : "text-[var(--admin-muted)]"
                 }`}
               >
-                <span>
-                  Buy ₹{formCost} → Sell ₹{formSell}
-                  {formDiscount > 0 && ` · Customer sees ${formDiscount}% OFF`}
-                </span>
-                <span>
-                  Profit: ₹{formProfit} ({formMargin}%)
-                </span>
-              </div>
+                {approxImagesKb} KB / 850 KB
+              </span>
             )}
           </div>
 
-          {/* 4. Inventory, Shipping & Policy */}
-          <div className="space-y-3 border-t border-[var(--admin-border)] pt-4">
-            <p className="text-xs font-bold">
-              3. Inventory, Shipping &amp; Policy
-            </p>
-            <div className="grid gap-3 sm:grid-cols-4">
-              <div>
-                <label className={labelCls}>Stock Status</label>
-                <select
-                  value={stockStatus}
-                  onChange={(e) => setStockStatus(e.target.value)}
-                  className={inputCls}
-                >
-                  <option value="IN_STOCK">In Stock</option>
-                  <option value="LOW_STOCK">Low Stock</option>
-                  <option value="OUT_OF_STOCK">Out of Stock</option>
-                  <option value="PRE_ORDER">Pre-Order</option>
-                </select>
-              </div>
-              <div>
-                <label className={labelCls}>Stock Qty</label>
-                <input
-                  type="number"
-                  min="0"
-                  value={stockQty}
-                  onChange={(e) => setStockQty(e.target.value)}
-                  className={inputCls}
-                />
-              </div>
-              <div>
-                <label className={labelCls}>Est. Delivery</label>
-                <input
-                  value={shipDays}
-                  onChange={(e) => setShipDays(e.target.value)}
-                  placeholder="5–8 Days"
-                  className={inputCls}
-                />
-              </div>
-              <div>
-                <label className={labelCls}>Weight</label>
-                <input
-                  value={weight}
-                  onChange={(e) => setWeight(e.target.value)}
-                  placeholder="e.g. 350g"
-                  className={inputCls}
-                />
-              </div>
-            </div>
-
-            <div className="grid gap-3 sm:grid-cols-3">
-              <div>
-                <label className={labelCls}>Dimensions (Optional)</label>
-                <input
-                  value={dimensions}
-                  onChange={(e) => setDimensions(e.target.value)}
-                  placeholder="15 × 10 × 8 cm"
-                  className={inputCls}
-                />
-              </div>
-              <div>
-                <label className={labelCls}>Return Policy</label>
-                <select
-                  value={returnPolicy}
-                  onChange={(e) => setReturnPolicy(e.target.value)}
-                  className={inputCls}
-                >
-                  {RETURN_OPTIONS.map((r) => (
-                    <option key={r} value={r}>
-                      {r}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className={labelCls}>Warranty</label>
-                <input
-                  value={warranty}
-                  onChange={(e) => setWarranty(e.target.value)}
-                  placeholder="e.g. 6 Months"
-                  className={inputCls}
-                />
-              </div>
-            </div>
-
-            <div className="flex flex-wrap gap-4 pt-1 text-xs">
-              <label className="flex cursor-pointer items-center gap-2">
-                <input
-                  type="checkbox"
-                  checked={freeShipping}
-                  onChange={(e) => setFreeShipping(e.target.checked)}
-                />
-                <span>Free Shipping</span>
-              </label>
-              <label className="flex cursor-pointer items-center gap-2">
-                <input
-                  type="checkbox"
-                  checked={codAvailable}
-                  onChange={(e) => setCodAvailable(e.target.checked)}
-                />
-                <span>Cash on Delivery (COD)</span>
-              </label>
-              <label className="flex cursor-pointer items-center gap-2">
-                <input
-                  type="checkbox"
-                  checked={featured}
-                  onChange={(e) => setFeatured(e.target.checked)}
-                />
-                <span>Featured / Best Seller</span>
-              </label>
-              <label className="flex cursor-pointer items-center gap-2">
-                <input
-                  type="checkbox"
-                  checked={newArrival}
-                  onChange={(e) => setNewArrival(e.target.checked)}
-                />
-                <span>New Arrival Badge</span>
-              </label>
+          <div className="grid gap-2.5 sm:grid-cols-2">
+            <button
+              type="button"
+              disabled={uploadingImgs || images.length >= 6}
+              onClick={() => fileInputRef.current?.click()}
+              className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border-2 border-dashed border-[var(--admin-border-strong)] bg-[var(--admin-surface-2)] px-4 py-4 text-xs font-bold transition hover:border-[var(--admin-accent)] disabled:opacity-45"
+            >
+              {uploadingImgs ? (
+                <RefreshCw className="h-4 w-4 animate-spin" />
+              ) : (
+                <Upload className="h-4 w-4 text-[var(--admin-accent)]" />
+              )}
+              {uploadingImgs
+                ? "Optimizing Images..."
+                : "Upload 1 or More Images from Device"}
+            </button>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              multiple
+              onChange={handleFilesSelected}
+              className="hidden"
+            />
+            <div className="flex gap-2">
+              <input
+                value={urlToAdd}
+                onChange={(e) => setUrlToAdd(e.target.value)}
+                placeholder="Or paste Image URL (https://...)"
+                className={inputCls}
+              />
+              <button
+                type="button"
+                onClick={handleAddImageUrl}
+                className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface-2)] px-3 text-xs font-bold"
+              >
+                <ImagePlus className="h-3.5 w-3.5" /> Add
+              </button>
             </div>
           </div>
 
-          {/* 5. Optional Variants (Size / Color / Model) */}
-          <div className="space-y-2.5 border-t border-[var(--admin-border)] pt-4">
-            <p className="text-xs font-bold">
-              4. Variants (Optional — Sizes, Colors, Models)
-            </p>
-            <div className="grid gap-2 sm:grid-cols-4">
-              <input
-                value={varLabel}
-                onChange={(e) => setVarLabel(e.target.value)}
-                placeholder="e.g. Black / L"
-                className={`${inputCls} sm:col-span-2`}
-              />
-              <input
-                type="number"
-                value={varPrice}
-                onChange={(e) => setVarPrice(e.target.value)}
-                placeholder="Price ₹ (optional)"
-                className={inputCls}
-              />
-              <div className="flex gap-2">
-                <input
-                  type="number"
-                  value={varStock}
-                  onChange={(e) => setVarStock(e.target.value)}
-                  placeholder="Qty"
-                  className={inputCls}
-                />
-                <button
-                  type="button"
-                  onClick={handleAddVariant}
-                  className="shrink-0 cursor-pointer rounded-xl bg-[var(--admin-accent)] px-3 text-xs font-bold text-[var(--admin-accent-text)]"
+          {images.length > 0 && (
+            <div className="flex flex-wrap gap-2.5 pt-1">
+              {images.map((src, idx) => (
+                <div
+                  key={idx}
+                  className={`group relative h-20 w-20 overflow-hidden rounded-xl border-2 ${
+                    idx === 0
+                      ? "border-emerald-500"
+                      : "border-[var(--admin-border)]"
+                  }`}
                 >
-                  + Add
-                </button>
-              </div>
-            </div>
-            {variants.length > 0 && (
-              <div className="flex flex-wrap gap-2">
-                {variants.map((v, i) => (
-                  <span
-                    key={i}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-[var(--admin-border)] bg-[var(--admin-surface-2)] px-3 py-1 text-[11px] font-semibold"
-                  >
-                    {v.label}
-                    {v.price ? ` · ₹${v.price}` : ""} · Qty {v.stock}
+                  <img
+                    src={src}
+                    alt=""
+                    className="h-full w-full object-cover"
+                  />
+                  {idx === 0 ? (
+                    <span className="absolute bottom-1 left-1 inline-flex items-center gap-0.5 rounded bg-emerald-500 px-1.5 py-0.5 text-[8px] font-bold text-white">
+                      <Star className="h-2.5 w-2.5 fill-current" /> MAIN
+                    </span>
+                  ) : (
                     <button
                       type="button"
-                      onClick={() => removeVariant(i)}
-                      className="cursor-pointer text-rose-500"
+                      onClick={() => setAsMainImage(idx)}
+                      className="absolute bottom-1 left-1 cursor-pointer rounded bg-black/70 px-1.5 py-0.5 text-[8px] font-bold text-white opacity-0 transition group-hover:opacity-100"
                     >
-                      <X className="h-3 w-3" />
+                      Set Main
                     </button>
-                  </span>
-                ))}
-              </div>
-            )}
-          </div>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => removeImage(idx)}
+                    className="absolute right-1 top-1 cursor-pointer rounded-full bg-rose-500 p-0.5 text-white shadow"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
 
-          {/* 6. Rich Description & Highlights */}
-          <div className="space-y-3 border-t border-[var(--admin-border)] pt-4">
-            <p className="text-xs font-bold">
-              5. Highlights, Description &amp; Box Contents
-            </p>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div>
-                <label className={labelCls}>
-                  Key Highlights (1 bullet per line)
-                </label>
-                <textarea
-                  rows={3}
-                  value={highlightsText}
-                  onChange={(e) => setHighlightsText(e.target.value)}
-                  placeholder={"100% Premium Quality\nFast Charging USB-C\nCompact Travel Design"}
-                  className={inputCls}
-                />
-              </div>
-              <div>
-                <label className={labelCls}>Full Description</label>
-                <textarea
-                  rows={3}
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                  placeholder="Write a clear description customers will love..."
-                  className={inputCls}
-                />
-              </div>
+        {/* Basic Info */}
+        <div className="grid gap-3 border-t border-[var(--admin-border)] pt-4 sm:grid-cols-2">
+          <div>
+            <label className={labelCls}>Product Name *</label>
+            <input
+              required
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="e.g. Wireless LED Desk Lamp"
+              className={inputCls}
+            />
+          </div>
+          <div>
+            <label className={labelCls}>Short Subtitle / Tagline</label>
+            <input
+              value={subtitle}
+              onChange={(e) => setSubtitle(e.target.value)}
+              placeholder="e.g. Touch Dimmer · Rechargeable"
+              className={inputCls}
+            />
+          </div>
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-4">
+          <div>
+            <label className={labelCls}>Category</label>
+            <select
+              value={category}
+              onChange={(e) => setCategory(e.target.value)}
+              className={inputCls}
+            >
+              {Object.entries(categories).map(([slug, cat]) => (
+                <option key={slug} value={slug}>
+                  {cat.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className={labelCls}>Product Type</label>
+            <select
+              value={productType}
+              onChange={(e) => setProductType(e.target.value)}
+              className={inputCls}
+            >
+              {PRODUCT_TYPES.map((t) => (
+                <option key={t} value={t}>
+                  {t}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className={labelCls}>Brand (Customer Sees)</label>
+            <input
+              value={brand}
+              onChange={(e) => setBrand(e.target.value)}
+              className={inputCls}
+            />
+          </div>
+          <div>
+            <label className={labelCls}>SKU Code</label>
+            <input
+              value={sku}
+              onChange={(e) => setSku(e.target.value)}
+              placeholder="Auto (LS-DS01)"
+              className={inputCls}
+            />
+          </div>
+        </div>
+
+        {/* Private Sourcing & Pricing */}
+        <div className="space-y-3 border-t border-[var(--admin-border)] pt-4">
+          <p className="text-xs font-bold">
+            Pricing &amp; Private Sourcing (Admin Only)
+          </p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label className={labelCls}>Platform (Order From)</label>
+              <input
+                list="platform-presets"
+                value={supplierPlatform}
+                onChange={(e) => setSupplierPlatform(e.target.value)}
+                placeholder="Meesho, Amazon, GlowRoad..."
+                className={inputCls}
+              />
+              <datalist id="platform-presets">
+                {PLATFORM_SUGGESTIONS.map((pl) => (
+                  <option key={pl} value={pl} />
+                ))}
+              </datalist>
             </div>
             <div>
-              <label className={labelCls}>In The Box</label>
+              <label className={labelCls}>Platform Product Link (Private)</label>
               <input
-                value={inTheBox}
-                onChange={(e) => setInTheBox(e.target.value)}
-                placeholder="e.g. 1× Product, 1× Charging Cable, 1× User Manual"
+                value={supplierUrl}
+                onChange={(e) => setSupplierUrl(e.target.value)}
+                placeholder="https://..."
                 className={inputCls}
               />
             </div>
           </div>
 
-          {/* Submit Footer */}
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--admin-border)] pt-4">
-            <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold">
+          <div className="grid gap-3 sm:grid-cols-4">
+            <div>
+              <label className={labelCls}>Platform Price (₹)</label>
+              <input
+                type="number"
+                min="0"
+                value={supplierCost}
+                onChange={(e) => setSupplierCost(e.target.value)}
+                className={inputCls}
+              />
+            </div>
+            <div>
+              <label className={labelCls}>Our Selling Price (₹) *</label>
+              <input
+                required
+                type="number"
+                min="1"
+                value={sellingPrice}
+                onChange={(e) => setSellingPrice(e.target.value)}
+                className={`${inputCls} font-bold`}
+              />
+            </div>
+            <div>
+              <label className={labelCls}>MRP / Strike Price (₹)</label>
+              <input
+                type="number"
+                min="0"
+                value={comparePrice}
+                onChange={(e) => setComparePrice(e.target.value)}
+                className={inputCls}
+              />
+            </div>
+            <div>
+              <label className={labelCls}>GST Slab (%)</label>
+              <select
+                value={gstPercent}
+                onChange={(e) => setGstPercent(e.target.value)}
+                className={inputCls}
+              >
+                {GST_OPTIONS.map((g) => (
+                  <option key={g} value={String(g)}>
+                    {g}% GST
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          {(formSell > 0 || formCost > 0) && (
+            <div
+              className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3.5 py-2 text-xs font-bold ${
+                formCost > 0 && (formProfit < 100 || formMargin < 15)
+                  ? "border-rose-500/40 bg-rose-500/10 text-rose-500"
+                  : "border-emerald-500/40 bg-emerald-500/10 text-emerald-500"
+              }`}
+            >
+              <span>
+                Buy ₹{formCost} → Sell ₹{formSell}
+                {formDiscount > 0 && ` · Customer sees ${formDiscount}% OFF`}
+              </span>
+              <span>
+                Profit: ₹{formProfit} ({formMargin}%)
+              </span>
+            </div>
+          )}
+        </div>
+
+        {/* Inventory & Policy */}
+        <div className="grid gap-3 border-t border-[var(--admin-border)] pt-4 sm:grid-cols-4">
+          <div>
+            <label className={labelCls}>Stock Status</label>
+            <select
+              value={stockStatus}
+              onChange={(e) => setStockStatus(e.target.value)}
+              className={inputCls}
+            >
+              <option value="IN_STOCK">In Stock</option>
+              <option value="LOW_STOCK">Low Stock</option>
+              <option value="OUT_OF_STOCK">Out of Stock</option>
+              <option value="PRE_ORDER">Pre-Order</option>
+            </select>
+          </div>
+          <div>
+            <label className={labelCls}>Stock Qty</label>
+            <input
+              type="number"
+              min="0"
+              value={stockQty}
+              onChange={(e) => setStockQty(e.target.value)}
+              className={inputCls}
+            />
+          </div>
+          <div>
+            <label className={labelCls}>Est. Delivery</label>
+            <input
+              value={shipDays}
+              onChange={(e) => setShipDays(e.target.value)}
+              className={inputCls}
+            />
+          </div>
+          <div>
+            <label className={labelCls}>Weight</label>
+            <input
+              value={weight}
+              onChange={(e) => setWeight(e.target.value)}
+              placeholder="e.g. 350g"
+              className={inputCls}
+            />
+          </div>
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-3">
+          <div>
+            <label className={labelCls}>Dimensions (Optional)</label>
+            <input
+              value={dimensions}
+              onChange={(e) => setDimensions(e.target.value)}
+              placeholder="15 × 10 × 8 cm"
+              className={inputCls}
+            />
+          </div>
+          <div>
+            <label className={labelCls}>Return Policy</label>
+            <select
+              value={returnPolicy}
+              onChange={(e) => setReturnPolicy(e.target.value)}
+              className={inputCls}
+            >
+              {RETURN_OPTIONS.map((r) => (
+                <option key={r} value={r}>
+                  {r}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className={labelCls}>Warranty</label>
+            <input
+              value={warranty}
+              onChange={(e) => setWarranty(e.target.value)}
+              className={inputCls}
+            />
+          </div>
+        </div>
+
+        {/* Variants */}
+        <div className="space-y-2.5 border-t border-[var(--admin-border)] pt-4">
+          <p className="text-xs font-bold">
+            Variants (Optional — Sizes, Colors, Models)
+          </p>
+          <div className="grid gap-2 sm:grid-cols-4">
+            <input
+              value={varLabel}
+              onChange={(e) => setVarLabel(e.target.value)}
+              placeholder="e.g. Black / L"
+              className={`${inputCls} sm:col-span-2`}
+            />
+            <input
+              type="number"
+              value={varPrice}
+              onChange={(e) => setVarPrice(e.target.value)}
+              placeholder="Price ₹ (optional)"
+              className={inputCls}
+            />
+            <div className="flex gap-2">
+              <input
+                type="number"
+                value={varStock}
+                onChange={(e) => setVarStock(e.target.value)}
+                placeholder="Qty"
+                className={inputCls}
+              />
+              <button
+                type="button"
+                onClick={handleAddVariant}
+                className="shrink-0 cursor-pointer rounded-xl bg-[var(--admin-accent)] px-3 text-xs font-bold text-[var(--admin-accent-text)]"
+              >
+                + Add
+              </button>
+            </div>
+          </div>
+          {variants.length > 0 && (
+            <div className="flex flex-wrap gap-2">
+              {variants.map((v, i) => (
+                <span
+                  key={i}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[var(--admin-border)] bg-[var(--admin-surface-2)] px-3 py-1 text-[11px] font-semibold"
+                >
+                  {v.label}
+                  {v.price ? ` · ₹${v.price}` : ""} · Qty {v.stock}
+                  <button
+                    type="button"
+                    onClick={() => removeVariant(i)}
+                    className="cursor-pointer text-rose-500"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Highlights, Description & Box Contents */}
+        <div className="grid gap-3 border-t border-[var(--admin-border)] pt-4 sm:grid-cols-2">
+          <div>
+            <label className={labelCls}>Key Highlights (1 per line)</label>
+            <textarea
+              rows={3}
+              value={highlightsText}
+              onChange={(e) => setHighlightsText(e.target.value)}
+              placeholder={"100% Premium Quality\nFast Charging USB-C"}
+              className={inputCls}
+            />
+          </div>
+          <div>
+            <label className={labelCls}>Full Description</label>
+            <textarea
+              rows={3}
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder="Write a clear description customers will love..."
+              className={inputCls}
+            />
+          </div>
+        </div>
+        <div>
+          <label className={labelCls}>In The Box</label>
+          <input
+            value={inTheBox}
+            onChange={(e) => setInTheBox(e.target.value)}
+            placeholder="e.g. 1× Product, 1× Charging Cable, 1× Manual"
+            className={inputCls}
+          />
+        </div>
+
+        {/* 3D MODEL UPLOAD (.glb / .gltf / .fbx / .obj) via Cloudinary */}
+        <div className="space-y-2.5 rounded-xl border border-purple-500/35 bg-purple-500/10 p-4">
+          <div className="flex items-center justify-between">
+            <p className="flex items-center gap-1.5 text-xs font-bold text-purple-500">
+              <Box className="h-4 w-4" />
+              3D Model File (.glb / .gltf / .fbx / .obj — Optional)
+            </p>
+            {model3dUrl && (
+              <button
+                type="button"
+                onClick={() => setModel3dUrl("")}
+                className="inline-flex cursor-pointer items-center gap-1 text-[11px] font-bold text-rose-500 hover:underline"
+              >
+                <X className="h-3 w-3" /> Remove
+              </button>
+            )}
+          </div>
+
+          <div className="grid gap-2.5 sm:grid-cols-2">
+            <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-purple-500/45 bg-[var(--admin-surface)] px-4 py-2.5 text-xs font-bold hover:border-purple-500">
+              <Upload className="h-4 w-4 text-purple-500" />
+              <span>
+                {modelUploading
+                  ? `Uploading 3D Model... ${modelUploadPct}%`
+                  : model3dUrl
+                    ? "Replace 3D Model (.glb)"
+                    : "Upload 3D Model (.glb, .fbx, .obj)"}
+              </span>
+              <input
+                type="file"
+                accept=".glb,.gltf,.fbx,.obj"
+                onChange={handleModelUpload}
+                disabled={modelUploading}
+                className="hidden"
+              />
+            </label>
+            <input
+              type="text"
+              placeholder="3D Model URL (auto-filled after upload)"
+              value={model3dUrl}
+              onChange={(e) => setModel3dUrl(e.target.value)}
+              className={inputCls}
+            />
+          </div>
+
+          {modelUploading && (
+            <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--admin-surface)]">
+              <div
+                className="h-full rounded-full bg-purple-500 transition-all"
+                style={{ width: `${modelUploadPct}%` }}
+              />
+            </div>
+          )}
+          {modelUploadError && (
+            <p className="text-[11px] font-semibold text-rose-500">
+              {modelUploadError}
+            </p>
+          )}
+        </div>
+
+        {/* Submit Footer */}
+        <div className="flex flex-wrap items-center justify-between gap-4 border-t border-[var(--admin-border)] pt-4">
+          <div className="flex flex-wrap gap-4 text-xs font-semibold">
+            <label className="flex cursor-pointer items-center gap-2">
+              <input
+                type="checkbox"
+                checked={showOnShelf}
+                onChange={(e) => setShowOnShelf(e.target.checked)}
+              />
+              <BookOpen className="h-3.5 w-3.5 text-emerald-500" />
+              Show on 3D Shelf
+            </label>
+            <label className="flex cursor-pointer items-center gap-2">
               <input
                 type="checkbox"
                 checked={isActive}
                 onChange={(e) => setIsActive(e.target.checked)}
               />
-              <span>Publish Live (visible when Dropship / Hybrid is ON)</span>
+              Live on Website
             </label>
+            <label className="flex cursor-pointer items-center gap-2">
+              <input
+                type="checkbox"
+                checked={freeShipping}
+                onChange={(e) => setFreeShipping(e.target.checked)}
+              />
+              Free Shipping
+            </label>
+            <label className="flex cursor-pointer items-center gap-2">
+              <input
+                type="checkbox"
+                checked={codAvailable}
+                onChange={(e) => setCodAvailable(e.target.checked)}
+              />
+              COD
+            </label>
+            <label className="flex cursor-pointer items-center gap-2">
+              <input
+                type="checkbox"
+                checked={featured}
+                onChange={(e) => setFeatured(e.target.checked)}
+              />
+              Featured
+            </label>
+            <label className="flex cursor-pointer items-center gap-2">
+              <input
+                type="checkbox"
+                checked={newArrival}
+                onChange={(e) => setNewArrival(e.target.checked)}
+              />
+              New Arrival
+            </label>
+          </div>
 
-            <button
-              type="submit"
-              disabled={saving}
-              className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-[var(--admin-accent)] px-6 py-3 text-xs font-bold text-[var(--admin-accent-text)] transition hover:opacity-90 disabled:opacity-50"
-            >
-              <Plus className="h-4 w-4" />
-              {saving
-                ? "Saving Product..."
+          <button
+            type="submit"
+            disabled={saving || modelUploading}
+            className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-[var(--admin-accent)] px-6 py-3 text-xs font-bold text-[var(--admin-accent-text)] hover:opacity-90 disabled:opacity-50"
+          >
+            <Plus className="h-4 w-4" />
+            {saving
+              ? "Saving..."
+              : modelUploading
+                ? `Uploading 3D (${modelUploadPct}%)...`
                 : editingId
                   ? "Save Product Changes"
                   : "Launch Product & Save to Sheet"}
-            </button>
-          </div>
-        </form>
-
-        {/* RIGHT: Custom Categories */}
-        <div className="space-y-3 rounded-2xl border border-[var(--admin-border)] bg-[var(--admin-surface)] p-4 lg:col-span-4 lg:self-start">
-          <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[var(--admin-muted)]">
-            <Layers className="h-3.5 w-3.5" />
-            Custom Categories
-          </p>
-          <form onSubmit={handleAddCategory} className="flex gap-2">
-            <input
-              value={newCatName}
-              onChange={(e) => setNewCatName(e.target.value)}
-              placeholder="New category..."
-              className={inputCls}
-            />
-            <button
-              type="submit"
-              className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-xl bg-[var(--admin-accent)] px-3 py-2 text-xs font-bold text-[var(--admin-accent-text)]"
-            >
-              <Plus className="h-3.5 w-3.5" /> Add
-            </button>
-          </form>
-          <div className="max-h-[420px] space-y-1.5 overflow-y-auto pr-1">
-            {Object.entries(categories).map(([slug, cat]) => (
-              <div
-                key={slug}
-                className="flex items-center justify-between rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface-2)] px-3 py-2 text-xs"
-              >
-                <span className="truncate font-semibold">{cat.name}</span>
-                <div className="flex shrink-0 items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => handleToggleCategory(slug)}
-                    className={`cursor-pointer rounded-full border px-2 py-0.5 text-[10px] font-bold ${
-                      cat.active
-                        ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-500"
-                        : "border-[var(--admin-border)] text-[var(--admin-muted)]"
-                    }`}
-                  >
-                    {cat.active ? "LIVE" : "HIDDEN"}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleDeleteCategory(slug)}
-                    className="cursor-pointer rounded p-1 text-rose-500 hover:bg-rose-500/10"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
+          </button>
         </div>
-      </div>
+      </form>
 
-      {/* BOTTOM: DEDICATED ALWAYS-VISIBLE EXCEL-STYLE SOURCING SHEET */}
+      {/* 4. ALWAYS-VISIBLE EXCEL-STYLE SOURCING SHEET */}
       <div className="space-y-4 rounded-2xl border border-[var(--admin-border)] bg-[var(--admin-surface)] p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
@@ -1476,8 +1661,7 @@ export function DropshippingHub() {
                 Private Sourcing Sheet (Excel View — Admin Only)
               </h3>
               <p className="text-[11px] text-[var(--admin-muted)]">
-                Check platform, cost, and open link directly whenever an order
-                arrives. Never visible to customers.
+                Check platform, cost, and open link directly whenever an order arrives.
               </p>
             </div>
           </div>
@@ -1492,7 +1676,6 @@ export function DropshippingHub() {
           </button>
         </div>
 
-        {/* Filters */}
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative min-w-[200px] flex-1">
             <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--admin-muted)]" />
@@ -1561,7 +1744,6 @@ export function DropshippingHub() {
           </div>
         )}
 
-        {/* Excel-Like Grid Table */}
         <div className="overflow-x-auto rounded-xl border border-[var(--admin-border)]">
           <table className="w-full border-collapse text-left text-xs">
             <thead className="border-b border-[var(--admin-border)] bg-[var(--admin-surface-2)] text-[10px] font-bold uppercase tracking-wider text-[var(--admin-muted)]">
@@ -1576,46 +1758,23 @@ export function DropshippingHub() {
                     onChange={toggleSelectAll}
                   />
                 </th>
-                <th className="border-r border-[var(--admin-border)] p-2.5">
-                  S.No
-                </th>
-                <th className="border-r border-[var(--admin-border)] p-2.5">
-                  Product Name
-                </th>
-                <th className="border-r border-[var(--admin-border)] p-2.5">
-                  Type
-                </th>
-                <th className="border-r border-[var(--admin-border)] p-2.5">
-                  Category
-                </th>
-                <th className="border-r border-[var(--admin-border)] p-2.5">
-                  Platform (Order From)
-                </th>
-                <th className="border-r border-[var(--admin-border)] p-2.5 text-right">
-                  Platform ₹
-                </th>
-                <th className="border-r border-[var(--admin-border)] p-2.5 text-right">
-                  Our Price ₹
-                </th>
-                <th className="border-r border-[var(--admin-border)] p-2.5 text-right">
-                  Profit
-                </th>
-                <th className="border-r border-[var(--admin-border)] p-2.5">
-                  Checked
-                </th>
-                <th className="border-r border-[var(--admin-border)] p-2.5">
-                  Status
-                </th>
+                <th className="border-r border-[var(--admin-border)] p-2.5">S.No</th>
+                <th className="border-r border-[var(--admin-border)] p-2.5">Product Name</th>
+                <th className="border-r border-[var(--admin-border)] p-2.5">Type</th>
+                <th className="border-r border-[var(--admin-border)] p-2.5">Category</th>
+                <th className="border-r border-[var(--admin-border)] p-2.5">Platform</th>
+                <th className="border-r border-[var(--admin-border)] p-2.5 text-right">Platform ₹</th>
+                <th className="border-r border-[var(--admin-border)] p-2.5 text-right">Our Price ₹</th>
+                <th className="border-r border-[var(--admin-border)] p-2.5 text-right">Profit</th>
+                <th className="border-r border-[var(--admin-border)] p-2.5">Checked</th>
+                <th className="border-r border-[var(--admin-border)] p-2.5">Status</th>
                 <th className="p-2.5 text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--admin-border)]">
               {filteredDropship.length === 0 ? (
                 <tr>
-                  <td
-                    colSpan={12}
-                    className="p-8 text-center text-[var(--admin-muted)]"
-                  >
+                  <td colSpan={12} className="p-8 text-center text-[var(--admin-muted)]">
                     <Package className="mx-auto mb-2 h-6 w-6 opacity-40" />
                     No products in your Sourcing Sheet yet. Add one above!
                   </td>
@@ -1644,7 +1803,7 @@ export function DropshippingHub() {
                       <td className="border-r border-[var(--admin-border)] p-2.5 font-mono font-bold">
                         {p.serialCode || `DS${String(idx + 1).padStart(2, "0")}`}
                       </td>
-                      <td className="max-w-[220px] truncate border-r border-[var(--admin-border)] p-2.5 font-semibold">
+                      <td className="max-w-[240px] truncate border-r border-[var(--admin-border)] p-2.5 font-semibold">
                         <div className="flex items-center gap-2">
                           {(p.image || p.images?.[0]) && (
                             <img
@@ -1655,14 +1814,23 @@ export function DropshippingHub() {
                           )}
                           <div className="min-w-0">
                             <p className="truncate">{p.name || p.title}</p>
-                            {p.sku && (
-                              <p className="text-[9px] font-mono text-[var(--admin-muted)]">
-                                {p.sku}
-                                {Array.isArray(p.images) && p.images.length > 1
-                                  ? ` · ${p.images.length} imgs`
-                                  : ""}
-                              </p>
-                            )}
+                            <div className="flex flex-wrap gap-1 pt-0.5">
+                              {p.sku && (
+                                <span className="font-mono text-[9px] text-[var(--admin-muted)]">
+                                  {p.sku}
+                                </span>
+                              )}
+                              {p.showOnShelf && (
+                                <span className="rounded bg-emerald-500/15 px-1 text-[8px] font-bold text-emerald-500">
+                                  3D Shelf
+                                </span>
+                              )}
+                              {p.model3dUrl && (
+                                <span className="rounded bg-purple-500/15 px-1 text-[8px] font-bold text-purple-500">
+                                  3D Model
+                                </span>
+                              )}
+                            </div>
                           </div>
                         </div>
                       </td>
@@ -1680,7 +1848,6 @@ export function DropshippingHub() {
                               href={p.supplierUrl}
                               target="_blank"
                               rel="noreferrer"
-                              title="Open platform product link"
                               className="inline-flex items-center gap-0.5 rounded bg-[var(--admin-accent)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--admin-accent-text)]"
                             >
                               Open <ExternalLink className="h-2.5 w-2.5" />
@@ -1705,7 +1872,6 @@ export function DropshippingHub() {
                         <button
                           type="button"
                           onClick={() => markCheckedToday(p)}
-                          title="Click to mark price & stock checked today"
                           className={`inline-flex cursor-pointer items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold ${
                             stale
                               ? "border-amber-400/50 bg-amber-500/15 text-amber-500"
