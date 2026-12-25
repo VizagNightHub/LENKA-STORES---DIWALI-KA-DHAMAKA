@@ -12,7 +12,7 @@ import {
 } from "firebase/firestore";
 import { Pencil, Plus, Save, Tag, Trash2, X } from "lucide-react";
 import { useEffect, useState } from "react";
-import { db } from "@/lib/firebase";
+import { adminDb as db } from "@/lib/firebase";
 
 export type CouponType = "FLAT" | "PERCENT" | "FREE_DELIVERY" | "FREE_PACKING";
 
@@ -20,7 +20,9 @@ interface CouponRecord {
   id: string;
   code: string;
   type?: CouponType;
-  discount: number;
+  discount?: number;
+  discountAmount?: number;
+  discountPercent?: number;
   offerNote?: string;
   active: boolean;
 }
@@ -36,10 +38,15 @@ const DEFAULT_CHARGES = {
   restOfIndia: 349,
 };
 
+function getCouponValue(c: CouponRecord): number {
+  return Number(c.discount ?? c.discountAmount ?? c.discountPercent ?? 0);
+}
+
 export const CouponsAndCharges = () => {
   const [charges, setCharges] = useState(DEFAULT_CHARGES);
   const [savingCharges, setSavingCharges] = useState(false);
   const [chargesMsg, setChargesMsg] = useState("");
+  const [chargesErr, setChargesErr] = useState(false);
 
   const [coupons, setCoupons] = useState<CouponRecord[]>([]);
   const [editingCode, setEditingCode] = useState<string | null>(null);
@@ -48,24 +55,36 @@ export const CouponsAndCharges = () => {
   const [discountVal, setDiscountVal] = useState("");
   const [offerNote, setOfferNote] = useState("");
   const [savingCoupon, setSavingCoupon] = useState(false);
+  const [couponMsg, setCouponMsg] = useState("");
+  const [couponErr, setCouponErr] = useState(false);
 
   useEffect(() => {
     const loadCharges = async () => {
-      const snap = await getDoc(doc(db, "settings", "charges"));
-      if (snap.exists()) {
-        setCharges({ ...DEFAULT_CHARGES, ...snap.data() });
+      try {
+        const snap = await getDoc(doc(db, "settings", "charges"));
+        if (snap.exists()) {
+          setCharges({ ...DEFAULT_CHARGES, ...snap.data() });
+        }
+      } catch {
+        // Keep defaults on error
       }
     };
     loadCharges();
 
-    const unsub = onSnapshot(collection(db, "coupons"), (snap) => {
-      setCoupons(
-        snap.docs.map((d) => ({
-          id: d.id,
-          ...(d.data() as Omit<CouponRecord, "id">),
-        }))
-      );
-    });
+    const unsub = onSnapshot(
+      collection(db, "coupons"),
+      (snap) => {
+        setCoupons(
+          snap.docs.map((d) => ({
+            id: d.id,
+            ...(d.data() as Omit<CouponRecord, "id">),
+          }))
+        );
+      },
+      () => {
+        // Ignore listener error
+      }
+    );
 
     return () => unsub();
   }, []);
@@ -74,6 +93,7 @@ export const CouponsAndCharges = () => {
     e.preventDefault();
     setSavingCharges(true);
     setChargesMsg("");
+    setChargesErr(false);
     try {
       await setDoc(
         doc(db, "settings", "charges"),
@@ -91,6 +111,9 @@ export const CouponsAndCharges = () => {
         { merge: true }
       );
       setChargesMsg("Charges saved!");
+    } catch {
+      setChargesErr(true);
+      setChargesMsg("Failed to save charges. Please retry.");
     } finally {
       setSavingCharges(false);
     }
@@ -108,18 +131,26 @@ export const CouponsAndCharges = () => {
     setEditingCode(c.id);
     setCode(c.code || c.id);
     setCouponType(c.type || "FLAT");
-    setDiscountVal(String(c.discount ?? ""));
+    setDiscountVal(String(getCouponValue(c) || ""));
     setOfferNote(c.offerNote || "");
+    setCouponMsg("");
   };
 
   const handleSaveCoupon = async (e: React.FormEvent) => {
     e.preventDefault();
+    setCouponMsg("");
+    setCouponErr(false);
+
     const cleanCode = code.trim().toUpperCase().replace(/\s+/g, "");
     if (!cleanCode) return;
 
     const needsValue = couponType === "FLAT" || couponType === "PERCENT";
     const numVal = needsValue ? Math.max(0, Number(discountVal) || 0) : 0;
-    if (needsValue && numVal <= 0 && !offerNote.trim()) return;
+    if (needsValue && numVal <= 0 && !offerNote.trim()) {
+      setCouponErr(true);
+      setCouponMsg("Enter a discount value or custom offer note.");
+      return;
+    }
 
     setSavingCoupon(true);
     try {
@@ -135,26 +166,50 @@ export const CouponsAndCharges = () => {
         },
         { merge: true }
       );
+      setCouponMsg(
+        editingCode
+          ? `Coupon ${cleanCode} updated!`
+          : `Coupon ${cleanCode} created & activated!`
+      );
       resetCouponForm();
+    } catch {
+      setCouponErr(true);
+      setCouponMsg("Failed to save coupon. Please retry.");
     } finally {
       setSavingCoupon(false);
     }
   };
 
   const toggleCouponActive = async (c: CouponRecord) => {
-    await updateDoc(doc(db, "coupons", c.id), { active: !c.active });
+    setCouponMsg("");
+    setCouponErr(false);
+    try {
+      await updateDoc(doc(db, "coupons", c.id), { active: !c.active });
+    } catch {
+      setCouponErr(true);
+      setCouponMsg("Could not update coupon status.");
+    }
   };
 
   const handleDeleteCoupon = async (id: string) => {
-    await deleteDoc(doc(db, "coupons", id));
+    setCouponMsg("");
+    setCouponErr(false);
+    try {
+      await deleteDoc(doc(db, "coupons", id));
+      setCouponMsg(`Coupon ${id} deleted.`);
+    } catch {
+      setCouponErr(true);
+      setCouponMsg("Could not delete coupon. Please retry.");
+    }
   };
 
   const formatCouponBadge = (c: CouponRecord) => {
     const t = c.type || "FLAT";
-    let base = `₹${c.discount} off`;
+    const val = getCouponValue(c);
+    let base = val > 0 ? `₹${val} off` : "Special offer";
     if (t === "FREE_DELIVERY") base = "Free Delivery (₹0 shipping)";
     else if (t === "FREE_PACKING") base = "Free Packaging (₹0 packing)";
-    else if (t === "PERCENT") base = `${c.discount}% off product total`;
+    else if (t === "PERCENT") base = `${val}% off product total`;
     return c.offerNote ? `${base} • ${c.offerNote}` : base;
   };
 
@@ -296,7 +351,13 @@ export const CouponsAndCharges = () => {
         </div>
 
         {chargesMsg && (
-          <p className="text-xs font-semibold text-emerald-400">{chargesMsg}</p>
+          <p
+            className={`text-xs font-semibold ${
+              chargesErr ? "text-red-400" : "text-emerald-400"
+            }`}
+          >
+            {chargesMsg}
+          </p>
         )}
 
         <button
@@ -396,6 +457,16 @@ export const CouponsAndCharges = () => {
             onChange={(e) => setOfferNote(e.target.value)}
             className="w-full rounded-xl border border-white/15 bg-black/50 px-4 py-3 text-sm text-white outline-none focus:border-[#FFD54A]"
           />
+
+          {couponMsg && (
+            <p
+              className={`text-xs font-semibold ${
+                couponErr ? "text-red-400" : "text-emerald-400"
+              }`}
+            >
+              {couponMsg}
+            </p>
+          )}
 
           <button
             type="submit"
