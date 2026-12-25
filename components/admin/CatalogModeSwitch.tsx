@@ -10,13 +10,13 @@ import {
   writeBatch,
 } from "firebase/firestore";
 import {
+  CheckCircle2,
   Eye,
   EyeOff,
   Globe,
   Layers,
+  Loader2,
   Package,
-  PauseCircle,
-  PlayCircle,
 } from "lucide-react";
 import { adminDb } from "@/lib/firebase";
 
@@ -30,21 +30,24 @@ interface SimpleProd {
 
 export function CatalogModeSwitch() {
   const [mode, setMode] = useState<CatalogMode>("NORMAL");
-  const [storePaused, setStorePaused] = useState(false);
   const [products, setProducts] = useState<SimpleProd[]>([]);
-  const [busy, setBusy] = useState(false);
+  const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [toast, setToast] = useState("");
+
+  const flash = (msg: string) => {
+    setToast(msg);
+    setTimeout(() => setToast(""), 2800);
+  };
 
   useEffect(() => {
     const unsubCtrl = onSnapshot(
       doc(adminDb, "stats", "store_controls"),
       (snap) => {
         if (!snap.exists()) return;
-        const d = snap.data();
-        const m = String(d?.catalogMode || "NORMAL").toUpperCase();
+        const m = String(snap.data()?.catalogMode || "NORMAL").toUpperCase();
         if (m === "NORMAL" || m === "DROPSHIP" || m === "HYBRID") {
           setMode(m);
         }
-        setStorePaused(Boolean(d?.storePaused));
       }
     );
 
@@ -75,47 +78,50 @@ export function CatalogModeSwitch() {
   const dropshipLive = dropshipProds.filter((p) => p.active !== false).length;
 
   const setCatalogMode = async (next: CatalogMode) => {
-    setBusy(true);
+    if (busyKey) return;
+    setBusyKey(next);
     try {
       await setDoc(
         doc(adminDb, "stats", "store_controls"),
         { catalogMode: next, updatedAt: serverTimestamp() },
         { merge: true }
       );
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const togglePause = async () => {
-    setBusy(true);
-    try {
-      await setDoc(
-        doc(adminDb, "stats", "store_controls"),
-        { storePaused: !storePaused, updatedAt: serverTimestamp() },
-        { merge: true }
+      flash(
+        next === "NORMAL"
+          ? "Store switched to NORMAL MODE (Own stock only)."
+          : next === "DROPSHIP"
+            ? "Store switched to DROPSHIP MODE."
+            : "Store switched to HYBRID MODE (All catalogs live)."
       );
     } finally {
-      setBusy(false);
+      setBusyKey(null);
     }
   };
 
-  const bulkToggle = async (target: "NORMAL" | "DROPSHIP", show: boolean) => {
+  const toggleGroup = async (target: "NORMAL" | "DROPSHIP") => {
     const list = target === "DROPSHIP" ? dropshipProds : normalProds;
-    if (list.length === 0) return;
-    setBusy(true);
+    if (list.length === 0 || busyKey) return;
+    const currentlyLive =
+      target === "DROPSHIP" ? dropshipLive > 0 : normalLive > 0;
+    const nextShow = !currentlyLive;
+    setBusyKey(`bulk-${target}`);
     try {
       const batch = writeBatch(adminDb);
       list.forEach((p) => {
         batch.update(doc(adminDb, "products", p.id), {
-          active: show,
-          hidden: !show,
+          active: nextShow,
+          hidden: !nextShow,
           updatedAt: serverTimestamp(),
         });
       });
       await batch.commit();
+      flash(
+        `All ${list.length} ${
+          target === "NORMAL" ? "Normal" : "Dropship"
+        } products are now ${nextShow ? "LIVE on website" : "HIDDEN"}.`
+      );
     } finally {
-      setBusy(false);
+      setBusyKey(null);
     }
   };
 
@@ -124,144 +130,251 @@ export function CatalogModeSwitch() {
     label: string;
     desc: string;
     count: number;
+    total: number;
     icon: React.ReactNode;
+    activeClass: string;
+    dotClass: string;
   }[] = [
     {
       id: "NORMAL",
       label: "Normal Mode",
-      desc: "Only own-stock products live on website.",
+      desc: "Only own-stock Products page items visible.",
       count: normalLive,
+      total: normalProds.length,
       icon: <Package className="h-4 w-4" />,
+      activeClass:
+        "border-emerald-500 bg-emerald-500/15 text-emerald-500 shadow-sm ring-1 ring-emerald-500/40",
+      dotClass: "bg-emerald-500",
     },
     {
       id: "DROPSHIP",
       label: "Dropship Mode",
-      desc: "Only Dropshipping catalog items live.",
+      desc: "Only Dropshipping catalog items visible.",
       count: dropshipLive,
+      total: dropshipProds.length,
       icon: <Globe className="h-4 w-4" />,
+      activeClass:
+        "border-sky-500 bg-sky-500/15 text-sky-500 shadow-sm ring-1 ring-sky-500/40",
+      dotClass: "bg-sky-500",
     },
     {
       id: "HYBRID",
       label: "Hybrid Mode",
-      desc: "Both catalogs live together seamlessly.",
+      desc: "Normal + Dropshipping both live together.",
       count: normalLive + dropshipLive,
+      total: products.length,
       icon: <Layers className="h-4 w-4" />,
+      activeClass:
+        "border-purple-500 bg-purple-500/15 text-purple-500 shadow-sm ring-1 ring-purple-500/40",
+      dotClass: "bg-purple-500",
     },
   ];
 
+  const normalIsLive = normalLive > 0;
+  const dropshipIsLive = dropshipLive > 0;
+
   return (
-    <div className="space-y-3 rounded-2xl border border-[var(--admin-border)] bg-[var(--admin-surface)] p-4 text-[var(--admin-text)]">
+    <div className="space-y-4 rounded-2xl border border-[var(--admin-border)] bg-[var(--admin-surface)] p-4 text-[var(--admin-text)] sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h3 className="flex items-center gap-2 text-sm font-bold">
             <Globe className="h-4 w-4 text-[var(--admin-accent)]" />
-            Storefront Catalog Mode &amp; Master Visibility
+            Storefront Catalog Mode &amp; Visibility Controls
           </h3>
           <p className="text-[11px] text-[var(--admin-muted)]">
-            Switch what shoppers see across the entire website in 1 click.
+            Active mode &amp; instant Hide/Unhide switches for Normal and
+            Dropship catalogs.
           </p>
         </div>
 
-        <button
-          type="button"
-          disabled={busy}
-          onClick={togglePause}
-          className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-bold transition ${
-            storePaused
-              ? "border-rose-500/40 bg-rose-500/15 text-rose-400"
-              : "border-emerald-500/40 bg-emerald-500/15 text-emerald-400"
-          }`}
-        >
-          {storePaused ? (
-            <PauseCircle className="h-3.5 w-3.5" />
-          ) : (
-            <PlayCircle className="h-3.5 w-3.5" />
-          )}
-          {storePaused ? "Store Orders Paused" : "Store Accepting Orders"}
-        </button>
+        {toast && (
+          <div className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-500/15 px-3 py-1 text-[11px] font-bold text-emerald-500">
+            <CheckCircle2 className="h-3.5 w-3.5" />
+            {toast}
+          </div>
+        )}
       </div>
 
-      <div className="grid gap-2.5 md:grid-cols-3">
+      {/* 3-Mode Active Color Cards */}
+      <div className="grid gap-3 md:grid-cols-3">
         {options.map((opt) => {
           const active = mode === opt.id;
+          const loading = busyKey === opt.id;
           return (
             <button
               key={opt.id}
               type="button"
-              disabled={busy}
+              disabled={busyKey !== null}
               onClick={() => setCatalogMode(opt.id)}
-              className={`cursor-pointer rounded-xl border p-3.5 text-left transition ${
+              className={`cursor-pointer rounded-xl border p-4 text-left transition-all ${
                 active
-                  ? "border-[var(--admin-accent)] bg-[var(--admin-accent)] text-[var(--admin-accent-text)] shadow-sm"
-                  : "border-[var(--admin-border)] bg-[var(--admin-surface-2)] hover:opacity-90"
+                  ? opt.activeClass
+                  : "border-[var(--admin-border)] bg-[var(--admin-surface-2)] text-[var(--admin-text)] hover:border-[var(--admin-border-strong)]"
               }`}
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 text-xs font-bold">
-                  {opt.icon}
+                <span className="inline-flex items-center gap-2 text-xs font-bold">
+                  {loading ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    opt.icon
+                  )}
                   {opt.label}
                 </span>
+
                 <span
-                  className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                  className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[10px] font-bold ${
                     active
-                      ? "bg-white/20 text-current"
-                      : "bg-[var(--admin-surface)] text-[var(--admin-muted)]"
+                      ? "bg-current/15"
+                      : "border border-[var(--admin-border)] bg-[var(--admin-surface)] text-[var(--admin-muted)]"
                   }`}
                 >
-                  {opt.count} LIVE
+                  {active && (
+                    <span
+                      className={`h-1.5 w-1.5 rounded-full ${opt.dotClass} animate-pulse`}
+                    />
+                  )}
+                  {active ? "ACTIVE" : "SWITCH"}
                 </span>
               </div>
-              <p
-                className={`mt-1 text-[11px] ${
-                  active ? "opacity-85" : "text-[var(--admin-muted)]"
-                }`}
-              >
-                {opt.desc}
-              </p>
+
+              <p className="mt-1.5 text-[11px] opacity-80">{opt.desc}</p>
+
+              <div className="mt-2.5 flex items-center justify-between border-t border-current/10 pt-2 text-[10px] font-bold uppercase tracking-wider opacity-85">
+                <span>
+                  {opt.count} / {opt.total} Live
+                </span>
+                <span>{opt.count === 0 ? "All Hidden" : "Visible"}</span>
+              </div>
             </button>
           );
         })}
       </div>
 
-      <div className="flex flex-wrap items-center gap-2 border-t border-[var(--admin-border)] pt-2.5">
-        <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--admin-muted)]">
-          1-Click Bulk:
-        </span>
+      {/* Clear Color-Changing Group Visibility Toggles */}
+      <div className="grid gap-3 border-t border-[var(--admin-border)] pt-3 sm:grid-cols-2">
+        {/* Normal Catalog Toggle */}
         <button
           type="button"
-          disabled={busy || normalProds.length === 0}
-          onClick={() => bulkToggle("NORMAL", true)}
-          className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[var(--admin-border)] bg-[var(--admin-surface-2)] px-2.5 py-1 text-[11px] font-semibold hover:opacity-80 disabled:opacity-40"
+          disabled={busyKey !== null || normalProds.length === 0}
+          onClick={() => toggleGroup("NORMAL")}
+          className={`flex cursor-pointer items-center justify-between gap-3 rounded-xl border px-4 py-3 text-left transition-all disabled:cursor-not-allowed disabled:opacity-45 ${
+            normalIsLive
+              ? "border-emerald-500/50 bg-emerald-500/10 hover:bg-emerald-500/15"
+              : "border-rose-500/40 bg-rose-500/10 hover:bg-rose-500/15"
+          }`}
         >
-          <Eye className="h-3 w-3" />
-          Show All Normal ({normalProds.length})
+          <div className="flex items-center gap-3">
+            <div
+              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${
+                normalIsLive
+                  ? "bg-emerald-500 text-white"
+                  : "bg-rose-500 text-white"
+              }`}
+            >
+              {busyKey === "bulk-NORMAL" ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : normalIsLive ? (
+                <Eye className="h-4 w-4" />
+              ) : (
+                <EyeOff className="h-4 w-4" />
+              )}
+            </div>
+            <div>
+              <p className="text-xs font-bold">Normal Mode Products</p>
+              <p
+                className={`text-[11px] font-semibold ${
+                  normalIsLive ? "text-emerald-500" : "text-rose-500"
+                }`}
+              >
+                {normalProds.length === 0
+                  ? "No products yet"
+                  : normalIsLive
+                    ? `${normalLive} / ${normalProds.length} LIVE — Click to Hide All`
+                    : `0 / ${normalProds.length} HIDDEN — Click to Show All`}
+              </p>
+            </div>
+          </div>
+
+          <span
+            className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
+              normalIsLive ? "bg-emerald-500" : "bg-rose-500/70"
+            }`}
+          >
+            <span
+              className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
+                normalIsLive ? "translate-x-6" : "translate-x-1"
+              }`}
+            />
+          </span>
         </button>
+
+        {/* Dropship Catalog Toggle */}
         <button
           type="button"
-          disabled={busy || normalProds.length === 0}
-          onClick={() => bulkToggle("NORMAL", false)}
-          className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[var(--admin-border)] bg-[var(--admin-surface-2)] px-2.5 py-1 text-[11px] font-semibold hover:opacity-80 disabled:opacity-40"
+          disabled={busyKey !== null || dropshipProds.length === 0}
+          onClick={() => toggleGroup("DROPSHIP")}
+          className={`flex cursor-pointer items-center justify-between gap-3 rounded-xl border px-4 py-3 text-left transition-all disabled:cursor-not-allowed disabled:opacity-45 ${
+            dropshipProds.length === 0
+              ? "border-[var(--admin-border)] bg-[var(--admin-surface-2)]"
+              : dropshipIsLive
+                ? "border-emerald-500/50 bg-emerald-500/10 hover:bg-emerald-500/15"
+                : "border-rose-500/40 bg-rose-500/10 hover:bg-rose-500/15"
+          }`}
         >
-          <EyeOff className="h-3 w-3" />
-          Hide All Normal
-        </button>
-        <button
-          type="button"
-          disabled={busy || dropshipProds.length === 0}
-          onClick={() => bulkToggle("DROPSHIP", true)}
-          className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[var(--admin-border)] bg-[var(--admin-surface-2)] px-2.5 py-1 text-[11px] font-semibold hover:opacity-80 disabled:opacity-40"
-        >
-          <Eye className="h-3 w-3" />
-          Show All Dropship ({dropshipProds.length})
-        </button>
-        <button
-          type="button"
-          disabled={busy || dropshipProds.length === 0}
-          onClick={() => bulkToggle("DROPSHIP", false)}
-          className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[var(--admin-border)] bg-[var(--admin-surface-2)] px-2.5 py-1 text-[11px] font-semibold hover:opacity-80 disabled:opacity-40"
-        >
-          <EyeOff className="h-3 w-3" />
-          Hide All Dropship
+          <div className="flex items-center gap-3">
+            <div
+              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${
+                dropshipProds.length === 0
+                  ? "bg-[var(--admin-surface)] text-[var(--admin-muted)]"
+                  : dropshipIsLive
+                    ? "bg-emerald-500 text-white"
+                    : "bg-rose-500 text-white"
+              }`}
+            >
+              {busyKey === "bulk-DROPSHIP" ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : dropshipIsLive ? (
+                <Eye className="h-4 w-4" />
+              ) : (
+                <EyeOff className="h-4 w-4" />
+              )}
+            </div>
+            <div>
+              <p className="text-xs font-bold">Dropship Products</p>
+              <p
+                className={`text-[11px] font-semibold ${
+                  dropshipProds.length === 0
+                    ? "text-[var(--admin-muted)]"
+                    : dropshipIsLive
+                      ? "text-emerald-500"
+                      : "text-rose-500"
+                }`}
+              >
+                {dropshipProds.length === 0
+                  ? "0 items added yet"
+                  : dropshipIsLive
+                    ? `${dropshipLive} / ${dropshipProds.length} LIVE — Click to Hide All`
+                    : `0 / ${dropshipProds.length} HIDDEN — Click to Show All`}
+              </p>
+            </div>
+          </div>
+
+          <span
+            className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
+              dropshipProds.length === 0
+                ? "bg-[var(--admin-border-strong)]"
+                : dropshipIsLive
+                  ? "bg-emerald-500"
+                  : "bg-rose-500/70"
+            }`}
+          >
+            <span
+              className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
+                dropshipIsLive ? "translate-x-6" : "translate-x-1"
+              }`}
+            />
+          </span>
         </button>
       </div>
     </div>
