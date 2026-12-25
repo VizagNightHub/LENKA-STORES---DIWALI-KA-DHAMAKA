@@ -1,6 +1,6 @@
 "use client";
 
-import { collection, doc, getDoc, getDocs } from "firebase/firestore";
+import { collection, doc, onSnapshot } from "firebase/firestore";
 import {
   Eye,
   Heart,
@@ -10,7 +10,7 @@ import {
   SlidersHorizontal,
 } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useCart } from "@/components/cart/CartProvider";
 import { CategorySymbol } from "@/components/categories/CategoryGrid";
 import {
@@ -24,6 +24,8 @@ import { LenkaLogo } from "@/components/ui/LenkaLogo";
 import { CATEGORIES } from "@/data/categories";
 import { db } from "@/lib/firebase";
 
+type CatalogMode = "NORMAL" | "DROPSHIP" | "HYBRID";
+
 interface VariantOption {
   label: string;
   stock: number;
@@ -32,15 +34,23 @@ interface VariantOption {
 interface ShopProduct {
   id: string;
   name: string;
+  title?: string;
   tagline?: string;
+  subtitle?: string;
   description?: string;
   category: string;
   price: number;
+  salePrice?: number;
   mrp?: number;
+  comparePrice?: number;
   badge?: string;
+  image?: string;
   images?: string[];
   variants?: VariantOption[];
   items?: string[];
+  active?: boolean;
+  hidden?: boolean;
+  fulfillmentType?: string;
 }
 
 interface CategoryConfig {
@@ -51,24 +61,28 @@ interface CategoryConfig {
   icon?: string;
 }
 
+interface RawCategoryDoc {
+  slug?: string;
+  title?: string;
+  name?: string;
+  href?: string;
+  active?: boolean;
+  icon?: string;
+}
+
 type BudgetKey = "all" | "under499" | "500to1499" | "1500plus" | "wishlist";
 type SortKey = "featured" | "price-asc" | "price-desc";
 
-const CACHE_KEY = "lenka_all_products_search";
-const CAT_CACHE_KEY = "lenka_categories_config";
-const CACHE_TTL_MS = 2 * 60 * 1000;
-
 export default function ShopPage() {
   const { addItem } = useCart();
-  const [products, setProducts] = useState<ShopProduct[]>([]);
-  const [departments, setDepartments] = useState<CategoryConfig[]>(
-    CATEGORIES.map((c) => ({
-      slug: c.href.replace(/^\//, ""),
-      title: c.title,
-      href: c.href,
-      active: true,
-    }))
-  );
+  const [catalogMode, setCatalogMode] = useState<CatalogMode>("NORMAL");
+  const [allProducts, setAllProducts] = useState<ShopProduct[]>([]);
+  const [normalCatItems, setNormalCatItems] = useState<
+    Record<string, RawCategoryDoc>
+  >({});
+  const [extraCatItems, setExtraCatItems] = useState<
+    Record<string, RawCategoryDoc>
+  >({});
   const [selectedCat, setSelectedCat] = useState<string>("all");
   const [budget, setBudget] = useState<BudgetKey>("all");
   const [sortBy, setSortBy] = useState<SortKey>("featured");
@@ -91,147 +105,208 @@ export default function ShopPage() {
       // Ignore URL parse
     }
 
-    let active = true;
-
-    const loadCategories = async () => {
-      try {
-        let items: Record<
-          string,
-          { slug?: string; title?: string; href?: string; active?: boolean; icon?: string }
-        > | null = null;
-
-        const cachedCats = sessionStorage.getItem(CAT_CACHE_KEY);
-        if (cachedCats) {
-          const parsed = JSON.parse(cachedCats);
-          if (Date.now() - parsed.ts < CACHE_TTL_MS && parsed.data) {
-            items = parsed.data;
-          }
+    // Live Catalog Mode sync
+    const unsubMode = onSnapshot(
+      doc(db, "stats", "store_controls"),
+      (snap) => {
+        if (!snap.exists()) return;
+        const m = String(snap.data()?.catalogMode || "NORMAL").toUpperCase();
+        if (m === "NORMAL" || m === "DROPSHIP" || m === "HYBRID") {
+          setCatalogMode(m);
         }
-
-        if (!items) {
-          const catSnap = await getDoc(doc(db, "stats", "categories"));
-          if (catSnap.exists()) {
-            items = (catSnap.data()?.items || {}) as Record<
-              string,
-              { slug?: string; title?: string; href?: string; active?: boolean; icon?: string }
-            >;
-            try {
-              sessionStorage.setItem(
-                CAT_CACHE_KEY,
-                JSON.stringify({ ts: Date.now(), data: items })
-              );
-            } catch {
-              // Ignore
-            }
-          }
-        }
-
-        if (items && active) {
-          const baseMap = new Map<string, CategoryConfig>();
-          for (const c of CATEGORIES) {
-            const slug = c.href.replace(/^\//, "");
-            baseMap.set(slug, { slug, title: c.title, href: c.href, active: true });
-          }
-          for (const [key, row] of Object.entries(items)) {
-            const slug = (row.slug || key).replace(/^\//, "");
-            const existing = baseMap.get(slug);
-            baseMap.set(slug, {
-              slug,
-              title: row.title || existing?.title || slug,
-              href: row.href || existing?.href || `/shop?cat=${slug}`,
-              active: row.active !== false,
-              icon: row.icon,
-            });
-          }
-          setDepartments(Array.from(baseMap.values()).filter((d) => d.active));
-        }
-      } catch {
-        // Fallback to default CATEGORIES
+      },
+      () => {
+        // Fallback keeps NORMAL
       }
-    };
+    );
 
-    const loadProducts = async () => {
-      try {
-        const cached = sessionStorage.getItem(CACHE_KEY);
-        if (cached) {
-          const parsed = JSON.parse(cached) as { ts: number; data: ShopProduct[] };
-          if (Date.now() - parsed.ts < CACHE_TTL_MS && Array.isArray(parsed.data)) {
-            if (active) {
-              setProducts(parsed.data);
-              setLoading(false);
-            }
-            return;
-          }
-        }
-      } catch {
+    // Live Standard Categories sync
+    const unsubNormalCats = onSnapshot(
+      doc(db, "stats", "categories"),
+      (snap) => {
+        if (!snap.exists()) return;
+        const items = (snap.data()?.items || {}) as Record<
+          string,
+          RawCategoryDoc
+        >;
+        setNormalCatItems(items);
+      },
+      () => {
         // Ignore
       }
+    );
 
-      try {
-        const prodSnap = await getDocs(collection(db, "products"));
-        const prodList = prodSnap.docs.map((d) => ({
-          id: d.id,
-          ...(d.data() as Omit<ShopProduct, "id">),
-        }));
-        if (active) {
-          setProducts(prodList);
-          setLoading(false);
-        }
-        try {
-          sessionStorage.setItem(
-            CACHE_KEY,
-            JSON.stringify({ ts: Date.now(), data: prodList })
-          );
-        } catch {
-          // Ignore
-        }
-      } catch {
-        if (active) setLoading(false);
+    // Live Extended Catalog Categories sync
+    const unsubExtraCats = onSnapshot(
+      doc(db, "stats", "dropship_categories"),
+      (snap) => {
+        if (!snap.exists()) return;
+        const items = (snap.data()?.items || {}) as Record<
+          string,
+          RawCategoryDoc
+        >;
+        setExtraCatItems(items);
+      },
+      () => {
+        // Ignore
       }
-    };
+    );
 
-    loadCategories();
-    loadProducts();
+    // Live Products sync
+    const unsubProducts = onSnapshot(
+      collection(db, "products"),
+      (snap) => {
+        const list: ShopProduct[] = snap.docs.map((d) => {
+          const data = d.data() as Omit<ShopProduct, "id">;
+          const resolvedPrice = Number(data.salePrice ?? data.price ?? 0);
+          const resolvedMrp = Number(data.comparePrice ?? data.mrp ?? 0);
+          const resolvedImages =
+            Array.isArray(data.images) && data.images.length > 0
+              ? data.images
+              : data.image
+                ? [data.image]
+                : [];
+          return {
+            ...data,
+            id: d.id,
+            name: String(data.name || data.title || "Product"),
+            tagline: data.tagline || data.subtitle || "",
+            price: resolvedPrice,
+            mrp: resolvedMrp,
+            images: resolvedImages,
+          };
+        });
+        setAllProducts(list);
+        setLoading(false);
+      },
+      () => {
+        setLoading(false);
+      }
+    );
 
     return () => {
-      active = false;
       window.removeEventListener("lenka-wishlist-updated", syncWishlist);
+      unsubMode();
+      unsubNormalCats();
+      unsubExtraCats();
+      unsubProducts();
     };
   }, []);
 
-  const hiddenSlugs = new Set(
-    CATEGORIES.map((c) => c.href.replace(/^\//, "")).filter(
-      (slug) => !departments.some((d) => d.slug === slug)
-    )
-  );
+  // Build visible departments based on active Catalog Mode
+  const { departments, hiddenSlugs } = useMemo(() => {
+    const baseMap = new Map<string, CategoryConfig>();
+    const includeNormal = catalogMode === "NORMAL" || catalogMode === "HYBRID";
+    const includeExtra = catalogMode === "DROPSHIP" || catalogMode === "HYBRID";
 
-  const filteredProducts = products
-    .filter((p) => {
-      if (hiddenSlugs.has(p.category)) return false;
-      const matchCat = selectedCat === "all" || p.category === selectedCat;
-      const q = search.trim().toLowerCase();
-      const matchSearch =
-        !q ||
-        p.name.toLowerCase().includes(q) ||
-        (p.tagline || "").toLowerCase().includes(q);
-      const price = Number(p.price || 0);
-      const matchBudget =
-        budget === "all"
-          ? true
-          : budget === "under499"
-            ? price < 500
-            : budget === "500to1499"
-              ? price >= 500 && price <= 1499
-              : budget === "1500plus"
-                ? price >= 1500
-                : wishlist.includes(p.id);
-      return matchCat && matchSearch && matchBudget;
-    })
-    .sort((a, b) => {
-      if (sortBy === "price-asc") return Number(a.price || 0) - Number(b.price || 0);
-      if (sortBy === "price-desc") return Number(b.price || 0) - Number(a.price || 0);
-      return 0;
-    });
+    if (includeNormal) {
+      for (const c of CATEGORIES) {
+        const slug = c.href.replace(/^\//, "");
+        baseMap.set(slug, {
+          slug,
+          title: c.title,
+          href: c.href,
+          active: true,
+        });
+      }
+      for (const [key, row] of Object.entries(normalCatItems)) {
+        const slug = (row.slug || key).replace(/^\//, "");
+        const existing = baseMap.get(slug);
+        baseMap.set(slug, {
+          slug,
+          title: row.title || row.name || existing?.title || slug,
+          href: row.href || existing?.href || `/shop?cat=${slug}`,
+          active: row.active !== false,
+          icon: row.icon,
+        });
+      }
+    }
+
+    if (includeExtra) {
+      for (const [key, row] of Object.entries(extraCatItems)) {
+        const slug = (row.slug || key).replace(/^\//, "");
+        const existing = baseMap.get(slug);
+        baseMap.set(slug, {
+          slug,
+          title: row.title || row.name || existing?.title || slug,
+          href: row.href || existing?.href || `/shop?cat=${slug}`,
+          active: row.active !== false,
+          icon: row.icon,
+        });
+      }
+    }
+
+    const allList = Array.from(baseMap.values());
+    const hidden = new Set(allList.filter((d) => !d.active).map((d) => d.slug));
+    return {
+      departments: allList.filter((d) => d.active),
+      hiddenSlugs: hidden,
+    };
+  }, [catalogMode, normalCatItems, extraCatItems]);
+
+  // Reset selected category if mode changed and category isn't present
+  useEffect(() => {
+    if (
+      selectedCat !== "all" &&
+      departments.length > 0 &&
+      !departments.some((d) => d.slug === selectedCat)
+    ) {
+      setSelectedCat("all");
+    }
+  }, [departments, selectedCat]);
+
+  const filteredProducts = useMemo(() => {
+    return allProducts
+      .filter((p) => {
+        // Respect Admin Hide / Unhide toggle
+        if (p.active === false || p.hidden === true) return false;
+
+        // Respect active Storefront Catalog Mode (100% stealth — internal only)
+        const isExtended =
+          String(p.fulfillmentType || "NORMAL").toUpperCase() === "DROPSHIP";
+        if (catalogMode === "NORMAL" && isExtended) return false;
+        if (catalogMode === "DROPSHIP" && !isExtended) return false;
+
+        // Respect hidden categories
+        if (hiddenSlugs.has(p.category)) return false;
+
+        const matchCat = selectedCat === "all" || p.category === selectedCat;
+        const q = search.trim().toLowerCase();
+        const matchSearch =
+          !q ||
+          p.name.toLowerCase().includes(q) ||
+          (p.tagline || "").toLowerCase().includes(q);
+        const price = Number(p.price || 0);
+        const matchBudget =
+          budget === "all"
+            ? true
+            : budget === "under499"
+              ? price < 500
+              : budget === "500to1499"
+                ? price >= 500 && price <= 1499
+                : budget === "1500plus"
+                  ? price >= 1500
+                  : wishlist.includes(p.id);
+
+        return matchCat && matchSearch && matchBudget;
+      })
+      .sort((a, b) => {
+        if (sortBy === "price-asc")
+          return Number(a.price || 0) - Number(b.price || 0);
+        if (sortBy === "price-desc")
+          return Number(b.price || 0) - Number(a.price || 0);
+        return 0;
+      });
+  }, [
+    allProducts,
+    catalogMode,
+    hiddenSlugs,
+    selectedCat,
+    search,
+    budget,
+    wishlist,
+    sortBy,
+  ]);
 
   const handleAdd = (p: ShopProduct) => {
     const firstInStock = Array.isArray(p.variants)
@@ -344,7 +419,9 @@ export default function ShopPage() {
 
             <button
               type="button"
-              onClick={() => setBudget(budget === "wishlist" ? "all" : "wishlist")}
+              onClick={() =>
+                setBudget(budget === "wishlist" ? "all" : "wishlist")
+              }
               className={`inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full border px-3 py-1 text-[11px] font-bold transition ${
                 budget === "wishlist"
                   ? "border-rose-400 bg-rose-500/20 text-rose-300"
@@ -411,7 +488,10 @@ export default function ShopPage() {
                 >
                   <div>
                     <div className="relative aspect-[4/3] w-full overflow-hidden rounded-lg border border-[#472847]/60 bg-[#101316]">
-                      <Link href={`/product/${p.id}`} className="block h-full w-full">
+                      <Link
+                        href={`/product/${p.id}`}
+                        className="block h-full w-full"
+                      >
                         <img
                           src={p.images?.[0] || "/images/new-launch.png"}
                           alt={p.name}
@@ -430,14 +510,22 @@ export default function ShopPage() {
                         <button
                           type="button"
                           onClick={() => handleToggleWishlist(p.id)}
-                          aria-label={saved ? "Remove from Wishlist" : "Save to Wishlist"}
+                          aria-label={
+                            saved
+                              ? "Remove from Wishlist"
+                              : "Save to Wishlist"
+                          }
                           className={`flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border backdrop-blur-md transition ${
                             saved
                               ? "border-rose-400 bg-rose-500/25 text-rose-400"
                               : "border-[#472847] bg-[#101316]/80 text-[#F8F6FA] hover:border-[#C4B8CC]"
                           }`}
                         >
-                          <Heart className={`h-3.5 w-3.5 ${saved ? "fill-rose-400" : ""}`} />
+                          <Heart
+                            className={`h-3.5 w-3.5 ${
+                              saved ? "fill-rose-400" : ""
+                            }`}
+                          />
                         </button>
                         <button
                           type="button"
