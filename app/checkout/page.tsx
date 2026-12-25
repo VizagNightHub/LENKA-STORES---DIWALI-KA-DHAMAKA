@@ -15,6 +15,8 @@ import {
   CheckCircle2,
   Copy,
   HelpCircle,
+  Loader2,
+  LocateFixed,
   Lock,
   MessageCircle,
   Printer,
@@ -160,6 +162,16 @@ export default function CheckoutPage() {
   const [landmark, setLandmark] = useState("");
   const [address, setAddress] = useState("");
 
+  const [locating, setLocating] = useState(false);
+  const [locMsg, setLocMsg] = useState<{
+    type: "ok" | "err";
+    text: string;
+  } | null>(null);
+  const [geoCoords, setGeoCoords] = useState<{
+    lat: number;
+    lng: number;
+  } | null>(null);
+
   const [couponInput, setCouponInput] = useState("");
   const [appliedCoupon, setAppliedCoupon] = useState<AppliedCoupon | null>(null);
   const [couponMsg, setCouponMsg] = useState("");
@@ -254,6 +266,138 @@ export default function CheckoutPage() {
     );
     return () => unsub();
   }, [orderId]);
+
+  const handleUseCurrentLocation = () => {
+    setLocMsg(null);
+    if (typeof window === "undefined" || !("geolocation" in navigator)) {
+      setLocMsg({
+        type: "err",
+        text: "Live location is not supported on this browser. Please enter manually.",
+      });
+      return;
+    }
+
+    setLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        const lat = pos.coords.latitude;
+        const lng = pos.coords.longitude;
+        setGeoCoords({ lat, lng });
+
+        try {
+          const res = await fetch(
+            `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(
+              lat
+            )}&lon=${encodeURIComponent(lng)}&addressdetails=1&zoom=18`,
+            {
+              headers: {
+                Accept: "application/json",
+              },
+            }
+          );
+
+          if (!res.ok) throw new Error("REVERSE_GEO_FAILED");
+          const data = await res.json();
+          const addr = (data?.address || {}) as Record<string, string | undefined>;
+
+          const foundPin = String(addr.postcode || "")
+            .replace(/\D/g, "")
+            .slice(0, 6);
+          if (foundPin.length === 6) setPincode(foundPin);
+
+          const rawState = String(addr.state || "").trim();
+          if (rawState) {
+            const matchedState = STORE_CONFIG.supportedStates.find(
+              (st) =>
+                st.toLowerCase() === rawState.toLowerCase() ||
+                rawState.toLowerCase().includes(st.toLowerCase()) ||
+                st.toLowerCase().includes(rawState.toLowerCase())
+            );
+            if (matchedState) setState(matchedState);
+          }
+
+          const rawDistrict = String(
+            addr.state_district || addr.county || addr.district || ""
+          )
+            .replace(/\s+district$/i, "")
+            .trim();
+          if (rawDistrict) setDistrict(rawDistrict);
+
+          const rawCity = String(
+            addr.city ||
+              addr.town ||
+              addr.village ||
+              addr.municipality ||
+              addr.suburb ||
+              ""
+          ).trim();
+          if (rawCity) setCity(rawCity);
+
+          const streetParts = Array.from(
+            new Set(
+              [addr.road, addr.residential, addr.neighbourhood, addr.suburb]
+                .map((s) => String(s || "").trim())
+                .filter(Boolean)
+            )
+          );
+          if (streetParts.length > 0) {
+            setStreetRoad(streetParts.join(", "));
+          }
+
+          const landmarkCandidate = String(
+            addr.amenity ||
+              addr.building ||
+              addr.shop ||
+              addr.leisure ||
+              addr.tourism ||
+              addr.neighbourhood ||
+              ""
+          ).trim();
+          if (landmarkCandidate) {
+            setLandmark((prev) =>
+              prev.trim() ? prev : `Near ${landmarkCandidate}`
+            );
+          }
+
+          setLocMsg({
+            type: "ok",
+            text: "Live location auto-filled! Please add your House / Flat / Door No. below.",
+          });
+        } catch {
+          setLocMsg({
+            type: "err",
+            text: "GPS captured, but address lookup failed. Please fill the fields manually.",
+          });
+        } finally {
+          setLocating(false);
+        }
+      },
+      (geoErr) => {
+        setLocating(false);
+        if (geoErr.code === geoErr.PERMISSION_DENIED) {
+          setLocMsg({
+            type: "err",
+            text: "Location permission denied. Allow location in browser settings or enter manually.",
+          });
+        } else if (geoErr.code === geoErr.TIMEOUT) {
+          setLocMsg({
+            type: "err",
+            text: "Location request timed out. Please try again or enter manually.",
+          });
+        } else {
+          setLocMsg({
+            type: "err",
+            text: "Could not detect current location. Please enter address manually.",
+          });
+        }
+      },
+      {
+        enableHighAccuracy: true,
+        timeout: 12000,
+        maximumAge: 0,
+      }
+    );
+  };
 
   const getItemQty = (item: CartItem) => Number(item.qty ?? item.quantity ?? 1);
 
@@ -453,6 +597,8 @@ export default function CheckoutPage() {
           streetRoad: streetRoad.trim(),
           landmark: landmark.trim() || null,
           address: address.trim(),
+          geoLat: geoCoords ? geoCoords.lat : null,
+          geoLng: geoCoords ? geoCoords.lng : null,
           items: cart.map((c) => ({
             id: c.id,
             name: c.name,
@@ -722,14 +868,41 @@ export default function CheckoutPage() {
             {/* LEFT COLUMN: Delivery Details + Order Preview + Trust */}
             <div className="space-y-6 lg:col-span-7">
               <div className="space-y-4 rounded-3xl border-2 border-[#472847] bg-[#2E1A2E] p-5 shadow-md sm:p-7">
-                <div className="flex items-center justify-between border-b border-[#472847] pb-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#472847] pb-3.5">
                   <h2 className="text-lg font-bold text-[#F8F6FA]">
                     1. Delivery Details
                   </h2>
-                  <span className="rounded-full border border-[#472847] bg-[#101316] px-3 py-1 font-mono text-[11px] font-semibold text-amber-300">
-                    Ref: {previewOrderRef}
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={handleUseCurrentLocation}
+                      disabled={locating}
+                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-[11px] font-bold text-emerald-300 transition hover:bg-emerald-500/25 disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                      {locating ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <LocateFixed className="h-3.5 w-3.5" />
+                      )}
+                      {locating ? "Detecting..." : "Use Current Location"}
+                    </button>
+                    <span className="rounded-full border border-[#472847] bg-[#101316] px-3 py-1 font-mono text-[11px] font-semibold text-amber-300">
+                      Ref: {previewOrderRef}
+                    </span>
+                  </div>
                 </div>
+
+                {locMsg && (
+                  <p
+                    className={`rounded-xl border px-3 py-2 text-xs font-medium ${
+                      locMsg.type === "ok"
+                        ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-300"
+                        : "border-rose-500/35 bg-rose-500/10 text-rose-300"
+                    }`}
+                  >
+                    {locMsg.text}
+                  </p>
+                )}
 
                 <div>
                   <label className={labelCls}>Full Name *</label>
