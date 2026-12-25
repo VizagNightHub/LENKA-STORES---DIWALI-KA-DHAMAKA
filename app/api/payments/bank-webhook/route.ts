@@ -1,16 +1,6 @@
-import {
-  collection,
-  doc,
-  getDoc,
-  getDocs,
-  query,
-  serverTimestamp,
-  setDoc,
-  updateDoc,
-  where,
-} from "firebase/firestore";
+import { cert, getApps, initializeApp, type ServiceAccount } from "firebase-admin/app";
+import { FieldValue, getFirestore } from "firebase-admin/firestore";
 import { NextRequest, NextResponse } from "next/server";
-import { db } from "@/lib/firebase";
 
 interface WebhookPayload {
   utr?: string;
@@ -20,6 +10,21 @@ interface WebhookPayload {
   bankName?: string;
   receivedAt?: string;
   rawSnippet?: string;
+}
+
+function getAdminDb() {
+  if (getApps().length === 0) {
+    const raw = process.env.FIREBASE_SERVICE_ACCOUNT_KEY;
+    if (!raw) {
+      throw new Error("Missing FIREBASE_SERVICE_ACCOUNT_KEY in Vercel env vars.");
+    }
+    const parsed = JSON.parse(raw) as ServiceAccount & { private_key?: string };
+    if (typeof parsed.private_key === "string") {
+      parsed.private_key = parsed.private_key.replace(/\\n/g, "\n");
+    }
+    initializeApp({ credential: cert(parsed) });
+  }
+  return getFirestore();
 }
 
 function editDistance(a: string, b: string): number {
@@ -58,7 +63,7 @@ export async function POST(req: NextRequest) {
     const cleanUtr = String(body.utr || "").replace(/\D/g, "");
     const amount = Number(body.amount || 0);
     const noteText = String(body.orderRef || body.note || "").toUpperCase();
-    const bankName = String(body.bankName || "Axis Bank");
+    const bankName = String(body.bankName || "slice Bank");
 
     if (!/^\d{12}$/.test(cleanUtr) || !(amount > 0)) {
       return NextResponse.json(
@@ -67,24 +72,28 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Load prefix setting (default LS = Lenka Stores)
+    const db = getAdminDb();
+
+    // Load prefix & auto-confirm setting (default LS = Lenka Stores)
     let prefix = "LS";
-    let autoConfirmEnabled = false;
+    let autoConfirmEnabled = true;
     try {
-      const cfgSnap = await getDoc(doc(db, "settings", "bank_verify"));
-      if (cfgSnap.exists()) {
-        const cfg = cfgSnap.data();
+      const cfgSnap = await db.doc("settings/bank_verify").get();
+      if (cfgSnap.exists) {
+        const cfg = cfgSnap.data() || {};
         if (cfg.orderPrefix) prefix = String(cfg.orderPrefix).toUpperCase();
-        autoConfirmEnabled = Boolean(cfg.autoConfirmEnabled);
+        if (typeof cfg.autoConfirmEnabled === "boolean") {
+          autoConfirmEnabled = cfg.autoConfirmEnabled;
+        }
       }
     } catch {
       // Keep safe defaults
     }
 
     // Check if UTR was already saved in bank_credits
-    const creditRef = doc(db, "bank_credits", cleanUtr);
-    const existingCredit = await getDoc(creditRef);
-    if (existingCredit.exists()) {
+    const creditRef = db.doc(`bank_credits/${cleanUtr}`);
+    const existingCredit = await creditRef.get();
+    if (existingCredit.exists) {
       return NextResponse.json({
         ok: true,
         duplicate: true,
@@ -98,16 +107,17 @@ export async function POST(req: NextRequest) {
     const extractedOrderRef = refMatch ? refMatch[0] : null;
 
     // Look for pending orders to match
-    const pendingSnap = await getDocs(
-      query(
-        collection(db, "orders"),
-        where("status", "==", "PENDING_VERIFICATION")
-      )
-    );
+    const pendingSnap = await db
+      .collection("orders")
+      .where("status", "==", "PENDING_VERIFICATION")
+      .get();
 
     let matchedOrderId: string | null = null;
-    let matchStatus: "AUTO_VERIFIED" | "TYPO_CHECK" | "AMOUNT_MISMATCH" | "UNMATCHED" =
-      "UNMATCHED";
+    let matchStatus:
+      | "AUTO_VERIFIED"
+      | "TYPO_CHECK"
+      | "AMOUNT_MISMATCH"
+      | "UNMATCHED" = "UNMATCHED";
     let matchScore = 0;
 
     for (const d of pendingSnap.docs) {
@@ -154,7 +164,7 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    await setDoc(creditRef, {
+    await creditRef.set({
       utr: cleanUtr,
       utrLast6: cleanUtr.slice(-6),
       amount,
@@ -165,7 +175,7 @@ export async function POST(req: NextRequest) {
       matchScore,
       rawSnippet: String(body.rawSnippet || "").slice(0, 220),
       receivedAt: body.receivedAt || new Date().toISOString(),
-      createdAt: serverTimestamp(),
+      createdAt: FieldValue.serverTimestamp(),
     });
 
     if (matchedOrderId) {
@@ -179,7 +189,7 @@ export async function POST(req: NextRequest) {
         orderUpdate.status = "CONFIRMED";
         orderUpdate.verifiedBy = "AUTO_BANK_WEBHOOK";
       }
-      await updateDoc(doc(db, "orders", matchedOrderId), orderUpdate);
+      await db.doc(`orders/${matchedOrderId}`).update(orderUpdate);
     }
 
     return NextResponse.json({
@@ -189,11 +199,9 @@ export async function POST(req: NextRequest) {
       matchStatus,
       matchScore,
     });
-  } catch {
-    return NextResponse.json(
-      { ok: false, error: "Webhook processing error." },
-      { status: 500 }
-    );
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "Webhook processing error.";
+    return NextResponse.json({ ok: false, error: msg }, { status: 500 });
   }
 }
 
@@ -201,6 +209,8 @@ export async function GET() {
   return NextResponse.json({
     ok: true,
     service: "Lenka Ventures Bank Credit Webhook",
-    configured: Boolean(process.env.BANK_WEBHOOK_SECRET),
+    configured: Boolean(
+      process.env.BANK_WEBHOOK_SECRET && process.env.FIREBASE_SERVICE_ACCOUNT_KEY
+    ),
   });
 }
