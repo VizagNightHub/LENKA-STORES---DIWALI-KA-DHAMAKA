@@ -16,6 +16,7 @@ import {
   Download,
   Landmark,
   Mail,
+  RotateCcw,
   Save,
   ShieldCheck,
 } from "lucide-react";
@@ -36,8 +37,16 @@ interface BankCreditDoc {
   receivedAt?: string;
 }
 
+type CreditTab = "active" | "rto";
+
 const SITE_WEBHOOK_URL =
   "https://lenka-stores-diwali-ka-dhamaka.vercel.app/api/payments/bank-webhook";
+
+function isOrderRtoOrCancelled(order?: OrderRecord): boolean {
+  if (!order) return false;
+  const st = String(order.status || "").toUpperCase();
+  return st === "CANCELLED" || st === "RTO" || st.includes("RETURN");
+}
 
 export function BankAutoVerifyCenter({ orders }: { orders: OrderRecord[] }) {
   const [accountHolder, setAccountHolder] = useState("Lenka Ventures");
@@ -54,6 +63,7 @@ export function BankAutoVerifyCenter({ orders }: { orders: OrderRecord[] }) {
   const [isError, setIsError] = useState(false);
   const [copiedScript, setCopiedScript] = useState(false);
   const [credits, setCredits] = useState<BankCreditDoc[]>([]);
+  const [creditTab, setCreditTab] = useState<CreditTab>("active");
 
   useEffect(() => {
     const unsubCfg = onSnapshot(
@@ -94,6 +104,47 @@ export function BankAutoVerifyCenter({ orders }: { orders: OrderRecord[] }) {
       unsubCredits();
     };
   }, []);
+
+  const { activeCredits, rtoCredits, activeTotal, rtoTotal } = useMemo(() => {
+    const orderById = new Map<string, OrderRecord>();
+    const orderByUtr = new Map<string, OrderRecord>();
+
+    for (const o of orders) {
+      if (o.id) orderById.set(o.id, o);
+      if (o.orderId) orderById.set(o.orderId, o);
+      if (o.utr) orderByUtr.set(String(o.utr).trim(), o);
+    }
+
+    const active: { credit: BankCreditDoc; order?: OrderRecord }[] = [];
+    const rto: { credit: BankCreditDoc; order?: OrderRecord }[] = [];
+    let aTotal = 0;
+    let rTotal = 0;
+
+    for (const c of credits) {
+      const matched =
+        (c.matchedOrderId ? orderById.get(c.matchedOrderId) : undefined) ||
+        (c.utr ? orderByUtr.get(String(c.utr).trim()) : undefined) ||
+        orderByUtr.get(c.id.trim());
+
+      const amt = Number(c.amount || 0);
+      if (isOrderRtoOrCancelled(matched)) {
+        rto.push({ credit: c, order: matched });
+        rTotal += amt;
+      } else {
+        active.push({ credit: c, order: matched });
+        aTotal += amt;
+      }
+    }
+
+    return {
+      activeCredits: active,
+      rtoCredits: rto,
+      activeTotal: aTotal,
+      rtoTotal: rTotal,
+    };
+  }, [credits, orders]);
+
+  const visibleList = creditTab === "active" ? activeCredits : rtoCredits;
 
   const saveSettings = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -238,8 +289,11 @@ function testWebhookHealth() {
     setTimeout(() => setCopiedScript(false), 2000);
   };
 
-  const approveMatchedOrder = async (credit: BankCreditDoc) => {
-    if (!credit.matchedOrderId) return;
+  const approveMatchedOrder = async (
+    credit: BankCreditDoc,
+    order?: OrderRecord
+  ) => {
+    if (!credit.matchedOrderId || isOrderRtoOrCancelled(order)) return;
     await updateDoc(doc(db, "orders", credit.matchedOrderId), {
       status: "CONFIRMED",
       verificationStatus: "MANUAL_VERIFIED",
@@ -258,17 +312,21 @@ function testWebhookHealth() {
       "Bank",
       "Order Ref",
       "Matched Order",
-      "Status",
+      "Order Status",
+      "Refund Status",
+      "Match Status",
       "Score",
       "Received At",
     ];
-    const rows = credits.map((c) => [
+    const rows = visibleList.map(({ credit: c, order }) => [
       c.utr || c.id,
       c.utrLast6 || "",
       c.amount ?? "",
       c.bankName || "",
       c.orderRef || "",
-      c.matchedOrderId || "",
+      c.matchedOrderId || order?.orderId || "",
+      order?.status || "",
+      order?.refundStatus || "",
       c.matchStatus || "",
       c.matchScore ?? "",
       c.receivedAt || "",
@@ -280,7 +338,7 @@ function testWebhookHealth() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `lenka-bank-credits-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `lenka-bank-credits-${creditTab}-${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -452,19 +510,45 @@ function testWebhookHealth() {
         </pre>
       </div>
 
-      {/* Live Incoming Credits Ledger */}
+      {/* Live Incoming Credits Ledger (Split: Successful vs RTO Payments) */}
       <div className="rounded-2xl border border-[var(--admin-border)] bg-[var(--admin-surface)] p-5">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <ShieldCheck className="h-4 w-4 text-[var(--admin-success-text)]" />
-            <h4 className="text-sm font-bold text-[var(--admin-text)]">
-              Incoming Bank Credits Ledger ({credits.length})
-            </h4>
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setCreditTab("active")}
+              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
+                creditTab === "active"
+                  ? "border-emerald-500/50 bg-emerald-500/15 text-emerald-600 dark:text-emerald-300"
+                  : "border-[var(--admin-border)] bg-[var(--admin-surface-2)] text-[var(--admin-muted)] hover:text-[var(--admin-text)]"
+              }`}
+            >
+              <ShieldCheck className="h-3.5 w-3.5" />
+              Incoming Bank Credits ({activeCredits.length}) · ₹
+              {activeTotal.toLocaleString("en-IN")}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setCreditTab("rto")}
+              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
+                creditTab === "rto"
+                  ? "border-orange-500/50 bg-orange-500/15 text-orange-600 dark:text-orange-300"
+                  : rtoCredits.length > 0
+                    ? "border-orange-500/35 bg-orange-500/10 text-orange-600 dark:text-orange-300"
+                    : "border-[var(--admin-border)] bg-[var(--admin-surface-2)] text-[var(--admin-muted)] hover:text-[var(--admin-text)]"
+              }`}
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              RTO Payments ({rtoCredits.length}) · ₹
+              {rtoTotal.toLocaleString("en-IN")}
+            </button>
           </div>
+
           <button
             type="button"
             onClick={exportCsv}
-            disabled={credits.length === 0}
+            disabled={visibleList.length === 0}
             className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface-2)] px-3 py-1.5 text-xs font-semibold text-[var(--admin-text)] disabled:opacity-40"
           >
             <Download className="h-3.5 w-3.5" />
@@ -479,23 +563,27 @@ function testWebhookHealth() {
                 <th className="py-2 pr-3">UTR (Last 6)</th>
                 <th className="py-2 pr-3">Amount</th>
                 <th className="py-2 pr-3">Matched Order</th>
-                <th className="py-2 pr-3">Match Status</th>
+                <th className="py-2 pr-3">
+                  {creditTab === "rto" ? "Cancel / Refund Status" : "Match Status"}
+                </th>
                 <th className="py-2 pr-3">Score</th>
                 <th className="py-2">Action</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--admin-border)]">
-              {credits.length === 0 ? (
+              {visibleList.length === 0 ? (
                 <tr>
                   <td
                     colSpan={6}
                     className="py-6 text-center text-xs text-[var(--admin-muted)]"
                   >
-                    No bank alerts received yet. Once slice Bank email alerts are connected, every credit appears here live!
+                    {creditTab === "rto"
+                      ? "No RTO or cancelled order credits right now."
+                      : "No successful bank alerts received yet. Once slice Bank email alerts are connected, every credit appears here live!"}
                   </td>
                 </tr>
               ) : (
-                credits.map((c) => (
+                visibleList.map(({ credit: c, order }) => (
                   <tr key={c.id}>
                     <td className="py-2.5 pr-3 font-mono font-semibold text-[var(--admin-text)]">
                       ••••••{c.utrLast6 || c.id.slice(-6)}
@@ -504,23 +592,35 @@ function testWebhookHealth() {
                       ₹{Number(c.amount || 0).toLocaleString("en-IN")}
                     </td>
                     <td className="py-2.5 pr-3 font-mono text-[var(--admin-muted)]">
-                      {c.matchedOrderId || c.orderRef || "—"}
+                      {c.matchedOrderId || order?.orderId || c.orderRef || "—"}
                     </td>
                     <td className="py-2.5 pr-3">
-                      <span className="rounded-full border border-[var(--admin-border)] bg-[var(--admin-surface-2)] px-2 py-0.5 text-[10px] font-bold text-[var(--admin-text)]">
-                        {c.matchStatus || "UNMATCHED"}
-                      </span>
+                      {creditTab === "rto" ? (
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="rounded-full border border-orange-500/40 bg-orange-500/15 px-2 py-0.5 text-[10px] font-bold text-orange-600 dark:text-orange-300">
+                            {order?.status || "CANCELLED"}
+                          </span>
+                          <span className="rounded-full border border-[var(--admin-border)] bg-[var(--admin-surface-2)] px-2 py-0.5 text-[10px] font-semibold text-[var(--admin-muted)]">
+                            {order?.refundStatus || "APPEAL_REVIEW"}
+                          </span>
+                        </div>
+                      ) : (
+                        <span className="rounded-full border border-[var(--admin-border)] bg-[var(--admin-surface-2)] px-2 py-0.5 text-[10px] font-bold text-[var(--admin-text)]">
+                          {c.matchStatus || "UNMATCHED"}
+                        </span>
+                      )}
                     </td>
                     <td className="py-2.5 pr-3 font-mono text-[var(--admin-muted)]">
                       {c.matchScore ?? 0}%
                     </td>
                     <td className="py-2.5">
-                      {c.matchedOrderId &&
+                      {creditTab === "active" &&
+                      c.matchedOrderId &&
                       c.matchStatus !== "AUTO_VERIFIED" &&
                       c.matchStatus !== "MANUAL_VERIFIED" ? (
                         <button
                           type="button"
-                          onClick={() => approveMatchedOrder(c)}
+                          onClick={() => approveMatchedOrder(c, order)}
                           className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-[var(--admin-accent)] px-2.5 py-1 text-[10.5px] font-bold text-[var(--admin-accent-text)]"
                         >
                           <CheckCircle2 className="h-3 w-3" />
