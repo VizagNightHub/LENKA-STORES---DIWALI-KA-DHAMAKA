@@ -17,8 +17,9 @@ const SITE_URL = "https://lenka-stores-diwali-ka-dhamaka.vercel.app";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
+  applicationName: "LENKA STORES",
   title: {
-    default: "LENKA STORES | Official Store by Lenka Ventures & Lenka Vardhan Sai",
+    default: "LENKA STORES",
     template: "%s | LENKA STORES",
   },
   description:
@@ -63,7 +64,7 @@ export const metadata: Metadata = {
     apple: "/images/logo.png?v=2",
   },
   openGraph: {
-    title: "LENKA STORES | Official Store by Lenka Ventures",
+    title: "LENKA STORES",
     description:
       "Shop heavyweight streetwear, ANC electronics, new launches & Diwali combos from LENKA STORES by Lenka Vardhan Sai.",
     url: SITE_URL,
@@ -81,7 +82,7 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "LENKA STORES | Official Store by Lenka Ventures",
+    title: "LENKA STORES",
     description:
       "Heavyweight streetwear, ANC electronics, new launches & Diwali combos by Lenka Vardhan Sai.",
     images: ["/images/logo.png"],
@@ -133,8 +134,9 @@ export default function RootLayout({
       {
         "@type": "WebSite",
         "@id": `${SITE_URL}/#website`,
-        url: SITE_URL,
+        url: `${SITE_URL}/`,
         name: "LENKA STORES",
+        alternateName: ["Lenka Stores", "Lenka Store"],
         publisher: { "@id": `${SITE_URL}/#store` },
         potentialAction: {
           "@type": "SearchAction",
