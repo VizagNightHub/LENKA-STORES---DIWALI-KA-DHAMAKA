@@ -36,7 +36,7 @@ import {
   serverTimestamp,
   writeBatch,
 } from "firebase/firestore";
-import { db } from "@/lib/firebase";
+import { adminDb as db } from "@/lib/firebase";
 import { GaniVoiceSphere, type VoiceState } from "./GaniVoiceSphere";
 
 export interface VisualCardItem {
@@ -93,6 +93,75 @@ const DESTRUCTIVE_PATTERN =
 
 const PRESENTATION_TRIGGER =
   /\b(presentation|pragentation|present|project|slides?|report|show.*image|product.*image|screen.*play|play.*screen)\b/i;
+
+function cleanTextForSpeech(raw: string): string {
+  return String(raw || "")
+    .replace(/```[\s\S]*?```/g, " ")
+    .replace(/`([^`]*)`/g, "$1")
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+    .replace(/https?:\/\/\S+/gi, " ")
+    .replace(/^\s{0,3}#{1,6}\s+/gm, "")
+    .replace(/^\s*>\s?/gm, "")
+    .replace(/^\s*[-*•+]\s+/gm, "")
+    .replace(/^\s*\d+[.)]\s+/gm, "")
+    .replace(/[*_~|#]+/g, "")
+    .replace(/(?:₹|Rs\.?)\s*([\d,]+(?:\.\d{1,2})?)/gi, "$1 rupees")
+    .replace(/\n{2,}/g, ". ")
+    .replace(/\n/g, ", ")
+    .replace(/[:;]+/g, ", ")
+    .replace(/\s{2,}/g, " ")
+    .replace(/,\s*\./g, ".")
+    .trim();
+}
+
+function renderInlineBold(line: string, keyPrefix: string) {
+  const parts = line.split(/(\*\*[^*]+\*\*)/g);
+  return parts.map((part, i) => {
+    if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
+      return (
+        <strong key={`${keyPrefix}-${i}`} className="font-semibold">
+          {part.slice(2, -2)}
+        </strong>
+      );
+    }
+    return (
+      <React.Fragment key={`${keyPrefix}-${i}`}>
+        {part.replace(/[*_`#]/g, "")}
+      </React.Fragment>
+    );
+  });
+}
+
+function renderCleanMessage(content: string) {
+  const lines = String(content || "").split("\n");
+  return lines.map((rawLine, idx) => {
+    const trimmed = rawLine.trim();
+    if (!trimmed) {
+      return <div key={`sp-${idx}`} className="h-1.5" />;
+    }
+    const cleanHeading = trimmed.replace(/^#{1,6}\s+/, "");
+    if (/^#{1,6}\s+/.test(trimmed)) {
+      return (
+        <div key={`hd-${idx}`} className="font-bold mt-1">
+          {renderInlineBold(cleanHeading, `hd-${idx}`)}
+        </div>
+      );
+    }
+    if (/^[-*•]\s+/.test(trimmed)) {
+      return (
+        <div key={`li-${idx}`} className="flex gap-1.5 items-start">
+          <span className="shrink-0 opacity-70">•</span>
+          <span>
+            {renderInlineBold(trimmed.replace(/^[-*•]\s+/, ""), `li-${idx}`)}
+          </span>
+        </div>
+      );
+    }
+    return (
+      <div key={`p-${idx}`}>{renderInlineBold(rawLine, `p-${idx}`)}</div>
+    );
+  });
+}
 
 function detectSmartAnswerMode(queryText: string): "short" | "deep" {
   const q = queryText.toLowerCase();
@@ -626,7 +695,8 @@ export function GaniAssistant({
 
   const speakText = useCallback(
     async (text: string) => {
-      if (mutedRef.current || !text.trim()) {
+      const spokenText = cleanTextForSpeech(text);
+      if (mutedRef.current || !spokenText) {
         resumeHandsFreeIfNeeded();
         return;
       }
@@ -641,7 +711,7 @@ export function GaniAssistant({
         const res = await fetch("/api/gani/speak", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ text }),
+          body: JSON.stringify({ text: spokenText }),
           signal: controller.signal,
         });
         window.clearTimeout(timeout);
@@ -703,7 +773,7 @@ export function GaniAssistant({
       try {
         const synth = window.speechSynthesis;
         synth.cancel();
-        const utter = new SpeechSynthesisUtterance(text);
+        const utter = new SpeechSynthesisUtterance(spokenText);
         const voices = synth.getVoices();
         const preferred =
           voices.find(
@@ -1482,7 +1552,7 @@ export function GaniAssistant({
           </div>
         )}
 
-        {/* Chat Feed — Normal Clean Slate Theme */}
+        {/* Chat Feed — Clean Formatted Text */}
         <div className="flex-1 overflow-y-auto px-3.5 py-3.5 space-y-3.5 bg-[var(--admin-surface)]">
           {messages.map((m, idx) => (
             <div
@@ -1492,13 +1562,15 @@ export function GaniAssistant({
               }`}
             >
               <div
-                className={`max-w-[90%] rounded-2xl px-3.5 py-2.5 text-[13px] leading-relaxed whitespace-pre-wrap ${
+                className={`max-w-[90%] rounded-2xl px-3.5 py-2.5 text-[13px] leading-relaxed ${
                   m.role === "user"
-                    ? "bg-[var(--admin-accent)] text-[var(--admin-accent-text)] font-medium"
-                    : "bg-[var(--admin-surface-2)] border border-[var(--admin-border)] text-[var(--admin-text)]"
+                    ? "bg-[var(--admin-accent)] text-[var(--admin-accent-text)] font-medium whitespace-pre-wrap"
+                    : "bg-[var(--admin-surface-2)] border border-[var(--admin-border)] text-[var(--admin-text)] space-y-0.5"
                 }`}
               >
-                {m.content}
+                {m.role === "assistant"
+                  ? renderCleanMessage(m.content)
+                  : m.content}
               </div>
 
               {m.visuals && m.visuals.length > 0 && (
@@ -1636,7 +1708,7 @@ export function GaniAssistant({
                 </p>
               )}
               <p className="text-xs sm:text-sm text-slate-300 line-clamp-2 leading-relaxed">
-                {liveBotCaption}
+                {cleanTextForSpeech(liveBotCaption)}
               </p>
             </div>
           </div>
@@ -1776,7 +1848,7 @@ export function GaniAssistant({
                 </p>
                 {deckNotes && (
                   <p className="text-xs sm:text-sm text-slate-400 leading-relaxed line-clamp-5 border-l-2 border-slate-600 pl-3">
-                    {deckNotes}
+                    {cleanTextForSpeech(deckNotes)}
                   </p>
                 )}
 
