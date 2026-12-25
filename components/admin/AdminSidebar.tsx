@@ -120,7 +120,7 @@ const NAV_GROUPS: NavGroup[] = [
       {
         id: "bank",
         label: "Bank Auto-Verify",
-        desc: "Axis Gmail & Credits",
+        desc: "slice Gmail & Credits",
         icon: Landmark,
       },
       {
