@@ -1,6 +1,6 @@
 "use client";
 
-import { collection, doc, getDocs, onSnapshot } from "firebase/firestore";
+import { collection, doc, onSnapshot } from "firebase/firestore";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   BookOpen,
@@ -11,9 +11,11 @@ import {
   X,
 } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useCart } from "@/components/cart/CartProvider";
 import { db } from "@/lib/firebase";
+
+type CatalogMode = "NORMAL" | "DROPSHIP" | "HYBRID";
 
 interface VariantOption {
   label: string;
@@ -23,28 +25,47 @@ interface VariantOption {
 interface ShelfProduct {
   id: string;
   name: string;
+  title?: string;
   tagline?: string;
+  subtitle?: string;
   category: string;
   price: number;
+  salePrice?: number;
   mrp?: number;
+  comparePrice?: number;
   badge?: string;
+  image?: string;
   images?: string[];
   variants?: VariantOption[];
   showOnShelf?: boolean;
+  active?: boolean;
+  hidden?: boolean;
+  fulfillmentType?: string;
 }
-
-const CACHE_KEY = "lenka_all_products_search";
-const CACHE_TTL_MS = 2 * 60 * 1000;
 
 export const ProductShelf3D = () => {
   const { addItem } = useCart();
+  const [catalogMode, setCatalogMode] = useState<CatalogMode>("NORMAL");
   const [allProducts, setAllProducts] = useState<ShelfProduct[]>([]);
-  const [hiddenSlugs, setHiddenSlugs] = useState<Set<string>>(new Set());
+  const [normalHidden, setNormalHidden] = useState<Set<string>>(new Set());
+  const [extraHidden, setExtraHidden] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
   const [activeBook, setActiveBook] = useState<ShelfProduct | null>(null);
   const [pageIdx, setPageIdx] = useState(0);
 
   useEffect(() => {
+    const unsubMode = onSnapshot(
+      doc(db, "stats", "store_controls"),
+      (snap) => {
+        if (!snap.exists()) return;
+        const m = String(snap.data()?.catalogMode || "NORMAL").toUpperCase();
+        if (m === "NORMAL" || m === "DROPSHIP" || m === "HYBRID") {
+          setCatalogMode(m);
+        }
+      },
+      () => {}
+    );
+
     const unsubCats = onSnapshot(
       doc(db, "stats", "categories"),
       (snap) => {
@@ -59,70 +80,82 @@ export const ProductShelf3D = () => {
             hidden.add((row.slug || key).replace(/^\//, ""));
           }
         }
-        setHiddenSlugs(hidden);
+        setNormalHidden(hidden);
+      },
+      () => {}
+    );
+
+    const unsubExtraCats = onSnapshot(
+      doc(db, "stats", "dropship_categories"),
+      (snap) => {
+        if (!snap.exists()) return;
+        const items = (snap.data()?.items || {}) as Record<
+          string,
+          { slug?: string; active?: boolean }
+        >;
+        const hidden = new Set<string>();
+        for (const [key, row] of Object.entries(items)) {
+          if (row.active === false) {
+            hidden.add((row.slug || key).replace(/^\//, ""));
+          }
+        }
+        setExtraHidden(hidden);
+      },
+      () => {}
+    );
+
+    const unsubProducts = onSnapshot(
+      collection(db, "products"),
+      (snap) => {
+        const list = snap.docs.map((d) => {
+          const data = d.data() as Omit<ShelfProduct, "id">;
+          const resolvedImages =
+            Array.isArray(data.images) && data.images.length > 0
+              ? data.images
+              : data.image
+                ? [data.image]
+                : [];
+          return {
+            ...data,
+            id: d.id,
+            name: String(data.name || data.title || "Product"),
+            tagline: data.tagline || data.subtitle || "",
+            price: Number(data.salePrice ?? data.price ?? 0),
+            mrp: Number(data.comparePrice ?? data.mrp ?? 0),
+            images: resolvedImages,
+          };
+        });
+        setAllProducts(list);
+        setLoading(false);
       },
       () => {
-        // Ignore listener error
+        setLoading(false);
       }
     );
 
-    let active = true;
-    const loadShelf = async () => {
-      try {
-        const cached = sessionStorage.getItem(CACHE_KEY);
-        if (cached) {
-          const parsed = JSON.parse(cached) as {
-            ts: number;
-            data: ShelfProduct[];
-          };
-          if (
-            Date.now() - parsed.ts < CACHE_TTL_MS &&
-            Array.isArray(parsed.data)
-          ) {
-            if (active) {
-              setAllProducts(parsed.data);
-              setLoading(false);
-            }
-            return;
-          }
-        }
-      } catch {
-        // Ignore
-      }
-
-      try {
-        const snap = await getDocs(collection(db, "products"));
-        const list = snap.docs.map((d) => ({
-          id: d.id,
-          ...(d.data() as Omit<ShelfProduct, "id">),
-        }));
-        if (active) {
-          setAllProducts(list);
-          setLoading(false);
-        }
-        try {
-          sessionStorage.setItem(
-            CACHE_KEY,
-            JSON.stringify({ ts: Date.now(), data: list })
-          );
-        } catch {
-          // Ignore quota
-        }
-      } catch {
-        if (active) setLoading(false);
-      }
-    };
-
-    loadShelf();
     return () => {
-      active = false;
+      unsubMode();
       unsubCats();
+      unsubExtraCats();
+      unsubProducts();
     };
   }, []);
 
-  const visiblePool = allProducts.filter((p) => !hiddenSlugs.has(p.category));
-  const pinned = visiblePool.filter((p) => p.showOnShelf === true);
-  const books = (pinned.length > 0 ? pinned : visiblePool).slice(0, 7);
+  const books = useMemo(() => {
+    const visiblePool = allProducts.filter((p) => {
+      if (p.active === false || p.hidden === true) return false;
+      const isExtended =
+        String(p.fulfillmentType || "NORMAL").toUpperCase() === "DROPSHIP";
+      if (catalogMode === "NORMAL" && isExtended) return false;
+      if (catalogMode === "DROPSHIP" && !isExtended) return false;
+      if (isExtended ? extraHidden.has(p.category) : normalHidden.has(p.category)) {
+        return false;
+      }
+      return true;
+    });
+    const pinned = visiblePool.filter((p) => p.showOnShelf === true);
+    return (pinned.length > 0 ? pinned : visiblePool).slice(0, 7);
+  }, [allProducts, catalogMode, normalHidden, extraHidden]);
 
   const openBook = (book: ShelfProduct) => {
     setActiveBook(book);
