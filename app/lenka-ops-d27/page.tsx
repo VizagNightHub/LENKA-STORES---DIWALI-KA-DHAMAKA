@@ -9,6 +9,7 @@ import { CustomerCareDesk } from "@/components/admin/CustomerCareDesk";
 import { DataBackupCenter } from "@/components/admin/DataBackupCenter";
 import { DropshippingHub } from "@/components/admin/DropshippingHub";
 import { DropshippingOrders } from "@/components/admin/DropshippingOrders";
+import { MailCenter } from "@/components/admin/MailCenter";
 import { ShippingLabelsCenter } from "@/components/admin/ShippingLabelsCenter";
 import { AdminCommandPalette } from "@/components/admin/AdminCommandPalette";
 import {
@@ -93,6 +94,7 @@ const VALID_TABS: AdminTab[] = [
   "products",
   "dropshipping",
   "support",
+  "mail",
   "ads",
   "coupons",
   "customers",
@@ -151,6 +153,11 @@ const TAB_TITLES: Record<AdminTab, { title: string; subtitle: string }> = {
   support: {
     title: "Customer Care Support Desk",
     subtitle: "WhatsApp-style live chat with GANI triage, CRM context & tickets.",
+  },
+  mail: {
+    title: "Mail Center",
+    subtitle:
+      "Two-way sync with lenkaventures26@gmail.com — customer replies & RTO batch emails.",
   },
   ads: {
     title: "Ads & Festival Campaigns",
@@ -227,6 +234,7 @@ export default function AdminDashboardPage() {
   const [customersCount, setCustomersCount] = useState(0);
   const [feedbackCount, setFeedbackCount] = useState(0);
   const [openSupportCount, setOpenSupportCount] = useState(0);
+  const [unreadMailCount, setUnreadMailCount] = useState(0);
   const [openSiteErrorsCount, setOpenSiteErrorsCount] = useState(0);
   const [siteErrorsList, setSiteErrorsList] = useState<SiteErrorSummary[]>([]);
   const [visits1h, setVisits1h] = useState(0);
@@ -446,6 +454,18 @@ export default function AdminDashboardPage() {
       () => setOpenSupportCount(0)
     );
 
+    const unsubMail = onSnapshot(
+      collection(adminDb, "mail_threads"),
+      (snap) => {
+        const unread = snap.docs.filter((d) => {
+          const data = d.data() as { unread?: boolean };
+          return data.unread === true;
+        }).length;
+        setUnreadMailCount(unread);
+      },
+      () => setUnreadMailCount(0)
+    );
+
     const unsubSiteErrors = onSnapshot(
       collection(adminDb, "site_errors"),
       (snap) => {
@@ -508,6 +528,7 @@ export default function AdminDashboardPage() {
       unsubCustomers();
       unsubFeedback();
       unsubSupport();
+      unsubMail();
       unsubSiteErrors();
       unsubSiteVisits();
     };
@@ -996,6 +1017,7 @@ export default function AdminDashboardPage() {
           pendingUtr: pendingOrders.length,
           products: productsStats.total,
           dropshipping: dropshipCount,
+          unreadMail: unreadMailCount > 0 ? unreadMailCount : undefined,
           ads: adsCount.active,
           coupons: couponsCount.active,
           customers: customersCount,
@@ -1191,6 +1213,8 @@ export default function AdminDashboardPage() {
             {tab === "support" && (
               <CustomerCareDesk orders={orders} adminEmail={user.email} />
             )}
+
+            {tab === "mail" && <MailCenter orders={orders as never[]} />}
 
             {tab === "ads" && (
               <div className="space-y-5">
