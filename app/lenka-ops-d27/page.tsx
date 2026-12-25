@@ -3,6 +3,11 @@
 import { BankAutoVerifyCenter } from "@/components/admin/BankAutoVerifyCenter";
 import { CustomerCareDesk } from "@/components/admin/CustomerCareDesk";
 import { DataBackupCenter } from "@/components/admin/DataBackupCenter";
+import {
+  DropshippingHub,
+  type CatalogMode,
+} from "@/components/admin/DropshippingHub";
+import { DropshippingOrders } from "@/components/admin/DropshippingOrders";
 import { ShippingLabelsCenter } from "@/components/admin/ShippingLabelsCenter";
 import { AdminCommandPalette } from "@/components/admin/AdminCommandPalette";
 import {
@@ -99,7 +104,7 @@ const TAB_TITLES: Record<AdminTab, { title: string; subtitle: string }> = {
   },
   orders: {
     title: "Orders & Fulfillment",
-    subtitle: "Pack orders, update delivery status, and print packing slips.",
+    subtitle: "Pack orders, manage dropship suppliers, and print packing slips.",
   },
   labels: {
     title: "Today Orders & Shipping Labels",
@@ -118,6 +123,11 @@ const TAB_TITLES: Record<AdminTab, { title: string; subtitle: string }> = {
   products: {
     title: "Products & 3D Catalog",
     subtitle: "Manage products, 3D (.glb) models, and restock low-stock items.",
+  },
+  dropshipping: {
+    title: "Dropshipping Hub & Catalog Modes",
+    subtitle:
+      "Switch Normal / Dropship / Hybrid mode, manage custom categories & Excel sourcing sheet.",
   },
   support: {
     title: "Customer Care Support Desk",
@@ -165,7 +175,9 @@ export default function AdminDashboardPage() {
   const [password, setPassword] = useState("");
   const [authError, setAuthError] = useState("");
   const [tab, setTab] = useState<AdminTab>("overview");
-  const [ordersSubTab, setOrdersSubTab] = useState<"list" | "profit">("list");
+  const [ordersSubTab, setOrdersSubTab] = useState<
+    "list" | "profit" | "dropship"
+  >("list");
   const [productsSubTab, setProductsSubTab] = useState<"catalog" | "radar">(
     "catalog"
   );
@@ -175,6 +187,10 @@ export default function AdminDashboardPage() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [enteredDashboard, setEnteredDashboard] = useState(false);
   const [ganiOpen, setGaniOpen] = useState(false);
+
+  const [catalogMode, setCatalogMode] = useState<CatalogMode>("NORMAL");
+  const [storePaused, setStorePaused] = useState(false);
+  const [dropshipCount, setDropshipCount] = useState(0);
 
   const [productsStats, setProductsStats] = useState({
     total: 0,
@@ -233,6 +249,26 @@ export default function AdminDashboardPage() {
   useEffect(() => {
     if (!user) return;
 
+    const unsubControls = onSnapshot(
+      doc(adminDb, "stats", "store_controls"),
+      (snap) => {
+        if (snap.exists()) {
+          const d = snap.data() as {
+            catalogMode?: CatalogMode;
+            storePaused?: boolean;
+          };
+          if (
+            d.catalogMode === "NORMAL" ||
+            d.catalogMode === "DROPSHIP" ||
+            d.catalogMode === "HYBRID"
+          ) {
+            setCatalogMode(d.catalogMode);
+          }
+          setStorePaused(Boolean(d.storePaused));
+        }
+      }
+    );
+
     const unsubOrders = onSnapshot(
       query(collection(adminDb, "orders"), orderBy("createdAt", "desc")),
       (snap) => {
@@ -248,6 +284,7 @@ export default function AdminDashboardPage() {
     const unsubProducts = onSnapshot(collection(adminDb, "products"), (snap) => {
       let hidden = 0;
       let outOfStock = 0;
+      let dsCount = 0;
       const list: ProductSummary[] = [];
 
       snap.docs.forEach((d) => {
@@ -259,8 +296,12 @@ export default function AdminDashboardPage() {
           salePrice?: number;
           active?: boolean;
           stock?: number;
+          fulfillmentType?: string;
           variants?: { stock?: number }[];
         };
+        if ((data.fulfillmentType || "").toUpperCase() === "DROPSHIP") {
+          dsCount++;
+        }
         if (data.active === false) hidden++;
 
         let computedStock = 0;
@@ -287,6 +328,7 @@ export default function AdminDashboardPage() {
         });
       });
 
+      setDropshipCount(dsCount);
       setProductsStats({ total: snap.size, hidden, outOfStock });
       setProductsList(list.slice(0, 40));
     });
@@ -350,7 +392,6 @@ export default function AdminDashboardPage() {
       setFeedbackCount(snap.size);
     });
 
-    // Smart Unread Counter: only counts unread / pending-alert chats
     const unsubSupport = onSnapshot(
       collection(adminDb, "support_chats"),
       (snap) => {
@@ -424,6 +465,7 @@ export default function AdminDashboardPage() {
     );
 
     return () => {
+      unsubControls();
       unsubOrders();
       unsubProducts();
       unsubCategories();
@@ -733,7 +775,7 @@ export default function AdminDashboardPage() {
       {
         id: "catalog-promos",
         title: "Products, Ads & Coupons",
-        description: `${productsStats.hidden} hidden · ${productsStats.outOfStock} out of stock`,
+        description: `${productsStats.hidden} hidden · ${dropshipCount} dropship`,
         visual: (
           <div className="grid grid-cols-2 gap-2 text-xs">
             <div className="rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface-2)] p-2">
@@ -743,9 +785,9 @@ export default function AdminDashboardPage() {
               </p>
             </div>
             <div className="rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface-2)] p-2">
-              <p className="text-[10px] text-[var(--admin-muted)]">Hidden</p>
+              <p className="text-[10px] text-[var(--admin-muted)]">Dropship</p>
               <p className="text-base font-bold text-[var(--admin-warning-text)]">
-                {productsStats.hidden}
+                {dropshipCount}
               </p>
             </div>
             <div className="rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface-2)] p-2">
@@ -764,7 +806,7 @@ export default function AdminDashboardPage() {
             </div>
           </div>
         ),
-        onClick: () => setTab("products"),
+        onClick: () => setTab("dropshipping"),
       },
       {
         id: "customers-feedback",
@@ -803,6 +845,7 @@ export default function AdminDashboardPage() {
       transitCount,
       confirmedCount,
       productsStats,
+      dropshipCount,
       adsCount,
       couponsCount,
       customersCount,
@@ -907,6 +950,7 @@ export default function AdminDashboardPage() {
           readyLabels: confirmedCount + transitCount,
           pendingUtr: pendingOrders.length,
           products: productsStats.total,
+          dropshipping: dropshipCount,
           ads: adsCount.active,
           coupons: couponsCount.active,
           customers: customersCount,
@@ -942,6 +986,22 @@ export default function AdminDashboardPage() {
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setTab("dropshipping")}
+              title="Click to switch Normal / Dropship / Hybrid Mode"
+              className={`hidden sm:inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider transition hover:opacity-85 ${
+                storePaused
+                  ? "border-rose-500/50 bg-rose-500/15 text-rose-400"
+                  : catalogMode === "DROPSHIP"
+                    ? "border-sky-500/50 bg-sky-500/15 text-sky-400"
+                    : catalogMode === "HYBRID"
+                      ? "border-purple-500/50 bg-purple-500/15 text-purple-400"
+                      : "border-[var(--admin-border)] bg-[var(--admin-surface-2)] text-[var(--admin-text)]"
+              }`}
+            >
+              ● {storePaused ? "PAUSED" : `${catalogMode} MODE`}
+            </button>
             <AdminCommandPalette
               orders={orders as never[]}
               onNavigateTab={(target) => setTab(target)}
@@ -1030,6 +1090,7 @@ export default function AdminDashboardPage() {
                   items={[
                     { id: "list", label: "All Orders", badge: orders.length },
                     { id: "profit", label: "Profit & Packing Slip" },
+                    { id: "dropship", label: "Dropshipping Orders" },
                   ]}
                   active={ordersSubTab}
                   onChange={setOrdersSubTab}
@@ -1037,6 +1098,9 @@ export default function AdminDashboardPage() {
                 {ordersSubTab === "list" && <OrdersManager orders={orders} />}
                 {ordersSubTab === "profit" && (
                   <ProfitAndPackingSlip orders={orders as never[]} />
+                )}
+                {ordersSubTab === "dropship" && (
+                  <DropshippingOrders orders={orders} />
                 )}
               </div>
             )}
@@ -1075,6 +1139,8 @@ export default function AdminDashboardPage() {
                 )}
               </div>
             )}
+
+            {tab === "dropshipping" && <DropshippingHub />}
 
             {tab === "support" && (
               <CustomerCareDesk orders={orders} adminEmail={user.email} />
@@ -1146,6 +1212,7 @@ export default function AdminDashboardPage() {
             "sheets",
             "bank",
             "products",
+            "dropshipping",
             "support",
             "ads",
             "coupons",
