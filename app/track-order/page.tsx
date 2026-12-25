@@ -5,7 +5,6 @@ import {
   collection,
   doc,
   getDoc,
-  getDocs,
   limit,
   onSnapshot,
   query,
@@ -15,12 +14,14 @@ import {
   ArrowLeft,
   Calendar,
   CheckCircle2,
+  Clock,
   Package,
+  RotateCcw,
   Truck,
   XCircle,
 } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   CancellableOrder,
   CancelOrderModal,
@@ -43,6 +44,11 @@ interface TrackedOrder {
   expectedDeliveryDate?: string;
   cancelReason?: string;
   cancelComment?: string;
+  rtoReason?: string;
+  refundStatus?: string;
+  refundPercent?: number;
+  refundAmount?: number;
+  refundUtr?: string;
   items?: {
     id?: string;
     name: string;
@@ -90,9 +96,12 @@ export default function TrackOrderPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [searched, setSearched] = useState(false);
-  const [loggedInPhone, setLoggedInPhone] = useState<string | null>(null);
+  const [loggedInLabel, setLoggedInLabel] = useState<string | null>(null);
   const [showManualSearch, setShowManualSearch] = useState(false);
-  const [cancelTarget, setCancelTarget] = useState<CancellableOrder | null>(null);
+  const [cancelTarget, setCancelTarget] = useState<CancellableOrder | null>(
+    null
+  );
+  const manualUnsubRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     let unsubByPhone: (() => void) | null = null;
@@ -104,17 +113,19 @@ export default function TrackOrderPage() {
       unsubByPhone = null;
       unsubByUid = null;
 
-      if (u && u.email?.endsWith("@users.lenkastore.in")) {
-        let phone = u.email.replace("@users.lenkastore.in", "");
+      if (u) {
+        let phone = u.email?.endsWith("@users.lenkastore.in")
+          ? u.email.replace("@users.lenkastore.in", "")
+          : "";
         try {
           const cSnap = await getDoc(doc(db, "customers", u.uid));
           if (cSnap.exists() && cSnap.data().phone) {
-            phone = cSnap.data().phone;
+            phone = String(cSnap.data().phone);
           }
         } catch {
-          // Use email phone fallback
+          // Use email fallback
         }
-        setLoggedInPhone(phone);
+        setLoggedInLabel(phone ? `+91 ${phone}` : u.email || "Your Account");
         setLoading(true);
 
         const merged = new Map<string, TrackedOrder>();
@@ -164,7 +175,7 @@ export default function TrackOrderPage() {
           () => setLoading(false)
         );
       } else {
-        setLoggedInPhone(null);
+        setLoggedInLabel(null);
       }
     });
 
@@ -172,10 +183,11 @@ export default function TrackOrderPage() {
       unsubAuth();
       if (unsubByPhone) unsubByPhone();
       if (unsubByUid) unsubByUid();
+      if (manualUnsubRef.current) manualUnsubRef.current();
     };
   }, []);
 
-  const handleTrack = async (e: React.FormEvent) => {
+  const handleTrack = (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
     setSearched(false);
@@ -185,41 +197,59 @@ export default function TrackOrderPage() {
 
     if (!cleanId && cleanPhone.length !== 10) {
       setError(
-        "Enter either your Order ID (e.g. D27-123456) OR your 10-digit Mobile Number."
+        "Enter either your Order ID (e.g. LSTS123456) OR your 10-digit Mobile Number."
       );
       return;
     }
 
+    if (manualUnsubRef.current) {
+      manualUnsubRef.current();
+      manualUnsubRef.current = null;
+    }
+
     setLoading(true);
-    try {
-      const found: TrackedOrder[] = [];
-
-      if (cleanId) {
-        const snap = await getDoc(doc(db, "orders", cleanId));
-        if (snap.exists()) {
-          const data = snap.data() as Omit<TrackedOrder, "id">;
-          if (!cleanPhone || data.phone === cleanPhone) {
-            found.push({ id: snap.id, ...data });
+    if (cleanId) {
+      manualUnsubRef.current = onSnapshot(
+        doc(db, "orders", cleanId),
+        (snap) => {
+          const found: TrackedOrder[] = [];
+          if (snap.exists()) {
+            const data = snap.data() as Omit<TrackedOrder, "id">;
+            if (!cleanPhone || data.phone === cleanPhone) {
+              found.push({ id: snap.id, ...data });
+            }
           }
+          setResults(found);
+          setSearched(true);
+          setLoading(false);
+        },
+        () => {
+          setError("Could not look up order right now. Please try again.");
+          setLoading(false);
         }
-      } else if (cleanPhone.length === 10) {
-        const q = query(
-          collection(db, "orders"),
-          where("phone", "==", cleanPhone),
-          limit(10)
-        );
-        const snap = await getDocs(q);
-        snap.docs.forEach((d) => {
-          found.push({ id: d.id, ...(d.data() as Omit<TrackedOrder, "id">) });
-        });
-      }
-
-      setResults(found);
-      setSearched(true);
-    } catch {
-      setError("Could not look up order right now. Please try again.");
-    } finally {
-      setLoading(false);
+      );
+    } else if (cleanPhone.length === 10) {
+      const q = query(
+        collection(db, "orders"),
+        where("phone", "==", cleanPhone),
+        limit(10)
+      );
+      manualUnsubRef.current = onSnapshot(
+        q,
+        (snap) => {
+          const found: TrackedOrder[] = snap.docs.map((d) => ({
+            id: d.id,
+            ...(d.data() as Omit<TrackedOrder, "id">),
+          }));
+          setResults(found);
+          setSearched(true);
+          setLoading(false);
+        },
+        () => {
+          setError("Could not look up order right now. Please try again.");
+          setLoading(false);
+        }
+      );
     }
   };
 
@@ -241,11 +271,13 @@ export default function TrackOrderPage() {
           Track Your Order
         </h1>
 
-        {loggedInPhone ? (
+        {loggedInLabel ? (
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#472847] bg-[#2E1A2E] px-4 py-3 text-xs">
             <span className="text-[#C4B8CC]">
               Live orders for your account:{" "}
-              <strong className="font-mono text-[#F8F6FA]">+91 {loggedInPhone}</strong>
+              <strong className="font-mono text-[#F8F6FA]">
+                {loggedInLabel}
+              </strong>
             </span>
             <button
               type="button"
@@ -257,11 +289,11 @@ export default function TrackOrderPage() {
           </div>
         ) : (
           <p className="mt-2 text-sm text-[#C4B8CC]">
-            Enter your Order ID or your 10-digit Mobile Number (any one is enough).
+            Enter your Order ID or your 10-digit Mobile Number for live updates.
           </p>
         )}
 
-        {(!loggedInPhone || showManualSearch) && (
+        {(!loggedInLabel || showManualSearch) && (
           <form
             onSubmit={handleTrack}
             className="mt-5 space-y-4 rounded-3xl border-2 border-[#472847] bg-[#2E1A2E] p-6 shadow-md"
@@ -269,7 +301,7 @@ export default function TrackOrderPage() {
             <div className="grid gap-3 sm:grid-cols-2">
               <input
                 type="text"
-                placeholder="Order ID (e.g. D27-373826)"
+                placeholder="Order ID (e.g. LSTS123456)"
                 value={orderIdInput}
                 onChange={(e) => setOrderIdInput(e.target.value.toUpperCase())}
                 className="w-full rounded-xl border border-[#472847] bg-[#101316] px-4 py-3 font-mono text-sm uppercase text-[#F8F6FA] placeholder:text-[#C4B8CC]/60 outline-none focus:border-[#C4B8CC]"
@@ -305,7 +337,7 @@ export default function TrackOrderPage() {
 
         {!loading && searched && results.length === 0 && (
           <div className="mt-6 rounded-2xl border border-[#472847] bg-[#2E1A2E] p-6 text-center text-sm text-[#C4B8CC] shadow-sm">
-            {loggedInPhone
+            {loggedInLabel
               ? "No orders found on your account yet."
               : "No matching order found. Double-check your Order ID or Mobile Number."}
           </div>
@@ -315,10 +347,13 @@ export default function TrackOrderPage() {
           {results.map((order) => {
             const stepIdx = getStepIndex(order.status);
             const isCancelled = order.status === "CANCELLED";
+            const isRto = order.status === "RTO";
+            const isClosed = isCancelled || isRto;
             const canCancel =
-              !isCancelled &&
+              !isClosed &&
               order.status !== "COMPLETED" &&
               order.status !== "DELIVERED";
+            const rf = String(order.refundStatus || "").toUpperCase();
 
             return (
               <div
@@ -339,24 +374,71 @@ export default function TrackOrderPage() {
                   </span>
                 </div>
 
-                {!isCancelled && (
+                {!isClosed && (
                   <div className="mt-4">
-                    <DeliveryTruckAnimation caption={getTruckCaption(order.status)} />
+                    <DeliveryTruckAnimation
+                      caption={getTruckCaption(order.status)}
+                    />
                   </div>
                 )}
 
-                {isCancelled ? (
-                  <div className="mt-4 space-y-1 rounded-xl border border-rose-500/30 bg-rose-950/30 p-3 text-xs text-rose-300">
+                {isClosed ? (
+                  <div
+                    className={`mt-4 space-y-1.5 rounded-xl border p-3.5 text-xs ${
+                      isRto
+                        ? "border-orange-500/35 bg-orange-950/30 text-orange-200"
+                        : "border-rose-500/30 bg-rose-950/30 text-rose-200"
+                    }`}
+                  >
                     <p className="flex items-center gap-2 font-bold">
-                      <XCircle className="h-4 w-4 shrink-0" />
-                      Order Cancelled
+                      {isRto ? (
+                        <RotateCcw className="h-4 w-4 shrink-0" />
+                      ) : (
+                        <XCircle className="h-4 w-4 shrink-0" />
+                      )}
+                      {isRto ? "Return to Origin (RTO)" : "Order Cancelled"}
                     </p>
+                    {order.rtoReason && (
+                      <p className="pl-6">Reason: {order.rtoReason}</p>
+                    )}
                     {order.cancelReason && (
                       <p className="pl-6">Reason: {order.cancelReason}</p>
                     )}
                     {order.cancelComment && (
                       <p className="pl-6">Note: {order.cancelComment}</p>
                     )}
+
+                    {/* Live Refund Appeal Progress */}
+                    <div className="mt-2 rounded-lg border border-white/10 bg-black/25 px-3 py-2 text-[11px]">
+                      {rf === "REFUNDED" ? (
+                        <p className="font-bold text-emerald-300">
+                          Refund Completed!{" "}
+                          {order.refundAmount
+                            ? `₹${order.refundAmount.toLocaleString("en-IN")} `
+                            : ""}
+                          {order.refundUtr ? `(UTR: ${order.refundUtr})` : ""}
+                        </p>
+                      ) : rf === "REFUND_PENDING" ? (
+                        <p className="font-bold text-amber-300">
+                          Appeal Approved! Refund of{" "}
+                          {order.refundAmount
+                            ? `₹${order.refundAmount.toLocaleString("en-IN")} `
+                            : ""}
+                          {order.refundPercent ? `(${order.refundPercent}%) ` : ""}
+                          will be credited within 3 working days.
+                        </p>
+                      ) : rf === "NO_REFUND_NEEDED" ? (
+                        <p className="text-[#C4B8CC]">
+                          Closed — No refund applicable per request / policy.
+                        </p>
+                      ) : (
+                        <p className="flex items-center gap-1.5 font-semibold text-sky-300">
+                          <Clock className="h-3.5 w-3.5 shrink-0" />
+                          Cancellation Appeal Under Process — checking parcel
+                          status with our delivery partner.
+                        </p>
+                      )}
+                    </div>
                   </div>
                 ) : stepIdx === -1 ? (
                   <div className="mt-4 flex items-center gap-2 rounded-xl border border-[#472847] bg-[#2B0B3D] p-3 text-xs font-semibold text-[#F8F6FA]">
@@ -403,7 +485,9 @@ export default function TrackOrderPage() {
                         <Truck className="h-4 w-4 text-[#C4B8CC]" />
                         <span>
                           Courier Tracking ID:{" "}
-                          <strong className="font-mono">{order.trackingId}</strong>
+                          <strong className="font-mono">
+                            {order.trackingId}
+                          </strong>
                         </span>
                       </p>
                     )}
@@ -414,7 +498,7 @@ export default function TrackOrderPage() {
                   <div className="mt-4 space-y-1 border-t border-[#472847] pt-3 text-xs text-[#C4B8CC]">
                     {order.items.map((it, i) => (
                       <p key={i}>
-                        - {it.name}
+                        • {it.name}
                         {it.variant ? ` (${it.variant})` : ""} ×{" "}
                         {it.quantity ?? it.qty ?? 1}
                       </p>
@@ -459,6 +543,7 @@ export default function TrackOrderPage() {
                       status: "CANCELLED",
                       cancelReason: reason,
                       cancelComment: comment,
+                      refundStatus: "APPEAL_REVIEW",
                     }
                   : o
               )
