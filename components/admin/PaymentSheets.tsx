@@ -26,6 +26,7 @@ export interface PaymentOrderRow {
   createdAt?: unknown;
   screenshotUrl?: string;
   paymentScreenshot?: string;
+  screenshot?: string;
 }
 
 interface AiCheckResult {
@@ -52,7 +53,9 @@ function getUtr(o: PaymentOrderRow): string {
 }
 
 function getShotUrl(o: PaymentOrderRow): string {
-  return String(o.screenshotUrl ?? o.paymentScreenshot ?? "").trim();
+  return String(
+    o.screenshotUrl ?? o.paymentScreenshot ?? o.screenshot ?? ""
+  ).trim();
 }
 
 function formatDate(raw: unknown): string {
@@ -128,7 +131,10 @@ export function PaymentSheets({ orders = [] }: { orders?: PaymentOrderRow[] }) {
         st.includes("paid") ||
         st.includes("deliver") ||
         st.includes("dispatch") ||
-        st.includes("pack");
+        st.includes("pack") ||
+        st.includes("transit") ||
+        st.includes("ship") ||
+        st.includes("complet");
 
       if (isFlag) {
         flag.push(o);
@@ -375,7 +381,10 @@ export function PaymentSheets({ orders = [] }: { orders?: PaymentOrderRow[] }) {
                     const u = getUtr(o).toUpperCase();
                     const isDupe = u && duplicateUtrs.has(u);
                     const st = String(o.paymentStatus || o.status || "Pending");
-                    const isConf = /confirm|paid|deliver|dispatch|pack/i.test(st);
+                    const isConf =
+                      /confirm|paid|deliver|dispatch|pack|transit|ship|complet/i.test(
+                        st
+                      );
                     const shotUrl = getShotUrl(o);
                     const ai = aiResults[o.id];
 
