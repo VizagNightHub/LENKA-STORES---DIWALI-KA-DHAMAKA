@@ -2,6 +2,7 @@
 
 import {
   collection,
+  deleteDoc,
   doc,
   onSnapshot,
   orderBy,
@@ -19,6 +20,7 @@ import {
   RotateCcw,
   Save,
   ShieldCheck,
+  Trash2,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { adminDb as db } from "@/lib/firebase";
@@ -302,6 +304,24 @@ function testWebhookHealth() {
     await updateDoc(doc(db, "bank_credits", credit.id), {
       matchStatus: "MANUAL_VERIFIED",
     });
+  };
+
+  const deleteCreditEntry = async (credit: BankCreditDoc) => {
+    const label = credit.utr || credit.id;
+    const amt = Number(credit.amount || 0).toLocaleString("en-IN");
+    if (
+      !window.confirm(
+        `Delete bank credit entry (UTR: ${label}, ₹${amt}) from ledger?`
+      )
+    ) {
+      return;
+    }
+    try {
+      await deleteDoc(doc(db, "bank_credits", credit.id));
+    } catch {
+      setIsError(true);
+      setSavedMsg("Failed to delete bank credit entry.");
+    }
   };
 
   const exportCsv = () => {
@@ -614,21 +634,30 @@ function testWebhookHealth() {
                       {c.matchScore ?? 0}%
                     </td>
                     <td className="py-2.5">
-                      {creditTab === "active" &&
-                      c.matchedOrderId &&
-                      c.matchStatus !== "AUTO_VERIFIED" &&
-                      c.matchStatus !== "MANUAL_VERIFIED" ? (
+                      <div className="flex items-center gap-1.5">
+                        {creditTab === "active" &&
+                          c.matchedOrderId &&
+                          c.matchStatus !== "AUTO_VERIFIED" &&
+                          c.matchStatus !== "MANUAL_VERIFIED" && (
+                            <button
+                              type="button"
+                              onClick={() => approveMatchedOrder(c, order)}
+                              className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-[var(--admin-accent)] px-2.5 py-1 text-[10.5px] font-bold text-[var(--admin-accent-text)]"
+                            >
+                              <CheckCircle2 className="h-3 w-3" />
+                              Approve
+                            </button>
+                          )}
                         <button
                           type="button"
-                          onClick={() => approveMatchedOrder(c, order)}
-                          className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-[var(--admin-accent)] px-2.5 py-1 text-[10.5px] font-bold text-[var(--admin-accent-text)]"
+                          onClick={() => deleteCreditEntry(c)}
+                          title="Delete credit entry"
+                          className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-red-500/35 bg-red-500/10 px-2 py-1 text-[10.5px] font-bold text-red-500 hover:bg-red-500/20"
                         >
-                          <CheckCircle2 className="h-3 w-3" />
-                          Approve
+                          <Trash2 className="h-3 w-3" />
+                          Delete
                         </button>
-                      ) : (
-                        <span className="text-[11px] text-[var(--admin-muted)]">—</span>
-                      )}
+                      </div>
                     </td>
                   </tr>
                 ))
