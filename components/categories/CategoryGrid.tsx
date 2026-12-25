@@ -1,6 +1,6 @@
 "use client";
 
-import { collection, doc, getDocs, onSnapshot } from "firebase/firestore";
+import { collection, doc, onSnapshot } from "firebase/firestore";
 import {
   ArrowRight,
   Eye,
@@ -16,7 +16,7 @@ import {
   Zap,
 } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useCart } from "@/components/cart/CartProvider";
 import {
   ProductQuickViewModal,
@@ -28,6 +28,8 @@ import { recordRecentlyViewed } from "@/components/product/RecentlyViewedStrip";
 import { CATEGORIES } from "@/data/categories";
 import { db } from "@/lib/firebase";
 
+type CatalogMode = "NORMAL" | "DROPSHIP" | "HYBRID";
+
 interface VariantOption {
   label: string;
   stock: number;
@@ -36,15 +38,23 @@ interface VariantOption {
 interface HomeProduct {
   id: string;
   name: string;
+  title?: string;
   tagline?: string;
+  subtitle?: string;
   description?: string;
   category: string;
   price: number;
+  salePrice?: number;
   mrp?: number;
+  comparePrice?: number;
   badge?: string;
+  image?: string;
   images?: string[];
   variants?: VariantOption[];
   items?: string[];
+  active?: boolean;
+  hidden?: boolean;
+  fulfillmentType?: string;
 }
 
 interface CategoryConfig {
@@ -55,8 +65,14 @@ interface CategoryConfig {
   icon?: string;
 }
 
-const CACHE_KEY = "lenka_all_products_search";
-const CACHE_TTL_MS = 2 * 60 * 1000;
+interface RawCategoryDoc {
+  slug?: string;
+  title?: string;
+  name?: string;
+  href?: string;
+  active?: boolean;
+  icon?: string;
+}
 
 export function CategorySymbol({ slug, icon }: { slug: string; icon?: string }) {
   if (icon) {
@@ -82,15 +98,14 @@ export function CategorySymbol({ slug, icon }: { slug: string; icon?: string }) 
 
 export const CategoryGrid = () => {
   const { addItem } = useCart();
-  const [products, setProducts] = useState<HomeProduct[]>([]);
-  const [departments, setDepartments] = useState<CategoryConfig[]>(
-    CATEGORIES.map((c) => ({
-      slug: c.href.replace(/^\//, ""),
-      title: c.title,
-      href: c.href,
-      active: true,
-    }))
-  );
+  const [catalogMode, setCatalogMode] = useState<CatalogMode>("NORMAL");
+  const [allProducts, setAllProducts] = useState<HomeProduct[]>([]);
+  const [normalCatItems, setNormalCatItems] = useState<
+    Record<string, RawCategoryDoc>
+  >({});
+  const [extraCatItems, setExtraCatItems] = useState<
+    Record<string, RawCategoryDoc>
+  >({});
   const [activeTab, setActiveTab] = useState<string>("all");
   const [wishlist, setWishlist] = useState<string[]>([]);
   const [quickViewProduct, setQuickViewProduct] =
@@ -102,86 +117,142 @@ export const CategoryGrid = () => {
     const syncWishlist = () => setWishlist(readWishlist());
     window.addEventListener("lenka-wishlist-updated", syncWishlist);
 
-    const unsubCats = onSnapshot(
+    const unsubMode = onSnapshot(
+      doc(db, "stats", "store_controls"),
+      (snap) => {
+        if (!snap.exists()) return;
+        const m = String(snap.data()?.catalogMode || "NORMAL").toUpperCase();
+        if (m === "NORMAL" || m === "DROPSHIP" || m === "HYBRID") {
+          setCatalogMode(m);
+        }
+      },
+      () => {}
+    );
+
+    const unsubNormalCats = onSnapshot(
       doc(db, "stats", "categories"),
       (catSnap) => {
         if (!catSnap.exists()) return;
-        const items = (catSnap.data()?.items || {}) as Record<
-          string,
-          { slug?: string; title?: string; href?: string; active?: boolean; icon?: string }
-        >;
-        const baseMap = new Map<string, CategoryConfig>();
-        for (const c of CATEGORIES) {
-          const slug = c.href.replace(/^\//, "");
-          baseMap.set(slug, { slug, title: c.title, href: c.href, active: true });
-        }
-        for (const [key, row] of Object.entries(items)) {
-          const slug = (row.slug || key).replace(/^\//, "");
-          const existing = baseMap.get(slug);
-          baseMap.set(slug, {
-            slug,
-            title: row.title || existing?.title || slug,
-            href: row.href || existing?.href || `/shop?cat=${slug}`,
-            active: row.active !== false,
-            icon: row.icon,
-          });
-        }
-        setDepartments(Array.from(baseMap.values()).filter((d) => d.active));
+        setNormalCatItems(
+          (catSnap.data()?.items || {}) as Record<string, RawCategoryDoc>
+        );
+      },
+      () => {}
+    );
+
+    const unsubExtraCats = onSnapshot(
+      doc(db, "stats", "dropship_categories"),
+      (catSnap) => {
+        if (!catSnap.exists()) return;
+        setExtraCatItems(
+          (catSnap.data()?.items || {}) as Record<string, RawCategoryDoc>
+        );
+      },
+      () => {}
+    );
+
+    const unsubProducts = onSnapshot(
+      collection(db, "products"),
+      (snap) => {
+        const list: HomeProduct[] = snap.docs.map((d) => {
+          const data = d.data() as Omit<HomeProduct, "id">;
+          const resolvedImages =
+            Array.isArray(data.images) && data.images.length > 0
+              ? data.images
+              : data.image
+                ? [data.image]
+                : [];
+          return {
+            ...data,
+            id: d.id,
+            name: String(data.name || data.title || "Product"),
+            tagline: data.tagline || data.subtitle || "",
+            price: Number(data.salePrice ?? data.price ?? 0),
+            mrp: Number(data.comparePrice ?? data.mrp ?? 0),
+            images: resolvedImages,
+          };
+        });
+        setAllProducts(list);
+        setLoading(false);
       },
       () => {
-        // Keep defaults
+        setLoading(false);
       }
     );
 
-    let active = true;
-    const loadProducts = async () => {
-      try {
-        const cached = sessionStorage.getItem(CACHE_KEY);
-        if (cached) {
-          const parsed = JSON.parse(cached) as { ts: number; data: HomeProduct[] };
-          if (Date.now() - parsed.ts < CACHE_TTL_MS && Array.isArray(parsed.data)) {
-            if (active) {
-              setProducts(parsed.data);
-              setLoading(false);
-            }
-            return;
-          }
-        }
-      } catch {
-        // Ignore
-      }
-
-      try {
-        const snap = await getDocs(collection(db, "products"));
-        const list = snap.docs.map((d) => ({
-          id: d.id,
-          ...(d.data() as Omit<HomeProduct, "id">),
-        }));
-        if (active) {
-          setProducts(list);
-          setLoading(false);
-        }
-        try {
-          sessionStorage.setItem(
-            CACHE_KEY,
-            JSON.stringify({ ts: Date.now(), data: list })
-          );
-        } catch {
-          // Ignore quota
-        }
-      } catch {
-        if (active) setLoading(false);
-      }
-    };
-
-    loadProducts();
-
     return () => {
-      active = false;
-      unsubCats();
+      unsubMode();
+      unsubNormalCats();
+      unsubExtraCats();
+      unsubProducts();
       window.removeEventListener("lenka-wishlist-updated", syncWishlist);
     };
   }, []);
+
+  const departments = useMemo(() => {
+    const baseMap = new Map<string, CategoryConfig>();
+    const includeNormal = catalogMode === "NORMAL" || catalogMode === "HYBRID";
+    const includeExtra = catalogMode === "DROPSHIP" || catalogMode === "HYBRID";
+
+    if (includeNormal) {
+      for (const c of CATEGORIES) {
+        const slug = c.href.replace(/^\//, "");
+        baseMap.set(slug, {
+          slug,
+          title: c.title,
+          href: c.href,
+          active: true,
+        });
+      }
+      for (const [key, row] of Object.entries(normalCatItems)) {
+        const slug = (row.slug || key).replace(/^\//, "");
+        const existing = baseMap.get(slug);
+        baseMap.set(slug, {
+          slug,
+          title: row.title || row.name || existing?.title || slug,
+          href: row.href || existing?.href || `/shop?cat=${slug}`,
+          active: row.active !== false,
+          icon: row.icon,
+        });
+      }
+    }
+
+    if (includeExtra) {
+      for (const [key, row] of Object.entries(extraCatItems)) {
+        const slug = (row.slug || key).replace(/^\//, "");
+        const existing = baseMap.get(slug);
+        baseMap.set(slug, {
+          slug,
+          title: row.title || row.name || existing?.title || slug,
+          href: row.href || existing?.href || `/shop?cat=${slug}`,
+          active: row.active !== false,
+          icon: row.icon,
+        });
+      }
+    }
+
+    return Array.from(baseMap.values()).filter((d) => d.active);
+  }, [catalogMode, normalCatItems, extraCatItems]);
+
+  const products = useMemo(() => {
+    return allProducts.filter((p) => {
+      if (p.active === false || p.hidden === true) return false;
+      const isExtended =
+        String(p.fulfillmentType || "NORMAL").toUpperCase() === "DROPSHIP";
+      if (catalogMode === "NORMAL" && isExtended) return false;
+      if (catalogMode === "DROPSHIP" && !isExtended) return false;
+      return true;
+    });
+  }, [allProducts, catalogMode]);
+
+  useEffect(() => {
+    if (
+      activeTab !== "all" &&
+      !departments.some((d) => d.slug === activeTab)
+    ) {
+      setActiveTab("all");
+    }
+  }, [departments, activeTab]);
 
   const visibleDepartments =
     activeTab === "all"
@@ -237,36 +308,38 @@ export const CategoryGrid = () => {
         </div>
 
         {/* Transparent Outlined Department Pills with Outer Symbols */}
-        <div className="flex items-center gap-2 overflow-x-auto border-b border-[#2E1A2E] pb-3.5 no-scrollbar">
-          <button
-            type="button"
-            onClick={() => setActiveTab("all")}
-            className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-bold backdrop-blur-md transition sm:text-sm ${
-              activeTab === "all"
-                ? "border-[#C4B8CC] bg-[#2B0B3D]/80 text-[#F8F6FA] shadow-[0_0_16px_rgba(43,11,61,0.55)]"
-                : "border-[#472847] bg-transparent text-[#D8CEE0] hover:border-[#C4B8CC] hover:text-[#F8F6FA]"
-            }`}
-          >
-            <LayoutGrid className="h-3.5 w-3.5 shrink-0" />
-            <span>All Departments</span>
-          </button>
-
-          {departments.map((dept) => (
+        {departments.length > 0 && (
+          <div className="flex items-center gap-2 overflow-x-auto border-b border-[#2E1A2E] pb-3.5 no-scrollbar">
             <button
-              key={dept.slug}
               type="button"
-              onClick={() => setActiveTab(dept.slug)}
+              onClick={() => setActiveTab("all")}
               className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-bold backdrop-blur-md transition sm:text-sm ${
-                activeTab === dept.slug
+                activeTab === "all"
                   ? "border-[#C4B8CC] bg-[#2B0B3D]/80 text-[#F8F6FA] shadow-[0_0_16px_rgba(43,11,61,0.55)]"
                   : "border-[#472847] bg-transparent text-[#D8CEE0] hover:border-[#C4B8CC] hover:text-[#F8F6FA]"
               }`}
             >
-              <CategorySymbol slug={dept.slug} icon={dept.icon} />
-              <span>{dept.title}</span>
+              <LayoutGrid className="h-3.5 w-3.5 shrink-0" />
+              <span>All Departments</span>
             </button>
-          ))}
-        </div>
+
+            {departments.map((dept) => (
+              <button
+                key={dept.slug}
+                type="button"
+                onClick={() => setActiveTab(dept.slug)}
+                className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-bold backdrop-blur-md transition sm:text-sm ${
+                  activeTab === dept.slug
+                    ? "border-[#C4B8CC] bg-[#2B0B3D]/80 text-[#F8F6FA] shadow-[0_0_16px_rgba(43,11,61,0.55)]"
+                    : "border-[#472847] bg-transparent text-[#D8CEE0] hover:border-[#C4B8CC] hover:text-[#F8F6FA]"
+                }`}
+              >
+                <CategorySymbol slug={dept.slug} icon={dept.icon} />
+                <span>{dept.title}</span>
+              </button>
+            ))}
+          </div>
+        )}
 
         {loading ? (
           <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:grid-cols-5 sm:gap-3.5">
@@ -276,6 +349,11 @@ export const CategoryGrid = () => {
                 className="h-52 animate-pulse rounded-xl border border-[#472847] bg-[#2E1A2E]"
               />
             ))}
+          </div>
+        ) : products.length === 0 ? (
+          <div className="rounded-2xl border border-[#472847] bg-[#2E1A2E]/60 p-8 text-center text-sm text-[#D8CEE0]">
+            Fresh collections launching soon at <strong>LENKA STORES</strong>.
+            Check back shortly!
           </div>
         ) : (
           <div className="space-y-8">
@@ -317,7 +395,9 @@ export const CategoryGrid = () => {
                         const mrp = Number(p.mrp || 0);
                         const price = Number(p.price || 0);
                         const discountPct =
-                          mrp > price ? Math.round(((mrp - price) / mrp) * 100) : 0;
+                          mrp > price
+                            ? Math.round(((mrp - price) / mrp) * 100)
+                            : 0;
                         const saved = wishlist.includes(p.id);
 
                         return (
@@ -327,7 +407,10 @@ export const CategoryGrid = () => {
                           >
                             <div>
                               <div className="relative aspect-[4/3] w-full overflow-hidden rounded-lg border border-[#472847]/60 bg-[#101316]">
-                                <Link href={`/product/${p.id}`} className="block h-full w-full">
+                                <Link
+                                  href={`/product/${p.id}`}
+                                  className="block h-full w-full"
+                                >
                                   <img
                                     src={p.images?.[0] || "/images/new-launch.png"}
                                     alt={p.name}
@@ -346,14 +429,22 @@ export const CategoryGrid = () => {
                                   <button
                                     type="button"
                                     onClick={() => handleToggleWishlist(p.id)}
-                                    aria-label={saved ? "Remove from Wishlist" : "Save to Wishlist"}
+                                    aria-label={
+                                      saved
+                                        ? "Remove from Wishlist"
+                                        : "Save to Wishlist"
+                                    }
                                     className={`flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border backdrop-blur-md transition ${
                                       saved
                                         ? "border-rose-400 bg-rose-500/25 text-rose-400"
                                         : "border-[#472847] bg-[#101316]/80 text-[#F8F6FA] hover:border-[#C4B8CC]"
                                     }`}
                                   >
-                                    <Heart className={`h-3.5 w-3.5 ${saved ? "fill-rose-400" : ""}`} />
+                                    <Heart
+                                      className={`h-3.5 w-3.5 ${
+                                        saved ? "fill-rose-400" : ""
+                                      }`}
+                                    />
                                   </button>
                                   <button
                                     type="button"
