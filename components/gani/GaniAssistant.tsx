@@ -6,6 +6,7 @@ import {
   ChevronRight,
   Download,
   Loader2,
+  Mail,
   Maximize2,
   Mic,
   MicOff,
@@ -43,6 +44,23 @@ export interface VisualCardItem {
   title: string;
   subtitle: string;
   prompt: string;
+}
+
+export interface EmailActionPayload {
+  event?:
+    | "CONFIRMED"
+    | "READY_TO_DISPATCH"
+    | "IN_TRANSIT"
+    | "DELIVERED"
+    | "APPEAL_UNDER_PROCESS"
+    | "REFUND_PENDING"
+    | "REFUNDED"
+    | "CUSTOM_REPLY";
+  to: string;
+  customerName?: string;
+  orderId?: string;
+  subject?: string;
+  message: string;
 }
 
 interface ChatMsg {
@@ -90,6 +108,9 @@ const QUICK_CHIPS = [
 
 const DESTRUCTIVE_PATTERN =
   /\b(delete|remove|wipe|erase|reset all|clear all|cancel all|drop)\b/i;
+
+const EMAIL_CONFIRM_PATTERN =
+  /^\s*(ok\s+send(\s+it)?|yes\s+send(\s+it)?|send(\s+it|\s+now|\s+mail|\s+email)?|confirm(\s+and\s+send)?|pampu|yes|yep|yeah|ok|okay)\s*[.!]*\s*$/i;
 
 const PRESENTATION_TRIGGER =
   /\b(presentation|pragentation|present|project|slides?|report|show.*image|product.*image|screen.*play|play.*screen)\b/i;
@@ -305,11 +326,13 @@ function parseAssistantPayload(raw: string): {
   visuals: VisualCardItem[];
   navigateTab: string | null;
   memoryFacts: string[];
+  sendEmail: EmailActionPayload | null;
 } {
   let text = raw || "";
   let visuals: VisualCardItem[] = [];
   let navigateTab: string | null = null;
   const memoryFacts: string[] = [];
+  let sendEmail: EmailActionPayload | null = null;
 
   const navMatch = text.match(/\[NAVIGATE:([a-zA-Z0-9_-]+)\]/i);
   if (navMatch?.[1]) {
@@ -324,6 +347,19 @@ function parseAssistantPayload(raw: string): {
     if (fact) memoryFacts.push(fact);
   }
   text = text.replace(/\[MEMORY:[^\]]+\]/gi, "");
+
+  const emailMatch = text.match(/\[SEND_EMAIL:\s*(\{[\s\S]*?\})\s*\]/i);
+  if (emailMatch?.[1]) {
+    try {
+      const parsed = JSON.parse(emailMatch[1]) as EmailActionPayload;
+      if (parsed && typeof parsed.to === "string" && parsed.to.includes("@")) {
+        sendEmail = parsed;
+      }
+    } catch {
+      sendEmail = null;
+    }
+    text = text.replace(emailMatch[0], "");
+  }
 
   const visMatch = text.match(/\[VISUALS:\s*(\[[\s\S]*?\])\s*\]/i);
   if (visMatch?.[1]) {
@@ -348,7 +384,7 @@ function parseAssistantPayload(raw: string): {
     visuals = extractFallbackVisuals(cleanText);
   }
 
-  return { cleanText, visuals, navigateTab, memoryFacts };
+  return { cleanText, visuals, navigateTab, memoryFacts, sendEmail };
 }
 
 function buildImageUrl(card: VisualCardItem, idx: number): string {
@@ -407,6 +443,10 @@ export function GaniAssistant({
   const [memories, setMemories] = useState<MemoryItem[]>([]);
   const [newMemoryInput, setNewMemoryInput] = useState("");
   const [pendingConfirm, setPendingConfirm] = useState<string | null>(null);
+  const [pendingEmail, setPendingEmail] = useState<EmailActionPayload | null>(
+    null
+  );
+  const [sendingEmail, setSendingEmail] = useState(false);
   const [lastRetryText, setLastRetryText] = useState<string | null>(null);
 
   const audioLevelRef = useRef<number>(0);
@@ -835,6 +875,62 @@ export function GaniAssistant({
     ]
   );
 
+  // REAL Email Dispatch via /api/orders/notify (ZERO fake replies!)
+  const dispatchRealEmail = useCallback(
+    async (payload: EmailActionPayload) => {
+      setSendingEmail(true);
+      try {
+        const res = await fetch("/api/orders/notify", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            event: payload.event || "CUSTOM_REPLY",
+            to: payload.to,
+            customerName: payload.customerName || "Customer",
+            orderId: payload.orderId || undefined,
+            customSubject: payload.subject || "Update from LENKA STORES",
+            customMessage: payload.message || "",
+          }),
+        });
+        const json = await res.json();
+        setPendingEmail(null);
+
+        if (res.ok && json.ok) {
+          const confirmMsg = `Email really sent from lenkaventures26@gmail.com to ${payload.to}. Subject: ${json.subject || payload.subject || "Update"}. Expected inbox arrival is about 5 to 15 seconds. You can view it anytime in Mail Center.`;
+          const botMsg: ChatMsg = { role: "assistant", content: confirmMsg };
+          setMessages((prev) => [...prev, botMsg]);
+          persistChatMessage(botMsg);
+          setLiveBotCaption(confirmMsg);
+          await speakText(confirmMsg);
+        } else {
+          const errDetail =
+            json.error || json.reason || `HTTP ${res.status} error`;
+          const failMsg = `Email could NOT be sent to ${payload.to}. Reason: ${errDetail}. Please check MAIL_SCRIPT_URL and MAIL_WEBHOOK_SECRET in Vercel.`;
+          const botMsg: ChatMsg = { role: "assistant", content: failMsg };
+          setMessages((prev) => [...prev, botMsg]);
+          persistChatMessage(botMsg);
+          setLiveBotCaption(failMsg);
+          setErrorMsg(failMsg);
+          setVoiceState("error");
+        }
+      } catch (err) {
+        setPendingEmail(null);
+        const failMsg = `Network error while sending email to ${payload.to}: ${
+          err instanceof Error ? err.message : "Unknown error"
+        }`;
+        const botMsg: ChatMsg = { role: "assistant", content: failMsg };
+        setMessages((prev) => [...prev, botMsg]);
+        persistChatMessage(botMsg);
+        setLiveBotCaption(failMsg);
+        setErrorMsg(failMsg);
+        setVoiceState("error");
+      } finally {
+        setSendingEmail(false);
+      }
+    },
+    [persistChatMessage, speakText]
+  );
+
   // Auto-speak exact greeting (Security Check when locked, Briefing when verified)
   useEffect(() => {
     if (!panelOpen || greetedRef.current || mutedRef.current) return;
@@ -907,7 +1003,17 @@ export function GaniAssistant({
   const processMessage = useCallback(
     async (rawText: string, skipConfirm = false) => {
       const text = rawText.trim();
-      if (!text || loading) return;
+      if (!text || loading || sendingEmail) return;
+
+      // If Boss says "ok send it" while a real drafted email is waiting, send it directly!
+      if (verified && pendingEmail && EMAIL_CONFIRM_PATTERN.test(text)) {
+        const userMsg: ChatMsg = { role: "user", content: text };
+        setMessages((prev) => [...prev, userMsg]);
+        persistChatMessage(userMsg);
+        setInput("");
+        await dispatchRealEmail(pendingEmail);
+        return;
+      }
 
       if (verified && !skipConfirm && DESTRUCTIVE_PATTERN.test(text)) {
         setPendingConfirm(text);
@@ -986,6 +1092,7 @@ export function GaniAssistant({
           error?: string;
           visualCards?: VisualCardItem[];
           navigateTab?: string | null;
+          sendEmail?: EmailActionPayload | null;
         };
 
         const rawReply =
@@ -999,6 +1106,7 @@ export function GaniAssistant({
             ? data.visualCards
             : parsed.visuals;
         const navigateTab = data.navigateTab || parsed.navigateTab;
+        const emailAction = data.sendEmail || parsed.sendEmail;
 
         if (parsed.memoryFacts.length > 0) {
           for (let i = 0; i < parsed.memoryFacts.length; i++) {
@@ -1014,6 +1122,17 @@ export function GaniAssistant({
         setMessages((prev) => [...prev, botMsg]);
         persistChatMessage(botMsg);
         setLiveBotCaption(cleanText);
+
+        if (emailAction && emailAction.to) {
+          if (EMAIL_CONFIRM_PATTERN.test(text)) {
+            setLoading(false);
+            setPreparingReport(false);
+            await dispatchRealEmail(emailAction);
+            return;
+          } else {
+            setPendingEmail(emailAction);
+          }
+        }
 
         if (wantsPresentation && visuals.length > 0) {
           openPresentation(visuals, cleanText);
@@ -1038,14 +1157,17 @@ export function GaniAssistant({
     },
     [
       activeSection,
+      dispatchRealEmail,
       loading,
       memories,
       messages,
       onNavigate,
       onNavigateTab,
+      pendingEmail,
       persistChatMessage,
       resumeHandsFreeIfNeeded,
       saveMemoryFact,
+      sendingEmail,
       speakText,
       storeSnapshot,
       verified,
@@ -1199,6 +1321,7 @@ export function GaniAssistant({
     setLiveBotCaption(INITIAL_GREETING);
     setLiveUserCaption("");
     setErrorMsg(null);
+    setPendingEmail(null);
     setPreparingReport(false);
     setVoiceState("standby");
     try {
@@ -1241,21 +1364,23 @@ export function GaniAssistant({
     URL.revokeObjectURL(url);
   };
 
-  const statusText = preparingReport
-    ? "Preparing presentation..."
-    : handsFree && voiceState === "listening"
-      ? "Hands-Free · Listening..."
-      : voiceState === "listening"
-        ? "Listening..."
-        : voiceState === "thinking"
-          ? "Thinking..."
-          : voiceState === "speaking"
-            ? "Speaking..."
-            : voiceState === "error"
-              ? errorMsg || "Something went wrong."
-              : handsFree
-                ? "Hands-Free Ready"
-                : "Standby";
+  const statusText = sendingEmail
+    ? "Sending email via lenkaventures26@gmail.com..."
+    : preparingReport
+      ? "Preparing presentation..."
+      : handsFree && voiceState === "listening"
+        ? "Hands-Free · Listening..."
+        : voiceState === "listening"
+          ? "Listening..."
+          : voiceState === "thinking"
+            ? "Thinking..."
+            : voiceState === "speaking"
+              ? "Speaking..."
+              : voiceState === "error"
+                ? errorMsg || "Something went wrong."
+                : handsFree
+                  ? "Hands-Free Ready"
+                  : "Standby";
 
   const statusDotColor =
     voiceState === "listening"
@@ -1394,7 +1519,7 @@ export function GaniAssistant({
             />
             <div className="flex items-center justify-between px-4 pb-2.5 pt-1 text-[11px]">
               <span className="inline-flex items-center gap-1.5 text-slate-300 truncate max-w-[68%]">
-                {preparingReport && (
+                {(preparingReport || sendingEmail) && (
                   <Loader2 className="h-3 w-3 animate-spin text-[#FF8C1A]" />
                 )}
                 {statusText}
@@ -1412,7 +1537,6 @@ export function GaniAssistant({
             </div>
           </div>
 
-          {/* Clean Mode Control Row: Hands-Free Only (Reply Length is Automatic) */}
           <div className="mt-2.5 flex items-center justify-between gap-2">
             <button
               type="button"
@@ -1428,7 +1552,6 @@ export function GaniAssistant({
             </button>
           </div>
 
-          {/* Quick Action Chips — Normal Slate Theme */}
           <div className="mt-2 flex flex-wrap gap-1.5">
             {QUICK_CHIPS.map((chip) => (
               <button
@@ -1515,6 +1638,52 @@ export function GaniAssistant({
           <div className="mx-3 mt-2.5 flex items-center gap-2.5 rounded-xl border border-[var(--admin-border-strong)] bg-[var(--admin-surface-2)] px-3 py-2 text-xs text-[var(--admin-text)]">
             <Loader2 className="h-4 w-4 animate-spin shrink-0" />
             <span>Preparing presentation with live product visuals...</span>
+          </div>
+        )}
+
+        {/* REAL EMAIL CONFIRMATION CARD */}
+        {pendingEmail && (
+          <div className="mx-3 mt-2.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-3 text-xs text-[var(--admin-text)] space-y-2">
+            <div className="flex items-start gap-2">
+              <Mail className="h-4 w-4 shrink-0 text-emerald-500 mt-0.5" />
+              <div className="flex-1 min-w-0 space-y-1">
+                <p className="font-bold text-emerald-600 dark:text-emerald-400">
+                  Ready to Send via lenkaventures26@gmail.com
+                </p>
+                <p className="text-[11px] truncate">
+                  <strong>To:</strong> {pendingEmail.to}
+                </p>
+                <p className="text-[11px] truncate">
+                  <strong>Subject:</strong>{" "}
+                  {pendingEmail.subject || "Update from LENKA STORES"}
+                </p>
+                <p className="text-[10.5px] text-[var(--admin-muted)]">
+                  Inbox arrival: ~5–15 seconds • Saved in Mail Center
+                </p>
+                <div className="flex gap-2 pt-1">
+                  <button
+                    type="button"
+                    disabled={sendingEmail}
+                    onClick={() => dispatchRealEmail(pendingEmail)}
+                    className="inline-flex cursor-pointer items-center gap-1 rounded-md bg-emerald-600 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-emerald-500 disabled:opacity-50"
+                  >
+                    {sendingEmail ? (
+                      <Loader2 className="h-3 w-3 animate-spin" />
+                    ) : (
+                      <Send className="h-3 w-3" />
+                    )}
+                    Confirm &amp; Send
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPendingEmail(null)}
+                    className="cursor-pointer rounded-md border border-[var(--admin-border)] px-3 py-1.5 text-[11px] text-[var(--admin-muted)] hover:bg-[var(--admin-surface-2)]"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            </div>
           </div>
         )}
 
@@ -1620,7 +1789,7 @@ export function GaniAssistant({
           <div ref={chatEndRef} />
         </div>
 
-        {/* Input Bar — Clean Slate Theme */}
+        {/* Input Bar */}
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -1660,7 +1829,7 @@ export function GaniAssistant({
 
           <button
             type="submit"
-            disabled={loading || !input.trim()}
+            disabled={loading || sendingEmail || !input.trim()}
             className="shrink-0 rounded-xl bg-[var(--admin-accent)] p-2.5 text-[var(--admin-accent-text)] disabled:opacity-40 hover:opacity-90 transition"
           >
             <Send className="h-4 w-4" />
@@ -1668,7 +1837,7 @@ export function GaniAssistant({
         </form>
       </aside>
 
-      {/* Full-Screen Voice Overlay (Dedicated Dark Stage for Sphere) */}
+      {/* Full-Screen Voice Overlay */}
       {voiceOverlayOpen && (
         <div
           role="dialog"
@@ -1755,7 +1924,7 @@ export function GaniAssistant({
                 />
                 <button
                   type="submit"
-                  disabled={loading || !input.trim()}
+                  disabled={loading || sendingEmail || !input.trim()}
                   className="rounded-full bg-slate-100 p-2 text-slate-950 disabled:opacity-40"
                 >
                   <Send className="h-3.5 w-3.5" />
