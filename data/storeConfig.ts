@@ -1,7 +1,7 @@
 export const STORE_CONFIG = {
   brandName: "LENKA STORE",
   businessName: "LENKA VENTURES",
-  upiId: "8977627028@sbi",
+  upiId: "lenkastores@slc",
   whatsappNumber: "918977627028",
   firecrackerStates: ["Andhra Pradesh", "Telangana"],
   supportedStates: [
