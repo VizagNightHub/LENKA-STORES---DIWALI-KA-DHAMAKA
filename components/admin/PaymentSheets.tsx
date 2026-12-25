@@ -10,6 +10,7 @@ import {
   FileSpreadsheet,
   ScanLine,
   Loader2,
+  RotateCcw,
 } from "lucide-react";
 
 export interface PaymentOrderRow {
@@ -23,6 +24,11 @@ export interface PaymentOrderRow {
   utrNumber?: string;
   paymentStatus?: string;
   status?: string;
+  cancelledBy?: string;
+  refundStatus?: string;
+  refundUtr?: string;
+  rtoReason?: string;
+  cancelReason?: string;
   createdAt?: unknown;
   screenshotUrl?: string;
   paymentScreenshot?: string;
@@ -42,7 +48,7 @@ interface AiCheckResult {
   note: string;
 }
 
-type SheetTab = "pending" | "confirmed" | "flagged" | "summary";
+type SheetTab = "pending" | "confirmed" | "rto" | "flagged" | "summary";
 
 function getAmount(o: PaymentOrderRow): number {
   return Number(o.totalAmount ?? o.amount ?? 0) || 0;
@@ -56,6 +62,19 @@ function getShotUrl(o: PaymentOrderRow): string {
   return String(
     o.screenshotUrl ?? o.paymentScreenshot ?? o.screenshot ?? ""
   ).trim();
+}
+
+function isRtoOrCancelled(o: PaymentOrderRow): boolean {
+  const st = String(o.status || "").toLowerCase();
+  const pst = String(o.paymentStatus || "").toLowerCase();
+  return (
+    st.includes("cancel") ||
+    st.includes("rto") ||
+    st.includes("return") ||
+    pst.includes("cancel") ||
+    pst.includes("rto") ||
+    pst.includes("refund")
+  );
 }
 
 function formatDate(raw: unknown): string {
@@ -96,10 +115,12 @@ export function PaymentSheets({ orders = [] }: { orders?: PaymentOrderRow[] }) {
   const {
     pending,
     confirmed,
+    rto,
     flagged,
     duplicateUtrs,
     totalConfirmed,
     totalPending,
+    totalRto,
   } = useMemo(() => {
     const counts = new Map<string, number>();
     for (const o of orders) {
@@ -113,14 +134,17 @@ export function PaymentSheets({ orders = [] }: { orders?: PaymentOrderRow[] }) {
 
     const pend: PaymentOrderRow[] = [];
     const conf: PaymentOrderRow[] = [];
+    const rtoList: PaymentOrderRow[] = [];
     const flag: PaymentOrderRow[] = [];
     let sumConf = 0;
     let sumPend = 0;
+    let sumRto = 0;
 
     for (const o of orders) {
       const u = getUtr(o).toUpperCase();
       const st = String(o.paymentStatus || o.status || "").toLowerCase();
       const isDupe = u && dupes.has(u);
+      const isRtoCancel = isRtoOrCancelled(o);
       const isFlag =
         isDupe ||
         st.includes("flag") ||
@@ -136,7 +160,10 @@ export function PaymentSheets({ orders = [] }: { orders?: PaymentOrderRow[] }) {
         st.includes("ship") ||
         st.includes("complet");
 
-      if (isFlag) {
+      if (isRtoCancel) {
+        rtoList.push(o);
+        sumRto += getAmount(o);
+      } else if (isFlag) {
         flag.push(o);
       } else if (isConfirmed) {
         conf.push(o);
@@ -150,10 +177,12 @@ export function PaymentSheets({ orders = [] }: { orders?: PaymentOrderRow[] }) {
     return {
       pending: pend,
       confirmed: conf,
+      rto: rtoList,
       flagged: flag,
       duplicateUtrs: dupes,
       totalConfirmed: sumConf,
       totalPending: sumPend,
+      totalRto: sumRto,
     };
   }, [orders]);
 
@@ -163,16 +192,18 @@ export function PaymentSheets({ orders = [] }: { orders?: PaymentOrderRow[] }) {
         ? pending
         : sheet === "confirmed"
           ? confirmed
-          : flagged;
+          : sheet === "rto"
+            ? rto
+            : flagged;
     const q = search.trim().toLowerCase();
     if (!q) return base;
     return base.filter((o) => {
       const blob = `${o.orderId || o.id} ${o.customerName || ""} ${
         o.phone || ""
-      } ${getUtr(o)}`.toLowerCase();
+      } ${getUtr(o)} ${o.refundStatus || ""} ${o.refundUtr || ""}`.toLowerCase();
       return blob.includes(q);
     });
-  }, [sheet, pending, confirmed, flagged, search]);
+  }, [sheet, pending, confirmed, rto, flagged, search]);
 
   const handleAiVerify = async (o: PaymentOrderRow) => {
     const shotUrl = getShotUrl(o);
@@ -223,6 +254,9 @@ export function PaymentSheets({ orders = [] }: { orders?: PaymentOrderRow[] }) {
       "Amount (INR)",
       "UTR",
       "Status",
+      "Cancelled By",
+      "Refund Status",
+      "Refund UTR",
       "Date (IST)",
       "Duplicate Flag",
       "AI Check",
@@ -238,6 +272,9 @@ export function PaymentSheets({ orders = [] }: { orders?: PaymentOrderRow[] }) {
         String(getAmount(o)),
         getUtr(o) || "-",
         String(o.paymentStatus || o.status || "Pending"),
+        String(o.cancelledBy || "-"),
+        String(o.refundStatus || (isRtoOrCancelled(o) ? "REFUND_PENDING" : "-")),
+        String(o.refundUtr || "-"),
         formatDate(o.createdAt),
         u && duplicateUtrs.has(u) ? "DUPLICATE UTR" : "OK",
         ai ? `${ai.status} (${ai.paymentApp})` : "-",
@@ -254,7 +291,7 @@ export function PaymentSheets({ orders = [] }: { orders?: PaymentOrderRow[] }) {
             Payment Verification Sheets
           </h2>
           <p className="text-xs text-[#6B7280]">
-            Excel-style ledger with duplicate UTR detection &amp; AI screenshot verification
+            Excel-style ledger with duplicate UTR detection, RTO separation &amp; AI screenshot verification
           </p>
         </div>
 
@@ -279,6 +316,11 @@ export function PaymentSheets({ orders = [] }: { orders?: PaymentOrderRow[] }) {
               icon: CheckCircle2,
             },
             {
+              id: "rto",
+              label: `RTO Payments (${rto.length})`,
+              icon: RotateCcw,
+            },
+            {
               id: "flagged",
               label: `Flagged (${flagged.length})`,
               icon: AlertTriangle,
@@ -295,8 +337,12 @@ export function PaymentSheets({ orders = [] }: { orders?: PaymentOrderRow[] }) {
               onClick={() => setSheet(tab.id)}
               className={`flex cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
                 active
-                  ? "border-[#2563EB] bg-[#EFF6FF] text-[#2563EB]"
-                  : "border-[#1F2937]/40 bg-white text-[#4B5563] hover:bg-[#F3F4F6]"
+                  ? tab.id === "rto"
+                    ? "border-[#EA580C] bg-[#FFF7ED] text-[#C2410C]"
+                    : "border-[#2563EB] bg-[#EFF6FF] text-[#2563EB]"
+                  : tab.id === "rto" && rto.length > 0
+                    ? "border-[#FDBA74] bg-[#FFF7ED] text-[#C2410C] hover:bg-[#FFEDD5]"
+                    : "border-[#1F2937]/40 bg-white text-[#4B5563] hover:bg-[#F3F4F6]"
               }`}
             >
               <Icon size={13} />
@@ -305,6 +351,29 @@ export function PaymentSheets({ orders = [] }: { orders?: PaymentOrderRow[] }) {
           );
         })}
       </div>
+
+      {/* Compact Separate RTO Payments Box */}
+      {sheet !== "summary" && rto.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#FDBA74] bg-[#FFF7ED] px-4 py-2.5 text-xs text-[#9A3412]">
+          <div className="flex items-center gap-2 font-semibold">
+            <RotateCcw size={14} className="shrink-0 text-[#EA580C]" />
+            <span>
+              RTO / Cancelled Paid Orders ({rto.length}) · ₹
+              {totalRto.toLocaleString("en-IN")} — separated from Pending &amp;
+              Confirmed revenue.
+            </span>
+          </div>
+          {sheet !== "rto" && (
+            <button
+              type="button"
+              onClick={() => setSheet("rto")}
+              className="cursor-pointer rounded-lg border border-[#EA580C] bg-white px-2.5 py-1 text-[11px] font-bold text-[#C2410C] hover:bg-[#FFEDD5]"
+            >
+              View RTO Payments
+            </button>
+          )}
+        </div>
+      )}
 
       {sheet === "summary" ? (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -324,20 +393,20 @@ export function PaymentSheets({ orders = [] }: { orders?: PaymentOrderRow[] }) {
               ₹{totalPending.toLocaleString("en-IN")}
             </p>
           </div>
+          <div className="rounded-xl border border-[#FDBA74] bg-[#FFF7ED] p-4">
+            <p className="text-[11px] font-medium text-[#9A3412]">
+              RTO / Cancelled ({rto.length})
+            </p>
+            <p className="mt-1 text-xl font-bold text-[#EA580C]">
+              ₹{totalRto.toLocaleString("en-IN")}
+            </p>
+          </div>
           <div className="rounded-xl border border-[#1F2937]/50 bg-[#F9FAFB] p-4">
             <p className="text-[11px] font-medium text-[#6B7280]">
               Duplicate UTR Alerts
             </p>
             <p className="mt-1 text-xl font-bold text-[#DC2626]">
               {duplicateUtrs.size}
-            </p>
-          </div>
-          <div className="rounded-xl border border-[#1F2937]/50 bg-[#F9FAFB] p-4">
-            <p className="text-[11px] font-medium text-[#6B7280]">
-              Total Tracked Orders
-            </p>
-            <p className="mt-1 text-xl font-bold text-[#2563EB]">
-              {orders.length}
             </p>
           </div>
         </div>
@@ -362,7 +431,9 @@ export function PaymentSheets({ orders = [] }: { orders?: PaymentOrderRow[] }) {
                   <th className="px-3.5 py-2.5 font-semibold">Amount</th>
                   <th className="px-3.5 py-2.5 font-semibold">UTR</th>
                   <th className="px-3.5 py-2.5 font-semibold">Status</th>
-                  <th className="px-3.5 py-2.5 font-semibold">AI Check</th>
+                  <th className="px-3.5 py-2.5 font-semibold">
+                    {sheet === "rto" ? "Refund / Note" : "AI Check"}
+                  </th>
                   <th className="px-3.5 py-2.5 font-semibold">Date (IST)</th>
                 </tr>
               </thead>
@@ -381,7 +452,9 @@ export function PaymentSheets({ orders = [] }: { orders?: PaymentOrderRow[] }) {
                     const u = getUtr(o).toUpperCase();
                     const isDupe = u && duplicateUtrs.has(u);
                     const st = String(o.paymentStatus || o.status || "Pending");
+                    const isRtoRow = isRtoOrCancelled(o);
                     const isConf =
+                      !isRtoRow &&
                       /confirm|paid|deliver|dispatch|pack|transit|ship|complet/i.test(
                         st
                       );
@@ -415,18 +488,38 @@ export function PaymentSheets({ orders = [] }: { orders?: PaymentOrderRow[] }) {
                         <td className="px-3.5 py-2.5">
                           <span
                             className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
-                              isDupe
-                                ? "bg-[#FEE2E2] text-[#DC2626]"
-                                : isConf
-                                  ? "bg-[#DCFCE7] text-[#16A34A]"
-                                  : "bg-[#FEF3C7] text-[#D97706]"
+                              isRtoRow
+                                ? "bg-[#FFEDD5] text-[#C2410C]"
+                                : isDupe
+                                  ? "bg-[#FEE2E2] text-[#DC2626]"
+                                  : isConf
+                                    ? "bg-[#DCFCE7] text-[#16A34A]"
+                                    : "bg-[#FEF3C7] text-[#D97706]"
                             }`}
                           >
                             {st}
                           </span>
                         </td>
                         <td className="px-3.5 py-2.5">
-                          {ai ? (
+                          {sheet === "rto" ? (
+                            <div className="space-y-0.5">
+                              <span
+                                className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                                  o.refundStatus === "REFUNDED"
+                                    ? "bg-[#DCFCE7] text-[#16A34A]"
+                                    : o.refundStatus === "NO_REFUND_NEEDED"
+                                      ? "bg-[#E5E7EB] text-[#4B5563]"
+                                      : "bg-[#FEF3C7] text-[#B45309]"
+                                }`}
+                              >
+                                {o.refundStatus || "APPEAL_REVIEW"}
+                              </span>
+                              <div className="text-[10px] text-[#6B7280]">
+                                {o.cancelledBy ? `By: ${o.cancelledBy}` : ""}
+                                {o.refundUtr ? ` · UTR: ${o.refundUtr}` : ""}
+                              </div>
+                            </div>
+                          ) : ai ? (
                             <div title={ai.note} className="space-y-0.5">
                               <span
                                 className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-bold ${
