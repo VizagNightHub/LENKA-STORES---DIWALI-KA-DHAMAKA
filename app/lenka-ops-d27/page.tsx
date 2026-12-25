@@ -1,12 +1,13 @@
 "use client";
 
 import { BankAutoVerifyCenter } from "@/components/admin/BankAutoVerifyCenter";
+import {
+  CatalogModeSwitch,
+  type CatalogMode,
+} from "@/components/admin/CatalogModeSwitch";
 import { CustomerCareDesk } from "@/components/admin/CustomerCareDesk";
 import { DataBackupCenter } from "@/components/admin/DataBackupCenter";
-import {
-  DropshippingHub,
-  type CatalogMode,
-} from "@/components/admin/DropshippingHub";
+import { DropshippingHub } from "@/components/admin/DropshippingHub";
 import { DropshippingOrders } from "@/components/admin/DropshippingOrders";
 import { ShippingLabelsCenter } from "@/components/admin/ShippingLabelsCenter";
 import { AdminCommandPalette } from "@/components/admin/AdminCommandPalette";
@@ -96,7 +97,8 @@ const DEFAULT_CATEGORIES: Record<string, CategoryEntry> = {
 const TAB_TITLES: Record<AdminTab, { title: string; subtitle: string }> = {
   overview: {
     title: "Store Overview",
-    subtitle: "Live revenue, order pipeline, and storefront category switches.",
+    subtitle:
+      "Switch Normal / Dropship / Hybrid mode, live revenue, and order pipeline.",
   },
   live: {
     title: "Live Site & Health",
@@ -125,9 +127,9 @@ const TAB_TITLES: Record<AdminTab, { title: string; subtitle: string }> = {
     subtitle: "Manage products, 3D (.glb) models, and restock low-stock items.",
   },
   dropshipping: {
-    title: "Dropshipping Hub & Catalog Modes",
+    title: "Dropshipping Sourcing Sheet",
     subtitle:
-      "Switch Normal / Dropship / Hybrid mode, manage custom categories & Excel sourcing sheet.",
+      "Add products, manage custom categories & private Excel sourcing sheet.",
   },
   support: {
     title: "Customer Care Support Desk",
@@ -988,9 +990,9 @@ export default function AdminDashboardPage() {
           <div className="flex shrink-0 items-center gap-2">
             <button
               type="button"
-              onClick={() => setTab("dropshipping")}
-              title="Click to switch Normal / Dropship / Hybrid Mode"
-              className={`hidden sm:inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider transition hover:opacity-85 ${
+              onClick={() => setTab("overview")}
+              title="Click to switch Normal / Dropship / Hybrid Mode on Overview"
+              className={`hidden cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider transition hover:opacity-85 sm:inline-flex ${
                 storePaused
                   ? "border-rose-500/50 bg-rose-500/15 text-rose-400"
                   : catalogMode === "DROPSHIP"
@@ -1024,6 +1026,7 @@ export default function AdminDashboardPage() {
           <section className="space-y-6 pb-12">
             {tab === "overview" && (
               <div className="space-y-6">
+                <CatalogModeSwitch />
                 <OverviewActionBar
                   pendingUtrCount={pendingOrders.length}
                   outOfStockCount={productsStats.outOfStock}
