@@ -1,7 +1,22 @@
 "use client";
 
-import { collection, doc, onSnapshot, orderBy, query, updateDoc } from "firebase/firestore";
-import { Ban, CheckCircle2, FileDown, Search, User as UserIcon } from "lucide-react";
+import {
+  collection,
+  deleteDoc,
+  doc,
+  onSnapshot,
+  orderBy,
+  query,
+  updateDoc,
+} from "firebase/firestore";
+import {
+  Ban,
+  CheckCircle2,
+  FileDown,
+  Search,
+  Trash2,
+  User as UserIcon,
+} from "lucide-react";
 import { useEffect, useState } from "react";
 import { db } from "@/lib/firebase";
 
@@ -41,6 +56,18 @@ export const CustomersManager = () => {
 
   const toggleBlock = async (c: CustomerRow) => {
     await updateDoc(doc(db, "customers", c.id), { blocked: !c.blocked });
+  };
+
+  const deleteCustomer = async (c: CustomerRow) => {
+    const label = c.name || c.phone || c.email || c.id;
+    if (
+      !window.confirm(
+        `Delete customer profile "${label}" permanently?\n\n(Note: Past orders will stay safe in Orders.)`
+      )
+    ) {
+      return;
+    }
+    await deleteDoc(doc(db, "customers", c.id));
   };
 
   const filtered = customers.filter((c) => {
@@ -198,25 +225,36 @@ export const CustomersManager = () => {
                 </div>
               </div>
 
-              <button
-                type="button"
-                onClick={() => toggleBlock(c)}
-                className={`inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition ${
-                  c.blocked
-                    ? "border-emerald-500/30 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25"
-                    : "border-red-500/30 bg-red-500/15 text-red-300 hover:bg-red-500/25"
-                }`}
-              >
-                {c.blocked ? (
-                  <>
-                    <CheckCircle2 className="h-3.5 w-3.5" /> Unblock
-                  </>
-                ) : (
-                  <>
-                    <Ban className="h-3.5 w-3.5" /> Block
-                  </>
-                )}
-              </button>
+              <div className="flex shrink-0 flex-col gap-1.5 sm:flex-row">
+                <button
+                  type="button"
+                  onClick={() => toggleBlock(c)}
+                  className={`inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition ${
+                    c.blocked
+                      ? "border-emerald-500/30 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25"
+                      : "border-red-500/30 bg-red-500/15 text-red-300 hover:bg-red-500/25"
+                  }`}
+                >
+                  {c.blocked ? (
+                    <>
+                      <CheckCircle2 className="h-3.5 w-3.5" /> Unblock
+                    </>
+                  ) : (
+                    <>
+                      <Ban className="h-3.5 w-3.5" /> Block
+                    </>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => deleteCustomer(c)}
+                  title="Delete customer profile"
+                  className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-red-500/35 bg-red-600/20 px-2.5 py-1.5 text-xs font-semibold text-red-300 hover:bg-red-600/35"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  Delete
+                </button>
+              </div>
             </div>
           ))}
         </div>
