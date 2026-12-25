@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import {
   collection,
   doc,
+  getDoc,
   onSnapshot,
   serverTimestamp,
   setDoc,
@@ -27,6 +28,13 @@ interface SimpleProd {
   fulfillmentType?: string;
   active?: boolean;
 }
+
+const DEFAULT_NORMAL_CAT_SLUGS = [
+  "diwali-ka-dhamaka",
+  "fashion-wear",
+  "electronics",
+  "new-launch",
+];
 
 export function CatalogModeSwitch() {
   const [mode, setMode] = useState<CatalogMode>("NORMAL");
@@ -88,14 +96,51 @@ export function CatalogModeSwitch() {
       );
       flash(
         next === "NORMAL"
-          ? "Store switched to NORMAL MODE (Own stock only)."
+          ? "Switched to NORMAL MODE (Own stock only)."
           : next === "DROPSHIP"
-            ? "Store switched to DROPSHIP MODE."
-            : "Store switched to HYBRID MODE (All catalogs live)."
+            ? "Switched to DROPSHIP MODE."
+            : "Switched to HYBRID MODE (All catalogs live)."
       );
     } finally {
       setBusyKey(null);
     }
+  };
+
+  const syncAllCategoriesForGroup = async (
+    target: "NORMAL" | "DROPSHIP",
+    activeState: boolean
+  ) => {
+    const docId = target === "DROPSHIP" ? "dropship_categories" : "categories";
+    const ref = doc(adminDb, "stats", docId);
+    const snap = await getDoc(ref);
+    const existing =
+      (snap.exists()
+        ? (snap.data()?.items as Record<string, Record<string, unknown>>)
+        : {}) || {};
+
+    const updated: Record<string, Record<string, unknown>> = {};
+    if (target === "NORMAL") {
+      DEFAULT_NORMAL_CAT_SLUGS.forEach((slug) => {
+        updated[slug] = {
+          ...(existing[slug] || {}),
+          slug,
+          active: activeState,
+        };
+      });
+    }
+    Object.entries(existing).forEach(([k, val]) => {
+      updated[k] = {
+        ...val,
+        slug: (val?.slug as string) || k,
+        active: activeState,
+      };
+    });
+
+    await setDoc(
+      ref,
+      { items: updated, updatedAt: serverTimestamp() },
+      { merge: true }
+    );
   };
 
   const toggleGroup = async (target: "NORMAL" | "DROPSHIP") => {
@@ -115,10 +160,17 @@ export function CatalogModeSwitch() {
         });
       });
       await batch.commit();
+      await syncAllCategoriesForGroup(target, nextShow);
+      try {
+        sessionStorage.removeItem("lenka_categories_config");
+        sessionStorage.removeItem("lenka_all_products_search");
+      } catch {
+        // Ignore storage error
+      }
       flash(
-        `All ${list.length} ${
-          target === "NORMAL" ? "Normal" : "Dropship"
-        } products are now ${nextShow ? "LIVE on website" : "HIDDEN"}.`
+        `${target === "NORMAL" ? "Normal" : "Dropship"} products & ALL categories are now ${
+          nextShow ? "LIVE ON website" : "HIDDEN from website"
+        }.`
       );
     } finally {
       setBusyKey(null);
@@ -182,8 +234,7 @@ export function CatalogModeSwitch() {
             Storefront Catalog Mode &amp; Visibility Controls
           </h3>
           <p className="text-[11px] text-[var(--admin-muted)]">
-            Active mode &amp; instant Hide/Unhide switches for Normal and
-            Dropship catalogs.
+            Hides/shows ALL products AND categories together in 1 click.
           </p>
         </div>
 
@@ -231,7 +282,7 @@ export function CatalogModeSwitch() {
                 >
                   {active && (
                     <span
-                      className={`h-1.5 w-1.5 rounded-full ${opt.dotClass} animate-pulse`}
+                      className={`h-1.5 w-1.5 animate-pulse rounded-full ${opt.dotClass}`}
                     />
                   )}
                   {active ? "ACTIVE" : "SWITCH"}
@@ -251,9 +302,8 @@ export function CatalogModeSwitch() {
         })}
       </div>
 
-      {/* Clear Color-Changing Group Visibility Toggles */}
+      {/* Synced Product + Category Visibility Toggles */}
       <div className="grid gap-3 border-t border-[var(--admin-border)] pt-3 sm:grid-cols-2">
-        {/* Normal Catalog Toggle */}
         <button
           type="button"
           disabled={busyKey !== null || normalProds.length === 0}
@@ -281,7 +331,7 @@ export function CatalogModeSwitch() {
               )}
             </div>
             <div>
-              <p className="text-xs font-bold">Normal Mode Products</p>
+              <p className="text-xs font-bold">Normal Products &amp; Categories</p>
               <p
                 className={`text-[11px] font-semibold ${
                   normalIsLive ? "text-emerald-500" : "text-rose-500"
@@ -309,7 +359,6 @@ export function CatalogModeSwitch() {
           </span>
         </button>
 
-        {/* Dropship Catalog Toggle */}
         <button
           type="button"
           disabled={busyKey !== null || dropshipProds.length === 0}
@@ -341,7 +390,7 @@ export function CatalogModeSwitch() {
               )}
             </div>
             <div>
-              <p className="text-xs font-bold">Dropship Products</p>
+              <p className="text-xs font-bold">Dropship Products &amp; Categories</p>
               <p
                 className={`text-[11px] font-semibold ${
                   dropshipProds.length === 0
