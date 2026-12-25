@@ -3,6 +3,7 @@
 import {
   Activity,
   FileSpreadsheet,
+  Globe,
   HardDrive,
   Headphones,
   Landmark,
@@ -27,6 +28,7 @@ export type AdminTab =
   | "sheets"
   | "bank"
   | "products"
+  | "dropshipping"
   | "ads"
   | "coupons"
   | "customers"
@@ -60,6 +62,7 @@ export interface AdminSidebarProps {
     readyLabels?: number;
     pendingUtr?: number;
     products?: number;
+    dropshipping?: number;
     ads?: number;
     coupons?: number;
     customers?: number;
@@ -126,6 +129,13 @@ const NAV_GROUPS: NavGroup[] = [
         desc: "Catalog, 3D & Stock",
         icon: Package,
         badgeKey: "products",
+      },
+      {
+        id: "dropshipping",
+        label: "Dropshipping",
+        desc: "Modes, Sheet & Suppliers",
+        icon: Globe,
+        badgeKey: "dropshipping",
       },
     ],
   },
