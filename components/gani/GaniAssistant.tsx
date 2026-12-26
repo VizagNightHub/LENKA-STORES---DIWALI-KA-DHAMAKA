@@ -87,6 +87,7 @@ export interface GaniAssistantProps {
 
 const CHAT_STORAGE_KEY = "lenka_gani_chat_v7";
 const VERIFIED_STORAGE_KEY = "lenka_gani_verified_v6";
+const AUTH_CHANGE_EVENT = "lenka-gani-auth-change";
 
 const INITIAL_GREETING =
   "Hey! I am GANI, your AI Executive Officer for LENKA STORES. Please tell me your name for the security check.";
@@ -114,6 +115,16 @@ const EMAIL_CONFIRM_PATTERN =
 
 const PRESENTATION_TRIGGER =
   /\b(presentation|pragentation|present|project|slides?|report|show.*image|product.*image|screen.*play|play.*screen)\b/i;
+
+function isGaniSessionVerified(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    const val = window.sessionStorage.getItem(VERIFIED_STORAGE_KEY);
+    return val === "1" || val === "true";
+  } catch {
+    return false;
+  }
+}
 
 function cleanTextForSpeech(raw: string): string {
   return String(raw || "")
@@ -507,12 +518,17 @@ export function GaniAssistant({
     return () => unsub();
   }, []);
 
-  // Always enforce fresh Security Check on new admin login/reload
+  // Sync shared verification state with GaniSecurityGate (never re-ask after login unlock)
   useEffect(() => {
-    try {
-      window.sessionStorage.removeItem(VERIFIED_STORAGE_KEY);
-      setVerified(false);
+    const syncVerified = () => {
+      setVerified(isGaniSessionVerified());
+    };
 
+    syncVerified();
+    window.addEventListener(AUTH_CHANGE_EVENT, syncVerified);
+    window.addEventListener("storage", syncVerified);
+
+    try {
       const savedChat = window.localStorage.getItem(CHAT_STORAGE_KEY);
       if (savedChat) {
         const parsed = JSON.parse(savedChat) as ChatMsg[];
@@ -525,6 +541,11 @@ export function GaniAssistant({
     } catch {
       // ignore
     }
+
+    return () => {
+      window.removeEventListener(AUTH_CHANGE_EVENT, syncVerified);
+      window.removeEventListener("storage", syncVerified);
+    };
   }, []);
 
   // Load recent chat history from Firestore `gani_chats` once
@@ -719,6 +740,19 @@ export function GaniAssistant({
     audioRafRef.current = window.requestAnimationFrame(tick);
   }, []);
 
+  const startFallbackWave = useCallback(() => {
+    if (synthWaveTimerRef.current !== null) {
+      window.clearInterval(synthWaveTimerRef.current);
+    }
+    let phase = 0;
+    synthWaveTimerRef.current = window.setInterval(() => {
+      phase += 0.28;
+      const env =
+        0.38 + 0.32 * Math.sin(phase) + 0.18 * Math.sin(phase * 2.3);
+      audioLevelRef.current = Math.max(0.15, Math.min(env, 0.95));
+    }, 50);
+  }, []);
+
   const resumeHandsFreeIfNeeded = useCallback(() => {
     if (handsFreeRef.current && !loadingRef.current && !speakingRef.current) {
       restartTimerRef.current = window.setTimeout(() => {
@@ -745,9 +779,10 @@ export function GaniAssistant({
       speakingRef.current = true;
       setVoiceState("speaking");
 
+      const controller = new AbortController();
+      const timeout = window.setTimeout(() => controller.abort(), 12000);
+
       try {
-        const controller = new AbortController();
-        const timeout = window.setTimeout(() => controller.abort(), 12000);
         const res = await fetch("/api/gani/speak", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -761,8 +796,26 @@ export function GaniAssistant({
           const blob = await res.blob();
           const url = URL.createObjectURL(blob);
           const audio = new Audio(url);
+          audio.preload = "auto";
+          (audio as HTMLAudioElement & { playsInline?: boolean }).playsInline =
+            true;
           activeAudioElRef.current = audio;
 
+          const finishPlayback = () => {
+            URL.revokeObjectURL(url);
+            if (activeAudioElRef.current === audio) {
+              activeAudioElRef.current = null;
+            }
+            speakingRef.current = false;
+            stopAudioMeter();
+            setVoiceState("standby");
+            resumeHandsFreeIfNeeded();
+          };
+
+          audio.onended = finishPlayback;
+          audio.onerror = finishPlayback;
+
+          let hookedAnalyser = false;
           const ctx = ensureAudioContext();
           if (ctx) {
             try {
@@ -774,31 +827,21 @@ export function GaniAssistant({
               analyser.connect(ctx.destination);
               analyserRef.current = analyser;
               startAnalyserLoop(analyser);
+              hookedAnalyser = true;
             } catch {
-              // ignore analyser hookup error
+              hookedAnalyser = false;
             }
           }
 
-          audio.onended = () => {
-            URL.revokeObjectURL(url);
-            activeAudioElRef.current = null;
-            speakingRef.current = false;
-            stopAudioMeter();
-            setVoiceState("standby");
-            resumeHandsFreeIfNeeded();
-          };
-          audio.onerror = () => {
-            URL.revokeObjectURL(url);
-            activeAudioElRef.current = null;
-            speakingRef.current = false;
-            stopAudioMeter();
-            setVoiceState("standby");
-            resumeHandsFreeIfNeeded();
-          };
+          if (!hookedAnalyser) {
+            startFallbackWave();
+          }
+
           await audio.play();
           return;
         }
       } catch {
+        window.clearTimeout(timeout);
         // fallback for this utterance only
       }
 
@@ -815,16 +858,25 @@ export function GaniAssistant({
         synth.cancel();
         const utter = new SpeechSynthesisUtterance(spokenText);
         const voices = synth.getVoices();
+        const isNotFemale = (name: string) =>
+          !/female|zira|susan|heera|neerja|veena|kalpana|priya|aditi|raveena|samantha|victoria|karen|tessa|fiona/i.test(
+            name
+          );
         const preferred =
           voices.find(
             (v) =>
               /en-in/i.test(v.lang) &&
-              /male|ravi|prabhat|rishab|google/i.test(v.name)
+              /male|ravi|prabhat|rishab|google/i.test(v.name) &&
+              isNotFemale(v.name)
           ) ||
-          voices.find((v) => /en-in/i.test(v.lang)) ||
-          voices.find((v) =>
-            /male|david|mark|google uk english male/i.test(v.name)
+          voices.find(
+            (v) =>
+              /male|david|mark|daniel|george|google uk english male/i.test(
+                v.name
+              ) && isNotFemale(v.name)
           ) ||
+          voices.find((v) => /en-in/i.test(v.lang) && isNotFemale(v.name)) ||
+          voices.find((v) => /en/i.test(v.lang) && isNotFemale(v.name)) ||
           voices[0];
 
         if (preferred) utter.voice = preferred;
@@ -834,15 +886,7 @@ export function GaniAssistant({
 
         utter.onstart = () => {
           setVoiceState("speaking");
-          let phase = 0;
-          synthWaveTimerRef.current = window.setInterval(() => {
-            phase += 0.28;
-            const env =
-              0.38 +
-              0.32 * Math.sin(phase) +
-              0.18 * Math.sin(phase * 2.3);
-            audioLevelRef.current = Math.max(0.15, Math.min(env, 0.95));
-          }, 50);
+          startFallbackWave();
         };
         utter.onend = () => {
           speakingRef.current = false;
@@ -869,6 +913,7 @@ export function GaniAssistant({
       ensureAudioContext,
       resumeHandsFreeIfNeeded,
       startAnalyserLoop,
+      startFallbackWave,
       stopAudioMeter,
       stopRecognitionOnly,
       stopSpeech,
@@ -935,7 +980,8 @@ export function GaniAssistant({
   useEffect(() => {
     if (!panelOpen || greetedRef.current || mutedRef.current) return;
     greetedRef.current = true;
-    const line = verified
+    const isNowVerified = verified || isGaniSessionVerified();
+    const line = isNowVerified
       ? buildMorningBriefing(storeSnapshot)
       : INITIAL_GREETING;
     setLiveBotCaption(line);
@@ -1005,8 +1051,10 @@ export function GaniAssistant({
       const text = rawText.trim();
       if (!text || loading || sendingEmail) return;
 
+      const isCurrentlyVerified = verified || isGaniSessionVerified();
+
       // If Boss says "ok send it" while a real drafted email is waiting, send it directly!
-      if (verified && pendingEmail && EMAIL_CONFIRM_PATTERN.test(text)) {
+      if (isCurrentlyVerified && pendingEmail && EMAIL_CONFIRM_PATTERN.test(text)) {
         const userMsg: ChatMsg = { role: "user", content: text };
         setMessages((prev) => [...prev, userMsg]);
         persistChatMessage(userMsg);
@@ -1015,7 +1063,7 @@ export function GaniAssistant({
         return;
       }
 
-      if (verified && !skipConfirm && DESTRUCTIVE_PATTERN.test(text)) {
+      if (isCurrentlyVerified && !skipConfirm && DESTRUCTIVE_PATTERN.test(text)) {
         setPendingConfirm(text);
         setVoiceState("standby");
         return;
@@ -1032,13 +1080,14 @@ export function GaniAssistant({
       setMessages((prev) => [...prev, userMsg]);
       persistChatMessage(userMsg);
 
-      if (!verified) {
+      if (!isCurrentlyVerified) {
         const lower = text.toLowerCase();
         const isBoss = BOSS_ALIASES.some((alias) => lower.includes(alias));
         if (isBoss) {
           setVerified(true);
           try {
             window.sessionStorage.setItem(VERIFIED_STORAGE_KEY, "1");
+            window.dispatchEvent(new Event(AUTH_CHANGE_EVENT));
           } catch {
             // ignore
           }
@@ -1314,11 +1363,15 @@ export function GaniAssistant({
     await startRecognitionLoop();
   }, [handsFree, startRecognitionLoop, stopMicrophone, stopSpeech]);
 
-  // Clear Chat ONLY deletes `gani_chats` — `gani_memory` stays 100% intact!
+  // Clear Chat ONLY deletes `gani_chats` — `gani_memory` & verified session stay 100% intact!
   const clearChat = async () => {
     stopSpeech();
-    setMessages([{ role: "assistant", content: INITIAL_GREETING }]);
-    setLiveBotCaption(INITIAL_GREETING);
+    const isNowVerified = verified || isGaniSessionVerified();
+    const resetText = isNowVerified
+      ? "Chat cleared. Your Memory Vault is safe. How can I help you, Boss?"
+      : INITIAL_GREETING;
+    setMessages([{ role: "assistant", content: resetText }]);
+    setLiveBotCaption(resetText);
     setLiveUserCaption("");
     setErrorMsg(null);
     setPendingEmail(null);
