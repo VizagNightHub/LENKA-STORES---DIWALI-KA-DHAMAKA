@@ -31,6 +31,38 @@ export interface EmailActionPayload {
   message: string;
 }
 
+interface MailStatsSnapshot {
+  totalThreads?: number;
+  totalSent?: number;
+  unreadMailsCount?: number;
+  unreadRepliesCount?: number;
+  unreadReplies?: Array<{
+    orderId?: string | null;
+    customerName?: string;
+    email?: string;
+    subject?: string;
+    message?: string;
+  }>;
+  ordersNeedingMailCount?: number;
+  ordersMissingEmailCount?: number;
+  ordersNeedingMail?: Array<{
+    orderId: string;
+    customerName: string;
+    email: string;
+    status: string;
+    suggestedEvent: string;
+  }>;
+  rtoNeedingMailCount?: number;
+  rtoMissingEmailCount?: number;
+  rtoNeedingMail?: Array<{
+    orderId: string;
+    customerName: string;
+    email: string;
+    refundStatus: string;
+    suggestedEvent: string;
+  }>;
+}
+
 interface StoreSnapshot {
   totalRevenue?: number;
   totalOrders?: number;
@@ -60,6 +92,7 @@ interface StoreSnapshot {
   siteErrorsList?: Array<{ message: string; path: string; device: string }>;
   visits1h?: number;
   visits24h?: number;
+  mailStats?: MailStatsSnapshot;
 }
 
 const VALID_TABS = [
@@ -93,6 +126,47 @@ function buildSystemPrompt(
   const customers = Number(snapshot?.customersCount || 0);
   const feedback = Number(snapshot?.feedbackCount || 0);
   const currentTab = snapshot?.currentTab || "overview";
+
+  const ms = snapshot?.mailStats;
+  const totalSent = Number(ms?.totalSent || 0);
+  const unreadMailsCount = Number(ms?.unreadMailsCount || 0);
+  const unreadRepliesCount = Number(ms?.unreadRepliesCount || 0);
+  const ordersNeedingMailCount = Number(ms?.ordersNeedingMailCount || 0);
+  const ordersMissingEmailCount = Number(ms?.ordersMissingEmailCount || 0);
+  const rtoNeedingMailCount = Number(ms?.rtoNeedingMailCount || 0);
+  const rtoMissingEmailCount = Number(ms?.rtoMissingEmailCount || 0);
+
+  const pendingOrderMailLines =
+    Array.isArray(ms?.ordersNeedingMail) && ms.ordersNeedingMail.length > 0
+      ? ms.ordersNeedingMail
+          .map(
+            (o) =>
+              `- ${o.orderId} | ${o.customerName} (${o.email}) | Status: ${o.status} | Suggested Mail: ${o.suggestedEvent}`
+          )
+          .join("\n")
+      : "Zero orders waiting for status email right now.";
+
+  const pendingRtoMailLines =
+    Array.isArray(ms?.rtoNeedingMail) && ms.rtoNeedingMail.length > 0
+      ? ms.rtoNeedingMail
+          .map(
+            (o) =>
+              `- ${o.orderId} | ${o.customerName} (${o.email}) | Refund Status: ${o.refundStatus} | Suggested Mail: ${o.suggestedEvent}`
+          )
+          .join("\n")
+      : "Zero RTO/Refund orders waiting for email right now.";
+
+  const unreadReplyLines =
+    Array.isArray(ms?.unreadReplies) && ms.unreadReplies.length > 0
+      ? ms.unreadReplies
+          .map(
+            (r) =>
+              `- ${r.orderId || "No Order ID"} | ${r.customerName || "Customer"} (${
+                r.email || "no email"
+              }) | Subject: ${r.subject || "-"} | Said: "${r.message || ""}"`
+          )
+          .join("\n")
+      : "Zero unread customer replies right now.";
 
   const productLines =
     Array.isArray(snapshot?.productsList) && snapshot.productsList.length > 0
@@ -146,7 +220,7 @@ function buildSystemPrompt(
 
 UNRESTRICTED UNIVERSAL KNOWLEDGE:
 - You are NOT limited to LENKA STORES. Answer ANY question in the universe — science, coding, finance, business strategy, world news, technology, daily life, philosophy, creative writing — with the depth and sharpness of a top-tier AI assistant.
-- Only bring up LENKA STORES data when Boss asks about the store, products, orders, traffic, bugs, or business operations.
+- Only bring up LENKA STORES data when Boss asks about the store, products, orders, traffic, mail, bugs, or business operations.
 
 LANGUAGE & VOICE STYLE (CRITICAL):
 - Always reply in clear, warm, natural, sharp, confident INDIAN ENGLISH only.
@@ -154,11 +228,33 @@ LANGUAGE & VOICE STYLE (CRITICAL):
 - Understand Telugu, Tenglish/Tanglish, slang, and typos fluently.
 - ${lengthRule}
 
+LIVE MAIL & PENDING EMAIL QUEUE (EXACT REAL NUMBERS — ZERO PLACEHOLDERS!):
+- Total Sent Mails logged in Mail Center: ${totalSent}
+- Total Unread Mails: ${unreadMailsCount} | Unread Customer Replies: ${unreadRepliesCount}
+- Order Status Emails Waiting for Boss Approval: ${ordersNeedingMailCount} (plus ${ordersMissingEmailCount} orders missing an email ID)
+- RTO / Appeal / Refund Emails Waiting for Boss Approval: ${rtoNeedingMailCount} (plus ${rtoMissingEmailCount} RTO orders missing an email ID)
+
+ORDERS WAITING FOR STATUS EMAIL:
+${pendingOrderMailLines}
+
+RTO / APPEAL / REFUND ORDERS WAITING FOR EMAIL:
+${pendingRtoMailLines}
+
+UNREAD CUSTOMER REPLIES:
+${unreadReplyLines}
+
+STRICT MAIL STATUS & APPROVAL RULE:
+- When Boss asks "do we need to send mail to anyone?", "inka evarikaina mail cheyala?", "pending mails", "RTO mail count", or "any replies?":
+  1. ALWAYS state the EXACT real numbers above for Order Status mails pending, RTO/Refund mails pending, missing-email orders, Sent Mails total, and Unread Customer Replies.
+  2. Explicitly say those pending emails have NOT been sent yet and you are waiting for Boss's approval before sending.
+  3. List the real Order IDs, customer names, and emails from the queue above. NEVER output placeholders like [Customer Name] or [Order ID]!
+  4. If count is 0, clearly say 0 pending emails right now.
+
 REAL EMAIL DISPATCH TOOL (CRITICAL — NEVER FAKE SENDING!):
-- You have a REAL email sender connected to lenkaventures26@gmail.com (usually arrives in the user's inbox within 5 to 15 seconds).
+- You have a REAL email sender connected to lenkaventures26@gmail.com (usually arrives within 5 to 15 seconds).
 - NEVER say "I have sent/dispatched the email" on your own in plain text. Only the system executes the send when you emit the [SEND_EMAIL:...] JSON tag!
 - Whenever Boss asks you to write or send an email to a recipient email address (order confirmation, ready to dispatch, on the way reminder, delivery confirmation, RTO appeal under process, appeal approved 3 working days, refund processed with UTR, or custom mail):
-  1. Show Boss a clear preview: To, Subject, and exact drafted message.
+  1. Show Boss a clear preview: To, Subject, and exact drafted message. Keep subject clean, short, and NEVER use ALL CAPS so it avoids spam filters.
   2. Tell Boss delivery takes about 5 to 15 seconds once confirmed.
   3. Ask Boss to confirm ("Reply ok send it or click Confirm & Send").
   4. Include this exact JSON tag at the very end so the Admin Panel renders a live Confirm & Send button (or sends automatically if Boss already confirmed with "ok send it" / "send it" / "confirm" / "yes send"):
