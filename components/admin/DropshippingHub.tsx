@@ -57,7 +57,10 @@ interface DropshipCategory {
 interface ProductVariant {
   label: string;
   price?: number;
+  mrp?: number;
   stock: number;
+  color?: string;
+  image?: string;
 }
 
 interface StoreProduct {
@@ -124,6 +127,23 @@ const PLATFORM_SUGGESTIONS = [
   "Local Wholesale",
 ];
 
+const COLOR_SUGGESTIONS = [
+  "Black",
+  "White",
+  "Red",
+  "Blue",
+  "Navy",
+  "Green",
+  "Grey",
+  "Brown",
+  "Beige",
+  "Yellow",
+  "Pink",
+  "Maroon",
+  "Gold",
+  "Silver",
+];
+
 const PRODUCT_TYPES = [
   "Physical",
   "Gadget",
@@ -152,6 +172,26 @@ function daysAgo(iso?: string): number | null {
 function csvCell(val: unknown): string {
   if (val === null || val === undefined) return "";
   return `"${String(val).replace(/"/g, '""')}"`;
+}
+
+function sanitizeVariant(v: ProductVariant): ProductVariant {
+  const clean: ProductVariant = {
+    label: String(v.label || "").trim(),
+    stock: Number(v.stock) || 0,
+  };
+  if (v.price !== undefined && Number(v.price) > 0) {
+    clean.price = Number(v.price);
+  }
+  if (v.mrp !== undefined && Number(v.mrp) > 0) {
+    clean.mrp = Number(v.mrp);
+  }
+  if (v.color && v.color.trim()) {
+    clean.color = v.color.trim();
+  }
+  if (v.image && v.image.trim()) {
+    clean.image = v.image.trim();
+  }
+  return clean;
 }
 
 async function uploadImageToCloudinary(file: File): Promise<string> {
@@ -269,11 +309,14 @@ export function DropshippingHub() {
   const [codAvailable, setCodAvailable] = useState(false);
   const [freeShipping, setFreeShipping] = useState(true);
 
-  // Variants State
+  // Enhanced Variants State (Colour + Size/Label + Price + MRP + Qty + Linked Photo)
   const [variants, setVariants] = useState<ProductVariant[]>([]);
   const [varLabel, setVarLabel] = useState("");
+  const [varColor, setVarColor] = useState("");
   const [varPrice, setVarPrice] = useState("");
+  const [varMrp, setVarMrp] = useState("");
   const [varStock, setVarStock] = useState("10");
+  const [varImage, setVarImage] = useState("");
 
   // Content & Badges
   const [highlightsText, setHighlightsText] = useState("");
@@ -320,7 +363,6 @@ export function DropshippingHub() {
     };
   }, []);
 
-  // Combined Main Category options for the Product Form dropdown
   const availableSubcategories = useMemo(
     () => getSubcategoriesFor(category),
     [category]
@@ -534,24 +576,34 @@ export function DropshippingHub() {
   const handleAddVariant = () => {
     const clean = varLabel.trim();
     if (!clean) return;
-    setVariants((prev) => [
-      ...prev,
-      {
-        label: clean,
-        price: varPrice ? Number(varPrice) : undefined,
-        stock: Number(varStock) || 0,
-      },
-    ]);
+    const nextVariant = sanitizeVariant({
+      label: clean,
+      color: varColor.trim() || undefined,
+      price: varPrice.trim() ? Number(varPrice) : undefined,
+      mrp: varMrp.trim() ? Number(varMrp) : undefined,
+      stock: Number(varStock) || 0,
+      image: varImage.trim() || undefined,
+    });
+    setVariants((prev) => [...prev, nextVariant]);
     setVarLabel("");
     setVarPrice("");
+    setVarMrp("");
     setVarStock("10");
+  };
+
+  const updateVariantField = (
+    idx: number,
+    patch: Partial<ProductVariant>
+  ) => {
+    setVariants((prev) =>
+      prev.map((v, i) => (i === idx ? sanitizeVariant({ ...v, ...patch }) : v))
+    );
   };
 
   const removeVariant = (idx: number) => {
     setVariants((prev) => prev.filter((_, i) => i !== idx));
   };
 
-  // Load all 12 Flipkart/Amazon-style master categories in one click
   const handleLoadMasterCategories = async () => {
     setLoadingMaster(true);
     setError("");
@@ -598,7 +650,6 @@ export function DropshippingHub() {
           icon: newCatIcon.trim() || null,
         },
       };
-      // Replace full items map cleanly (no merge trap)
       await setDoc(doc(adminDb, "stats", "dropship_categories"), {
         items: next,
         updatedAt: serverTimestamp(),
@@ -635,7 +686,6 @@ export function DropshippingHub() {
     }
   };
 
-  // PERMANENT DELETE FIX: NO { merge: true } so Firestore truly removes the key
   const handleDeleteCategory = async (slug: string) => {
     const copy: Record<string, DropshipCategory> = { ...categories };
     delete copy[slug];
@@ -691,8 +741,11 @@ export function DropshippingHub() {
     setFreeShipping(true);
     setVariants([]);
     setVarLabel("");
+    setVarColor("");
     setVarPrice("");
+    setVarMrp("");
     setVarStock("10");
+    setVarImage("");
     setHighlightsText("");
     setInTheBox("");
     setDescription("");
@@ -726,6 +779,10 @@ export function DropshippingHub() {
         2,
         "0"
       )}`;
+      const cleanVariants = variants
+        .filter((v) => v.label && v.label.trim())
+        .map(sanitizeVariant);
+
       const payload = {
         name: name.trim(),
         title: name.trim(),
@@ -754,7 +811,7 @@ export function DropshippingHub() {
         model3dUrl: model3dUrl.trim() || null,
         highlights,
         inTheBox: inTheBox.trim(),
-        variants,
+        variants: cleanVariants,
         description: description.trim(),
         image: images[0] || "",
         images,
@@ -834,7 +891,7 @@ export function DropshippingHub() {
     setReturnPolicy(p.returnPolicy || "7-Day Replacement");
     setCodAvailable(Boolean(p.codAvailable));
     setFreeShipping(p.freeShipping !== false);
-    setVariants(Array.isArray(p.variants) ? p.variants : []);
+    setVariants(Array.isArray(p.variants) ? p.variants.map(sanitizeVariant) : []);
     setHighlightsText(Array.isArray(p.highlights) ? p.highlights.join("\n") : "");
     setInTheBox(p.inTheBox || "");
     setDescription(p.description || "");
@@ -1156,7 +1213,7 @@ export function DropshippingHub() {
         </div>
       </div>
 
-      {/* 3. Full-Width A-to-Z Product Upload Form (with Unlimited Images + 3D Model + Cascading Categories) */}
+      {/* 3. Full-Width A-to-Z Product Upload Form */}
       <form
         onSubmit={handleSaveProduct}
         className="space-y-5 rounded-2xl border border-[var(--admin-border)] bg-[var(--admin-surface)] p-5"
@@ -1167,7 +1224,7 @@ export function DropshippingHub() {
               {editingId ? "Edit Product Listing" : "Add New Catalog Product"}
             </h3>
             <p className="text-[11px] text-[var(--admin-muted)]">
-              Complete A-to-Z listing with unlimited image upload, cascading Main → Subcategory, 3D model (.glb) &amp; private sourcing note. Customers only see{" "}
+              Complete A-to-Z listing with unlimited image upload, cascading Main → Subcategory, colour/size variants with separate price &amp; photo, 3D model (.glb) &amp; private sourcing note. Customers only see{" "}
               <strong>LENKA STORES</strong>.
             </p>
           </div>
@@ -1292,7 +1349,7 @@ export function DropshippingHub() {
               required
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="e.g. Oversized Cotton T-Shirt"
+              placeholder="e.g. Men's Stylish Casual Shoes"
               className={inputCls}
             />
           </div>
@@ -1301,7 +1358,7 @@ export function DropshippingHub() {
             <input
               value={subtitle}
               onChange={(e) => setSubtitle(e.target.value)}
-              placeholder="e.g. 240 GSM · Relaxed Fit"
+              placeholder="e.g. Lightweight · Daily Wear"
               className={inputCls}
             />
           </div>
@@ -1434,7 +1491,7 @@ export function DropshippingHub() {
               />
             </div>
             <div>
-              <label className={labelCls}>Our Selling Price (₹) *</label>
+              <label className={labelCls}>Base Selling Price (₹) *</label>
               <input
                 required
                 type="number"
@@ -1445,7 +1502,7 @@ export function DropshippingHub() {
               />
             </div>
             <div>
-              <label className={labelCls}>MRP / Strike Price (₹)</label>
+              <label className={labelCls}>Base MRP / Strike Price (₹)</label>
               <input
                 type="number"
                 min="0"
@@ -1567,28 +1624,58 @@ export function DropshippingHub() {
           </div>
         </div>
 
-        {/* Variants */}
-        <div className="space-y-2.5 border-t border-[var(--admin-border)] pt-4">
-          <p className="text-xs font-bold">
-            Variants (Optional — Sizes, Colors, Models)
-          </p>
-          <div className="grid gap-2 sm:grid-cols-4">
+        {/* UPGRADED FLIPKART/AMAZON-STYLE VARIANTS (Colour + Size + Price + MRP + Qty + Photo) */}
+        <div className="space-y-3 rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface-2)]/60 p-4">
+          <div>
+            <p className="text-xs font-bold">
+              Variants — Colour, Size, Separate Price &amp; Linked Photo
+            </p>
+            <p className="text-[11px] text-[var(--admin-muted)]">
+              Add each Size/Colour with its own Price (₹), Stock, and click an uploaded photo below to switch the gallery automatically when shoppers pick it.
+            </p>
+          </div>
+
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-6">
             <input
               value={varLabel}
               onChange={(e) => setVarLabel(e.target.value)}
-              placeholder="e.g. Black / L"
-              className={`${inputCls} sm:col-span-2`}
+              placeholder="Size / Option (e.g. Size-7)"
+              className={`${inputCls} lg:col-span-2`}
+            />
+            <div>
+              <input
+                list="color-presets"
+                value={varColor}
+                onChange={(e) => setVarColor(e.target.value)}
+                placeholder="Colour (e.g. Black)"
+                className={inputCls}
+              />
+              <datalist id="color-presets">
+                {COLOR_SUGGESTIONS.map((c) => (
+                  <option key={c} value={c} />
+                ))}
+              </datalist>
+            </div>
+            <input
+              type="number"
+              min="0"
+              value={varPrice}
+              onChange={(e) => setVarPrice(e.target.value)}
+              placeholder="Price ₹"
+              className={inputCls}
             />
             <input
               type="number"
-              value={varPrice}
-              onChange={(e) => setVarPrice(e.target.value)}
-              placeholder="Price ₹ (optional)"
+              min="0"
+              value={varMrp}
+              onChange={(e) => setVarMrp(e.target.value)}
+              placeholder="MRP ₹ (opt)"
               className={inputCls}
             />
             <div className="flex gap-2">
               <input
                 type="number"
+                min="0"
                 value={varStock}
                 onChange={(e) => setVarStock(e.target.value)}
                 placeholder="Qty"
@@ -1597,29 +1684,154 @@ export function DropshippingHub() {
               <button
                 type="button"
                 onClick={handleAddVariant}
-                className="shrink-0 cursor-pointer rounded-xl bg-[var(--admin-accent)] px-3 text-xs font-bold text-[var(--admin-accent-text)]"
+                className="shrink-0 cursor-pointer rounded-xl bg-[var(--admin-accent)] px-3.5 text-xs font-bold text-[var(--admin-accent-text)]"
               >
                 + Add
               </button>
             </div>
           </div>
-          {variants.length > 0 && (
-            <div className="flex flex-wrap gap-2">
-              {variants.map((v, i) => (
-                <span
-                  key={i}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-[var(--admin-border)] bg-[var(--admin-surface-2)] px-3 py-1 text-[11px] font-semibold"
-                >
-                  {v.label}
-                  {v.price ? ` · ₹${v.price}` : ""} · Qty {v.stock}
+
+          {/* One-Click Photo Picker for the New Variant */}
+          {images.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--admin-muted)]">
+                Link Photo (Optional):
+              </span>
+              {images.map((img, i) => {
+                const selected = varImage === img;
+                return (
                   <button
+                    key={i}
                     type="button"
-                    onClick={() => removeVariant(i)}
-                    className="cursor-pointer text-rose-500"
+                    onClick={() => setVarImage(selected ? "" : img)}
+                    className={`h-9 w-9 cursor-pointer overflow-hidden rounded-lg border-2 bg-[var(--admin-surface)] p-0.5 transition ${
+                      selected
+                        ? "border-emerald-500 ring-2 ring-emerald-500/40"
+                        : "border-[var(--admin-border)] opacity-75 hover:opacity-100"
+                    }`}
+                    title={selected ? "Unlink photo" : `Use photo #${i + 1}`}
                   >
-                    <X className="h-3 w-3" />
+                    <img
+                      src={img}
+                      alt=""
+                      className="h-full w-full object-contain"
+                    />
                   </button>
+                );
+              })}
+              {varImage && (
+                <span className="text-[10px] font-bold text-emerald-500">
+                  ✓ Photo linked
                 </span>
+              )}
+            </div>
+          )}
+
+          {/* Added Variants Cards (with inline price / stock / photo tweak) */}
+          {variants.length > 0 && (
+            <div className="grid gap-2 pt-1 sm:grid-cols-2 lg:grid-cols-3">
+              {variants.map((v, i) => (
+                <div
+                  key={i}
+                  className="flex flex-col gap-2 rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface)] p-2.5 text-xs"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex min-w-0 items-center gap-2">
+                      {v.image ? (
+                        <img
+                          src={v.image}
+                          alt=""
+                          className="h-9 w-9 shrink-0 rounded-lg border border-[var(--admin-border)] object-contain p-0.5"
+                        />
+                      ) : (
+                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-dashed border-[var(--admin-border)] text-[9px] text-[var(--admin-muted)]">
+                          No img
+                        </div>
+                      )}
+                      <div className="min-w-0">
+                        <p className="truncate font-bold">{v.label}</p>
+                        <p className="truncate text-[10px] text-[var(--admin-muted)]">
+                          {v.color ? `${v.color} · ` : ""}
+                          Qty {v.stock}
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => removeVariant(i)}
+                      className="cursor-pointer rounded-md p-1 text-rose-500 hover:bg-rose-500/10"
+                      title="Remove variant"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-1.5">
+                    <input
+                      type="number"
+                      min="0"
+                      value={v.price ?? ""}
+                      onChange={(e) =>
+                        updateVariantField(i, {
+                          price: e.target.value ? Number(e.target.value) : undefined,
+                        })
+                      }
+                      placeholder="Price ₹"
+                      className="rounded-lg border border-[var(--admin-border)] bg-[var(--admin-surface-2)] px-2 py-1 text-[11px] font-bold text-emerald-500 outline-none"
+                    />
+                    <input
+                      type="text"
+                      value={v.color ?? ""}
+                      onChange={(e) =>
+                        updateVariantField(i, {
+                          color: e.target.value || undefined,
+                        })
+                      }
+                      placeholder="Colour"
+                      className="rounded-lg border border-[var(--admin-border)] bg-[var(--admin-surface-2)] px-2 py-1 text-[11px] outline-none"
+                    />
+                    <input
+                      type="number"
+                      min="0"
+                      value={v.stock}
+                      onChange={(e) =>
+                        updateVariantField(i, {
+                          stock: Number(e.target.value) || 0,
+                        })
+                      }
+                      placeholder="Qty"
+                      className="rounded-lg border border-[var(--admin-border)] bg-[var(--admin-surface-2)] px-2 py-1 text-[11px] outline-none"
+                    />
+                  </div>
+
+                  {images.length > 0 && (
+                    <div className="flex items-center gap-1 overflow-x-auto">
+                      {images.map((img, imgIdx) => (
+                        <button
+                          key={imgIdx}
+                          type="button"
+                          onClick={() =>
+                            updateVariantField(i, {
+                              image: v.image === img ? undefined : img,
+                            })
+                          }
+                          className={`h-6 w-6 shrink-0 cursor-pointer overflow-hidden rounded border bg-[var(--admin-surface-2)] ${
+                            v.image === img
+                              ? "border-emerald-500 ring-1 ring-emerald-500"
+                              : "border-[var(--admin-border)] opacity-60 hover:opacity-100"
+                          }`}
+                          title="Assign photo"
+                        >
+                          <img
+                            src={img}
+                            alt=""
+                            className="h-full w-full object-contain"
+                          />
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
               ))}
             </div>
           )}
@@ -1653,7 +1865,7 @@ export function DropshippingHub() {
           <input
             value={inTheBox}
             onChange={(e) => setInTheBox(e.target.value)}
-            placeholder="e.g. 1× Product, 1× Charging Cable, 1× Manual"
+            placeholder="e.g. 1× Pair of Shoes"
             className={inputCls}
           />
         </div>
