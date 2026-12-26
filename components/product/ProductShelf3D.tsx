@@ -104,7 +104,7 @@ export const ProductShelf3D = () => {
     );
 
     const unsubProducts = onSnapshot(
-      collection(db, "products"),
+      collection(adminOrClientDb()),
       (snap) => {
         const list = snap.docs.map((d) => {
           const data = d.data() as Omit<ShelfProduct, "id">;
@@ -112,8 +112,8 @@ export const ProductShelf3D = () => {
             Array.isArray(data.images) && data.images.length > 0
               ? data.images
               : data.image
-                ? [data.image]
-                : [];
+              ? [data.image]
+              : [];
           return {
             ...data,
             id: d.id,
@@ -141,8 +141,9 @@ export const ProductShelf3D = () => {
   }, []);
 
   const books = useMemo(() => {
-    const visiblePool = allProducts.filter((p) => {
+    return allProducts.filter((p) => {
       if (p.active === false || p.hidden === true) return false;
+      if (p.showOnShelf !== true) return false;
       const isExtended =
         String(p.fulfillmentType || "NORMAL").toUpperCase() === "DROPSHIP";
       if (catalogMode === "NORMAL" && isExtended) return false;
@@ -152,8 +153,6 @@ export const ProductShelf3D = () => {
       }
       return true;
     });
-    const pinned = visiblePool.filter((p) => p.showOnShelf === true);
-    return (pinned.length > 0 ? pinned : visiblePool).slice(0, 7);
   }, [allProducts, catalogMode, normalHidden, extraHidden]);
 
   const openBook = (book: ShelfProduct) => {
@@ -299,7 +298,7 @@ export const ProductShelf3D = () => {
               </button>
 
               <div className="relative flex flex-col justify-between bg-[#101316] p-4 sm:p-6 md:col-span-7">
-                <div className="relative aspect-square w-full overflow-hidden rounded-2xl border border-[#472847] bg-[#101316] shadow-inner">
+                <div className="relative aspect-square w-full overflow-hidden rounded-2xl border border-[#472847] bg-[#101316] p-2 shadow-inner">
                   <AnimatePresence mode="wait">
                     <motion.img
                       key={`${activeBook.id}-${pageIdx}`}
@@ -309,7 +308,7 @@ export const ProductShelf3D = () => {
                       animate={{ opacity: 1, rotateY: 0 }}
                       exit={{ opacity: 0, rotateY: -25 }}
                       transition={{ duration: 0.28 }}
-                      className="h-full w-full object-cover"
+                      className="h-full w-full object-contain"
                     />
                   </AnimatePresence>
 
@@ -351,7 +350,7 @@ export const ProductShelf3D = () => {
                         type="button"
                         aria-label={`Select page ${i + 1}`}
                         onClick={() => setPageIdx(i)}
-                        className={`h-11 w-11 shrink-0 cursor-pointer overflow-hidden rounded-lg border-2 transition ${
+                        className={`h-11 w-11 shrink-0 cursor-pointer overflow-hidden rounded-lg border-2 bg-[#101316] p-0.5 transition ${
                           i === pageIdx
                             ? "border-[#C4B8CC]"
                             : "border-[#472847] opacity-60 hover:opacity-100"
@@ -361,7 +360,7 @@ export const ProductShelf3D = () => {
                           src={img}
                           alt={`Page ${i + 1}`}
                           loading="lazy"
-                          className="h-full w-full object-cover"
+                          className="h-full w-full object-contain"
                         />
                       </button>
                     ))}
