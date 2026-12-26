@@ -48,6 +48,7 @@ interface VariantOption {
   price?: number;
   mrp?: number;
   color?: string;
+  size?: string;
   image?: string;
 }
 
@@ -78,6 +79,41 @@ interface ReviewItem {
   comment?: string;
 }
 
+const getVariantColor = (v: VariantOption): string => (v.color || "").trim();
+
+const getVariantSize = (v: VariantOption): string => {
+  if (v.size && v.size.trim()) return v.size.trim();
+  const raw = (v.label || "").trim();
+  const color = getVariantColor(v);
+  if (color && raw.includes("/")) {
+    const parts = raw
+      .split("/")
+      .map((p) => p.trim())
+      .filter(Boolean);
+    if (parts.length >= 2) {
+      if (parts[0].toLowerCase() === color.toLowerCase()) {
+        return parts.slice(1).join(" / ");
+      }
+      if (parts[parts.length - 1].toLowerCase() === color.toLowerCase()) {
+        return parts.slice(0, -1).join(" / ");
+      }
+    }
+  }
+  return raw;
+};
+
+const formatCartVariantLabel = (v: VariantOption): string => {
+  const color = getVariantColor(v);
+  const size = getVariantSize(v);
+  if (color && size) {
+    if (v.label && v.label.toLowerCase().includes(color.toLowerCase())) {
+      return v.label.trim();
+    }
+    return `${color} · ${size}`;
+  }
+  return (v.label || size || color).trim();
+};
+
 export default function ProductDetailPage() {
   const params = useParams();
   const router = useRouter();
@@ -88,7 +124,7 @@ export default function ProductDetailPage() {
   const [reviews, setReviews] = useState<ReviewItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedColor, setSelectedColor] = useState<string>("");
-  const [selectedVariant, setSelectedVariant] = useState<string>("");
+  const [selectedSize, setSelectedSize] = useState<string>("");
   const [showReviewsModal, setShowReviewsModal] = useState(false);
   const [show3DModal, setShow3DModal] = useState(false);
 
@@ -134,10 +170,8 @@ export default function ProductDetailPage() {
             const firstAvailable =
               data.variants.find((v) => v.stock > 0) || data.variants[0];
             if (firstAvailable) {
-              setSelectedVariant(firstAvailable.label);
-              if (firstAvailable.color) {
-                setSelectedColor(firstAvailable.color.trim());
-              }
+              setSelectedColor(getVariantColor(firstAvailable));
+              setSelectedSize(getVariantSize(firstAvailable));
             }
           }
           recordRecentlyViewed({
@@ -187,32 +221,67 @@ export default function ProductDetailPage() {
   }
 
   const variants = Array.isArray(product.variants) ? product.variants : [];
-  const uniqueColors = Array.from(
-    new Set(
-      variants
-        .map((v) => (v.color || "").trim())
-        .filter(Boolean)
-    )
-  );
+
+  // Unique colours preserving insertion order (case-insensitive dedupe)
+  const uniqueColors: string[] = [];
+  const seenColorKeys = new Set<string>();
+  for (const v of variants) {
+    const col = getVariantColor(v);
+    if (!col) continue;
+    const key = col.toLowerCase();
+    if (!seenColorKeys.has(key)) {
+      seenColorKeys.add(key);
+      uniqueColors.push(col);
+    }
+  }
   const hasColors = uniqueColors.length > 0;
 
-  const displayedVariants = hasColors && selectedColor
+  const effectiveColor =
+    hasColors &&
+    selectedColor &&
+    seenColorKeys.has(selectedColor.toLowerCase())
+      ? selectedColor
+      : hasColors
+      ? uniqueColors[0]
+      : "";
+
+  const displayedVariants = hasColors
     ? variants.filter(
-        (v) => (v.color || "").trim().toLowerCase() === selectedColor.toLowerCase()
+        (v) => getVariantColor(v).toLowerCase() === effectiveColor.toLowerCase()
       )
     : variants;
 
-  const availableVariants = variants.filter((v) => v.stock > 0);
+  // Dedupe size pills within the selected colour
+  const displayedSizeVariants: VariantOption[] = [];
+  const seenSizeKeys = new Set<string>();
+  for (const v of displayedVariants) {
+    const sKey = getVariantSize(v).toLowerCase();
+    if (!seenSizeKeys.has(sKey)) {
+      seenSizeKeys.add(sKey);
+      displayedSizeVariants.push(v);
+    }
+  }
+
   const activeVariant =
-    variants.find((v) => v.label === selectedVariant) ||
+    displayedVariants.find(
+      (v) => getVariantSize(v).toLowerCase() === selectedSize.toLowerCase()
+    ) ||
     displayedVariants.find((v) => v.stock > 0) ||
     displayedVariants[0] ||
-    availableVariants[0] ||
     null;
+
+  const activeSizeDisplay = activeVariant ? getVariantSize(activeVariant) : "";
+  const activeColorSample = hasColors
+    ? displayedVariants.find((v) => Boolean(v.image && v.image.trim())) ||
+      displayedVariants[0] ||
+      null
+    : null;
 
   const isOutOfStock =
     variants.length > 0 &&
-    (activeVariant ? activeVariant.stock <= 0 : availableVariants.length === 0);
+    (activeVariant
+      ? activeVariant.stock <= 0
+      : displayedVariants.every((v) => v.stock <= 0));
 
   const basePrice = Number(product.salePrice ?? product.price ?? 0);
   const baseMrp = Number(product.comparePrice ?? product.mrp ?? 0);
@@ -229,18 +298,19 @@ export default function ProductDetailPage() {
   const discountPct =
     mrp > price ? Math.round(((mrp - price) / mrp) * 100) : 0;
 
-  // Automatically show the selected variant's image first in the gallery
+  // Automatically show the selected variant's image (or colour's image) first in the gallery
+  const preferredImage =
+    activeVariant?.image?.trim() || activeColorSample?.image?.trim() || "";
   const baseImages =
     Array.isArray(product.images) && product.images.length > 0
       ? product.images
       : ["/images/new-launch.png"];
-  const galleryImages =
-    activeVariant?.image && activeVariant.image.trim()
-      ? [
-          activeVariant.image.trim(),
-          ...baseImages.filter((img) => img !== activeVariant.image?.trim()),
-        ]
-      : baseImages;
+  const galleryImages = preferredImage
+    ? [
+        preferredImage,
+        ...baseImages.filter((img) => img !== preferredImage),
+      ]
+    : baseImages;
 
   const avgRating =
     reviews.length > 0
@@ -253,18 +323,28 @@ export default function ProductDetailPage() {
   const handleSelectColor = (color: string) => {
     setSelectedColor(color);
     const matching = variants.filter(
-      (v) => (v.color || "").trim().toLowerCase() === color.toLowerCase()
+      (v) => getVariantColor(v).toLowerCase() === color.toLowerCase()
     );
-    const next = matching.find((v) => v.stock > 0) || matching[0];
+    // Keep same size if available in the new colour, else pick first in-stock size
+    const sameSize = selectedSize
+      ? matching.find(
+          (v) => getVariantSize(v).toLowerCase() === selectedSize.toLowerCase()
+        )
+      : undefined;
+    const next = sameSize || matching.find((v) => v.stock > 0) || matching[0];
     if (next) {
-      setSelectedVariant(next.label);
+      setSelectedSize(getVariantSize(next));
     }
+  };
+
+  const handleSelectSize = (v: VariantOption) => {
+    setSelectedSize(getVariantSize(v));
   };
 
   const handleAdd = (goToCheckout = false) => {
     const finalLabel = activeVariant
-      ? activeVariant.label
-      : selectedVariant || availableVariants[0]?.label;
+      ? formatCartVariantLabel(activeVariant)
+      : selectedSize || undefined;
 
     addItem({
       id: product.id,
@@ -311,7 +391,7 @@ export default function ProductDetailPage() {
           <div className="lg:col-span-5">
             <div className="relative overflow-hidden rounded-2xl border border-[#472847] bg-[#101316]">
               <ProductViewer3D
-                key={activeVariant?.image || "default"}
+                key={preferredImage || "default"}
                 images={galleryImages}
                 alt={product.name}
               />
@@ -333,7 +413,7 @@ export default function ProductDetailPage() {
             </div>
           </div>
 
-          {/* Right: Details, Colour/Size Variants, Buy Actions */}
+          {/* Right: Details, Colour/Size Matrix Selector, Buy Actions */}
           <div className="flex flex-col justify-between lg:col-span-7">
             <div>
               <div className="flex flex-wrap items-center gap-2">
@@ -365,7 +445,7 @@ export default function ProductDetailPage() {
                 </p>
               )}
 
-              {/* Live Price Display (Updates instantly when variant changes) */}
+              {/* Live Price Display (Updates instantly when Colour or Size changes) */}
               <div className="mt-4 flex flex-wrap items-baseline gap-3 border-y border-[#472847] py-4">
                 <span className="text-3xl font-bold text-[#F8F6FA]">
                   ₹{price.toLocaleString("en-IN")}
@@ -382,39 +462,55 @@ export default function ProductDetailPage() {
                 )}
                 {activeVariant && (
                   <span className="text-xs font-medium text-[#C4B8CC]">
-                    Selected: <strong className="text-[#F8F6FA]">{activeVariant.label}</strong>
+                    {hasColors && effectiveColor ? `${effectiveColor} · ` : ""}
+                    <strong className="text-[#F8F6FA]">
+                      {activeSizeDisplay}
+                    </strong>
                   </span>
                 )}
               </div>
 
-              {/* Colour Selector (shows automatically if variants include colors) */}
+              {/* Row 1: Colour Selector (Meesho / Myntra Style Pills) */}
               {hasColors && (
                 <div className="mt-5">
-                  <p className="mb-2 text-xs font-bold uppercase tracking-wider text-[#C4B8CC]">
-                    Colour: <span className="text-[#F8F6FA]">{selectedColor}</span>
+                  <p className="mb-2.5 text-xs font-semibold text-[#C4B8CC]">
+                    Color:{" "}
+                    <span className="font-bold text-[#F8F6FA]">
+                      {effectiveColor}
+                    </span>
                   </p>
-                  <div className="flex flex-wrap gap-2">
+                  <div className="flex flex-wrap gap-2.5">
                     {uniqueColors.map((col) => {
-                      const sample = variants.find(
-                        (v) => (v.color || "").trim().toLowerCase() === col.toLowerCase()
+                      const matchingForColor = variants.filter(
+                        (v) =>
+                          getVariantColor(v).toLowerCase() === col.toLowerCase()
                       );
-                      const isSel = selectedColor.toLowerCase() === col.toLowerCase();
+                      const sample =
+                        matchingForColor.find((v) =>
+                          Boolean(v.image && v.image.trim())
+                        ) || matchingForColor[0];
+                      const colorAllOut = matchingForColor.every(
+                        (v) => v.stock <= 0
+                      );
+                      const isSel =
+                        effectiveColor.toLowerCase() === col.toLowerCase();
+
                       return (
                         <button
                           key={col}
                           type="button"
                           onClick={() => handleSelectColor(col)}
-                          className={`inline-flex cursor-pointer items-center gap-2 rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition ${
+                          className={`inline-flex cursor-pointer items-center gap-2 rounded-full border-2 px-3.5 py-1.5 text-xs font-bold transition ${
                             isSel
-                              ? "border-[#C4B8CC] bg-[#2B0B3D] text-[#F8F6FA] ring-1 ring-[#C4B8CC]/40"
-                              : "border-[#472847] bg-[#101316] text-[#C4B8CC] hover:border-[#C4B8CC] hover:text-[#F8F6FA]"
-                          }`}
+                              ? "border-[#E9D5FF] bg-[#6B21A8] text-white shadow-[0_0_16px_rgba(168,85,247,0.35)]"
+                              : "border-[#472847] bg-[#101316] text-[#F8F6FA] hover:border-[#C4B8CC]"
+                          } ${colorAllOut ? "opacity-55" : ""}`}
                         >
                           {sample?.image && (
                             <img
                               src={sample.image}
                               alt={col}
-                              className="h-7 w-7 rounded-md border border-[#472847] bg-white/5 object-contain"
+                              className="h-6 w-6 rounded-full border border-white/25 bg-white/5 object-cover"
                             />
                           )}
                           <span>{col}</span>
@@ -425,42 +521,57 @@ export default function ProductDetailPage() {
                 </div>
               )}
 
-              {/* Size / Option Selector */}
-              {displayedVariants.length > 0 && (
+              {/* Row 2: Size / Option Selector (Filtered cleanly for Selected Colour) */}
+              {displayedSizeVariants.length > 0 && (
                 <div className="mt-5">
-                  <p className="mb-2 text-xs font-bold uppercase tracking-wider text-[#C4B8CC]">
-                    Select Option
-                  </p>
-                  <div className="flex flex-wrap gap-2">
-                    {displayedVariants.map((v) => {
+                  <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs font-semibold text-[#C4B8CC]">
+                      Size:{" "}
+                      <span className="font-bold text-[#F8F6FA]">
+                        {activeSizeDisplay}
+                      </span>
+                    </p>
+                    {activeVariant && (
+                      <span
+                        className={`text-[11px] font-semibold ${
+                          activeVariant.stock <= 0
+                            ? "text-rose-400"
+                            : activeVariant.stock <= 3
+                            ? "text-amber-400"
+                            : "text-emerald-400"
+                        }`}
+                      >
+                        {activeVariant.stock <= 0
+                          ? "Out of stock"
+                          : activeVariant.stock <= 3
+                          ? `Only ${activeVariant.stock} left!`
+                          : `${activeVariant.stock} in stock`}
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap gap-2.5">
+                    {displayedSizeVariants.map((v) => {
+                      const sizeLabel = getVariantSize(v);
                       const out = v.stock <= 0;
-                      const selected = activeVariant?.label === v.label;
-                      const vPrice = Number(v.price) > 0 ? Number(v.price) : null;
+                      const selected =
+                        activeSizeDisplay.toLowerCase() ===
+                        sizeLabel.toLowerCase();
+
                       return (
                         <button
-                          key={v.label}
+                          key={`${effectiveColor}-${sizeLabel}`}
                           type="button"
                           disabled={out}
-                          onClick={() => setSelectedVariant(v.label)}
-                          className={`rounded-xl border px-3.5 py-2 text-left text-xs font-semibold transition ${
+                          onClick={() => handleSelectSize(v)}
+                          className={`min-w-[52px] rounded-full border-2 px-4 py-2 text-center text-xs font-bold transition ${
                             out
                               ? "cursor-not-allowed border-[#472847]/40 bg-[#101316]/50 text-[#C4B8CC]/40 line-through"
                               : selected
-                              ? "cursor-pointer border-[#C4B8CC] bg-[#2B0B3D] text-[#F8F6FA] shadow-[0_0_12px_rgba(196,184,204,0.2)]"
-                              : "cursor-pointer border-[#472847] bg-[#101316] text-[#C4B8CC] hover:border-[#C4B8CC] hover:text-[#F8F6FA]"
+                              ? "cursor-pointer border-[#E9D5FF] bg-[#6B21A8] text-white shadow-[0_0_16px_rgba(168,85,247,0.35)]"
+                              : "cursor-pointer border-[#472847] bg-[#101316] text-[#F8F6FA] hover:border-[#C4B8CC]"
                           }`}
                         >
-                          <div className="flex items-center gap-1.5">
-                            <span>{v.label}</span>
-                            {vPrice !== null && (
-                              <span className="text-[11px] font-bold text-emerald-400">
-                                ₹{vPrice.toLocaleString("en-IN")}
-                              </span>
-                            )}
-                          </div>
-                          <div className="mt-0.5 text-[10px] font-normal opacity-75">
-                            {out ? "Out of stock" : `${v.stock} left`}
-                          </div>
+                          {sizeLabel}
                         </button>
                       );
                     })}
