@@ -1,7 +1,7 @@
 "use client";
 
-import { Rotate3d } from "lucide-react";
-import { useRef, useState } from "react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 
 interface ProductViewer3DProps {
   images: string[];
@@ -16,86 +16,127 @@ export const ProductViewer3D = ({
 }: ProductViewer3DProps) => {
   const safeImages = images.length > 0 ? images : ["/images/diwali.png"];
   const [activeIndex, setActiveIndex] = useState(0);
-  const [rot, setRot] = useState({ x: 0, y: 0 });
-  const [dragging, setDragging] = useState(false);
-  const startRef = useRef({ x: 0, y: 0, rotX: 0, rotY: 0 });
+  const startXRef = useRef<number | null>(null);
+  const [dragOffset, setDragOffset] = useState(0);
 
-  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    setDragging(true);
-    e.currentTarget.setPointerCapture(e.pointerId);
-    startRef.current = {
-      x: e.clientX,
-      y: e.clientY,
-      rotX: rot.x,
-      rotY: rot.y,
-    };
-  };
-
-  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!dragging) return;
-    const dx = e.clientX - startRef.current.x;
-    const dy = e.clientY - startRef.current.y;
-
-    const nextY = Math.max(-28, Math.min(28, startRef.current.rotY + dx * 0.25));
-    const nextX = Math.max(-18, Math.min(18, startRef.current.rotX - dy * 0.2));
-    setRot({ x: nextX, y: nextY });
-
-    // If multiple angle photos exist, scrubbing left/right also switches angles
-    if (safeImages.length > 1) {
-      const step = Math.floor(Math.abs(dx) / 45) % safeImages.length;
-      if (dx > 20) {
-        setActiveIndex(step);
-      } else if (dx < -20) {
-        setActiveIndex((safeImages.length - step) % safeImages.length);
-      }
+  useEffect(() => {
+    if (activeIndex >= safeImages.length) {
+      setActiveIndex(0);
     }
+  }, [activeIndex, safeImages.length]);
+
+  const goPrev = () => {
+    setActiveIndex((prev) => (prev - 1 + safeImages.length) % safeImages.length);
   };
 
-  const handlePointerUp = () => {
-    setDragging(false);
-    setRot({ x: 0, y: 0 });
+  const goNext = () => {
+    setActiveIndex((prev) => (prev + 1) % safeImages.length);
+  };
+
+  const handleStart = (clientX: number) => {
+    if (safeImages.length <= 1) return;
+    startXRef.current = clientX;
+    setDragOffset(0);
+  };
+
+  const handleMove = (clientX: number) => {
+    if (startXRef.current === null || safeImages.length <= 1) return;
+    const dx = clientX - startXRef.current;
+    // Soft bounded visual follow while swiping
+    setDragOffset(Math.max(-90, Math.min(90, dx * 0.45)));
+  };
+
+  const handleEnd = (clientX: number) => {
+    if (startXRef.current === null || safeImages.length <= 1) return;
+    const dx = clientX - startXRef.current;
+    startXRef.current = null;
+    setDragOffset(0);
+    if (dx <= -45) {
+      goNext();
+    } else if (dx >= 45) {
+      goPrev();
+    }
   };
 
   return (
     <div className="w-full">
-      {/* 3D Touch-Drag Stage */}
+      {/* Clean Full-Frame Swipeable Image Gallery (no cropping, no fake 3D tilt) */}
       <div
-        onPointerDown={handlePointerDown}
-        onPointerMove={handlePointerMove}
-        onPointerUp={handlePointerUp}
-        onPointerCancel={handlePointerUp}
-        className="relative aspect-[4/3] w-full cursor-grab touch-none select-none overflow-hidden rounded-2xl border border-white/10 bg-black/50 active:cursor-grabbing"
-        style={{ perspective: "900px" }}
+        onTouchStart={(e) => handleStart(e.touches[0].clientX)}
+        onTouchMove={(e) => handleMove(e.touches[0].clientX)}
+        onTouchEnd={(e) => handleEnd(e.changedTouches[0].clientX)}
+        onPointerDown={(e) => {
+          if (e.pointerType === "touch") return;
+          handleStart(e.clientX);
+        }}
+        onPointerMove={(e) => {
+          if (e.pointerType === "touch") return;
+          handleMove(e.clientX);
+        }}
+        onPointerUp={(e) => {
+          if (e.pointerType === "touch") return;
+          handleEnd(e.clientX);
+        }}
+        onPointerLeave={() => {
+          startXRef.current = null;
+          setDragOffset(0);
+        }}
+        className={`relative aspect-square w-full touch-pan-y select-none overflow-hidden rounded-2xl border border-white/10 bg-[#101316] sm:aspect-[4/3] ${
+          safeImages.length > 1 ? "cursor-grab active:cursor-grabbing" : ""
+        }`}
       >
         <div
-          className="h-full w-full transition-transform duration-200 ease-out"
+          className="flex h-full w-full items-center justify-center p-2 transition-transform ease-out"
           style={{
-            transform: `rotateX(${rot.x}deg) rotateY(${rot.y}deg) scale(${
-              dragging ? 1.04 : 1
-            })`,
-            transformStyle: "preserve-3d",
-            transitionDuration: dragging ? "0ms" : "450ms",
+            transform: `translateX(${dragOffset}px)`,
+            transitionDuration: dragOffset === 0 ? "260ms" : "0ms",
           }}
         >
           <img
             src={safeImages[activeIndex]}
-            alt={alt}
+            alt={`${alt} ${activeIndex + 1}`}
             draggable={false}
-            className="h-full w-full object-cover"
+            className="max-h-full max-w-full rounded-lg object-contain"
           />
         </div>
 
-        {/* 360 Touch Hint Badge */}
-        <div
-          className="pointer-events-none absolute bottom-2.5 right-2.5 inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-black/75 px-2.5 py-1 text-[10px] font-medium backdrop-blur-md"
-          style={{ color: accent }}
-        >
-          <Rotate3d className="h-3.5 w-3.5" />
-          Drag 3D
-        </div>
+        {/* Left / Right Controls (shown when 2+ images exist) */}
+        {safeImages.length > 1 && (
+          <>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                goPrev();
+              }}
+              aria-label="Previous image"
+              className="absolute left-2.5 top-1/2 flex h-8 w-8 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border border-white/15 bg-black/60 text-white backdrop-blur-sm transition hover:bg-black/80"
+            >
+              <ChevronLeft className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                goNext();
+              }}
+              aria-label="Next image"
+              className="absolute right-2.5 top-1/2 flex h-8 w-8 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border border-white/15 bg-black/60 text-white backdrop-blur-sm transition hover:bg-black/80"
+            >
+              <ChevronRight className="h-4 w-4" />
+            </button>
+
+            <span
+              className="pointer-events-none absolute bottom-2.5 left-2.5 rounded-full border border-white/15 bg-black/65 px-2.5 py-0.5 text-[10px] font-semibold backdrop-blur-sm"
+              style={{ color: accent }}
+            >
+              {activeIndex + 1} / {safeImages.length}
+            </span>
+          </>
+        )}
       </div>
 
-      {/* Angle / Photo Thumbnails (shows when 2+ images are added) */}
+      {/* Angle / Photo Thumbnails (click any image directly) */}
       {safeImages.length > 1 && (
         <div className="mt-2.5 flex gap-2 overflow-x-auto pb-1">
           {safeImages.map((src, i) => (
@@ -103,16 +144,16 @@ export const ProductViewer3D = ({
               key={`${src}-${i}`}
               type="button"
               onClick={() => setActiveIndex(i)}
-              className={`h-11 w-11 shrink-0 overflow-hidden rounded-lg border transition-all ${
+              className={`h-12 w-12 shrink-0 cursor-pointer overflow-hidden rounded-lg border bg-[#101316] p-0.5 transition-all ${
                 activeIndex === i
                   ? "border-[#FFD54A] ring-1 ring-[#FFD54A]"
-                  : "border-white/15 opacity-60 hover:opacity-100"
+                  : "border-white/15 opacity-65 hover:opacity-100"
               }`}
             >
               <img
                 src={src}
                 alt={`${alt} view ${i + 1}`}
-                className="h-full w-full object-cover"
+                className="h-full w-full rounded object-contain"
               />
             </button>
           ))}
