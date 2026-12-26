@@ -6,7 +6,6 @@ import {
   doc,
   getDocs,
   onSnapshot,
-  orderBy,
   query,
   updateDoc,
 } from "firebase/firestore";
@@ -52,24 +51,26 @@ interface MailThreadDoc {
   subject?: string;
   lastEvent?: string;
   lastMessage?: string;
-  lastSender?: "ADMIN" | "CUSTOMER";
-  lastAt?: string;
+  lastSender?: "ADMIN" | "CUSTOMER" | string;
+  lastAt?: unknown;
+  updatedAt?: unknown;
+  createdAt?: unknown;
   unread?: boolean;
 }
 
 interface MailMessageDoc {
   id: string;
-  direction?: "INBOUND" | "OUTBOUND";
+  direction?: "INBOUND" | "OUTBOUND" | string;
   event?: string;
   sender?: string;
   senderName?: string;
   to?: string;
   subject?: string;
   body?: string;
-  createdAt?: string;
+  createdAt?: unknown;
 }
 
-type FilterTab = "ALL" | "UNREAD" | "RTO" | "ORDERS";
+type FilterTab = "ALL" | "UNREAD" | "SENT" | "RTO" | "ORDERS";
 type TemplateEvent =
   | "CONFIRMED"
   | "READY_TO_DISPATCH"
@@ -91,11 +92,25 @@ const TEMPLATE_LABELS: Record<TemplateEvent, string> = {
   CUSTOM_REPLY: "Custom Email",
 };
 
-function formatTime(iso?: string): string {
-  if (!iso) return "-";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleString("en-IN", {
+function toMs(val: unknown): number {
+  if (!val) return 0;
+  if (typeof val === "number") return val;
+  if (typeof val === "string") {
+    const t = new Date(val).getTime();
+    return Number.isNaN(t) ? 0 : t;
+  }
+  if (typeof val === "object" && val !== null) {
+    const obj = val as { toMillis?: () => number; seconds?: number };
+    if (typeof obj.toMillis === "function") return obj.toMillis();
+    if (typeof obj.seconds === "number") return obj.seconds * 1000;
+  }
+  return 0;
+}
+
+function formatTime(val?: unknown): string {
+  const ms = toMs(val);
+  if (!ms) return "-";
+  return new Date(ms).toLocaleString("en-IN", {
     day: "2-digit",
     month: "short",
     hour: "2-digit",
@@ -111,6 +126,12 @@ function getOrderAmount(o: MailOrderLike): number {
   return Number(o.totalAmount ?? o.amount ?? 0) || 0;
 }
 
+function isSentThread(t: MailThreadDoc): boolean {
+  if (String(t.lastSender || "").toUpperCase() === "ADMIN") return true;
+  const ev = String(t.lastEvent || "").toUpperCase();
+  return Boolean(ev && ev !== "CUSTOMER_REPLY" && ev !== "INBOUND");
+}
+
 export function MailCenter({ orders = [] }: { orders?: MailOrderLike[] }) {
   const [threads, setThreads] = useState<MailThreadDoc[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -119,7 +140,11 @@ export function MailCenter({ orders = [] }: { orders?: MailOrderLike[] }) {
   const [replyText, setReplyText] = useState("");
   const [sending, setSending] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
-  const [toast, setToast] = useState<string | null>(null);
+  const [toast, setToast] = useState<{
+    text: string;
+    type: "success" | "error";
+  } | null>(null);
+  const [listenerError, setListenerError] = useState<string | null>(null);
 
   // Compose modal state
   const [showCompose, setShowCompose] = useState(false);
@@ -139,18 +164,28 @@ export function MailCenter({ orders = [] }: { orders?: MailOrderLike[] }) {
   } | null>(null);
 
   useEffect(() => {
-    const q = query(collection(db, "mail_threads"), orderBy("lastAt", "desc"));
+    const q = query(collection(db, "mail_threads"));
     const unsub = onSnapshot(
       q,
       (snap) => {
-        const list: MailThreadDoc[] = snap.docs.map((d) => ({
-          id: d.id,
-          ...(d.data() as Omit<MailThreadDoc, "id">),
-        }));
+        setListenerError(null);
+        const list: MailThreadDoc[] = snap.docs
+          .map((d) => ({
+            id: d.id,
+            ...(d.data() as Omit<MailThreadDoc, "id">),
+          }))
+          .sort(
+            (a, b) =>
+              toMs(b.lastAt ?? b.updatedAt ?? b.createdAt) -
+              toMs(a.lastAt ?? a.updatedAt ?? a.createdAt)
+          );
         setThreads(list);
       },
       (err) => {
         console.error("mail_threads listener error:", err);
+        setListenerError(
+          err?.message || "Permission denied reading mail_threads from Firestore."
+        );
       }
     );
     return () => unsub();
@@ -161,18 +196,26 @@ export function MailCenter({ orders = [] }: { orders?: MailOrderLike[] }) {
       setMessages([]);
       return;
     }
-    const q = query(
-      collection(db, "mail_threads", selectedId, "messages"),
-      orderBy("createdAt", "asc")
+    const q = query(collection(db, "mail_threads", selectedId, "messages"));
+    const unsub = onSnapshot(
+      q,
+      (snap) => {
+        const list = snap.docs
+          .map((d) => ({
+            id: d.id,
+            ...(d.data() as Omit<MailMessageDoc, "id">),
+          }))
+          .sort((a, b) => toMs(a.createdAt) - toMs(b.createdAt));
+        setMessages(list);
+      },
+      (err) => {
+        console.error("mail messages listener error:", err);
+        showMsg(
+          err?.message || "Failed to load thread messages.",
+          "error"
+        );
+      }
     );
-    const unsub = onSnapshot(q, (snap) => {
-      setMessages(
-        snap.docs.map((d) => ({
-          id: d.id,
-          ...(d.data() as Omit<MailMessageDoc, "id">),
-        }))
-      );
-    });
     return () => unsub();
   }, [selectedId]);
 
@@ -181,9 +224,15 @@ export function MailCenter({ orders = [] }: { orders?: MailOrderLike[] }) {
     [threads]
   );
 
+  const sentCount = useMemo(
+    () => threads.filter((t) => isSentThread(t)).length,
+    [threads]
+  );
+
   const filteredThreads = useMemo(() => {
     return threads.filter((t) => {
       if (filter === "UNREAD") return !!t.unread;
+      if (filter === "SENT") return isSentThread(t);
       if (filter === "RTO") {
         const hay = `${t.lastEvent || ""} ${t.subject || ""}`.toUpperCase();
         return (
@@ -255,9 +304,9 @@ export function MailCenter({ orders = [] }: { orders?: MailOrderLike[] }) {
     return { groups, missingEmail, totalSendable };
   }, [orders]);
 
-  function showMsg(text: string) {
-    setToast(text);
-    setTimeout(() => setToast(null), 3500);
+  function showMsg(text: string, type: "success" | "error" = "success") {
+    setToast({ text, type });
+    setTimeout(() => setToast(null), 4500);
   }
 
   async function handleSelectThread(t: MailThreadDoc) {
@@ -290,7 +339,7 @@ export function MailCenter({ orders = [] }: { orders?: MailOrderLike[] }) {
       }
       showMsg("Email thread deleted from Mail Center.");
     } catch (err) {
-      showMsg(err instanceof Error ? err.message : "Delete failed");
+      showMsg(err instanceof Error ? err.message : "Delete failed", "error");
     } finally {
       setDeletingId(null);
     }
@@ -304,7 +353,7 @@ export function MailCenter({ orders = [] }: { orders?: MailOrderLike[] }) {
       await deleteDoc(doc(db, "mail_threads", selectedId, "messages", msgId));
       showMsg("Message deleted.");
     } catch (err) {
-      showMsg(err instanceof Error ? err.message : "Delete failed");
+      showMsg(err instanceof Error ? err.message : "Delete failed", "error");
     }
   }
 
@@ -331,13 +380,15 @@ export function MailCenter({ orders = [] }: { orders?: MailOrderLike[] }) {
       });
       const json = await res.json();
       if (!res.ok || !json.ok) {
-        showMsg(json.error || json.reason || "Failed to send reply");
+        showMsg(json.error || json.reason || "Failed to send reply", "error");
       } else {
         setReplyText("");
-        showMsg("Reply sent via lenkaventures26@gmail.com!");
+        showMsg(
+          "Reply sent via lenkaventures26@gmail.com (arrives in ~5–15 seconds)."
+        );
       }
     } catch (err) {
-      showMsg(err instanceof Error ? err.message : "Network error");
+      showMsg(err instanceof Error ? err.message : "Network error", "error");
     } finally {
       setSending(false);
     }
@@ -345,11 +396,11 @@ export function MailCenter({ orders = [] }: { orders?: MailOrderLike[] }) {
 
   async function handleComposeSend() {
     if (!composeTo.trim() || !composeTo.includes("@")) {
-      showMsg("Valid recipient email enter chey bro");
+      showMsg("Enter a valid recipient email address.", "error");
       return;
     }
     if (composeEvent === "CUSTOM_REPLY" && !composeBody.trim()) {
-      showMsg("Message body empty ga undi");
+      showMsg("Message body cannot be empty.", "error");
       return;
     }
     setSending(true);
@@ -368,7 +419,7 @@ export function MailCenter({ orders = [] }: { orders?: MailOrderLike[] }) {
       });
       const json = await res.json();
       if (!res.ok || !json.ok) {
-        showMsg(json.error || json.reason || "Send failed");
+        showMsg(json.error || json.reason || "Send failed", "error");
       } else {
         setShowCompose(false);
         setComposeTo("");
@@ -376,10 +427,13 @@ export function MailCenter({ orders = [] }: { orders?: MailOrderLike[] }) {
         setComposeOrderId("");
         setComposeSubject("");
         setComposeBody("");
-        showMsg("Email sent successfully!");
+        setFilter("SENT");
+        showMsg(
+          "Email sent via lenkaventures26@gmail.com (arrives in ~5–15 seconds)."
+        );
       }
     } catch (err) {
-      showMsg(err instanceof Error ? err.message : "Send error");
+      showMsg(err instanceof Error ? err.message : "Send error", "error");
     } finally {
       setSending(false);
     }
@@ -431,7 +485,10 @@ export function MailCenter({ orders = [] }: { orders?: MailOrderLike[] }) {
 
     setBatchResult({ sent, failed });
     setBatchSending(false);
-    showMsg(`RTO batch done: ${sent} sent, ${failed} failed`);
+    showMsg(
+      `RTO batch done: ${sent} sent, ${failed} failed.`,
+      failed > 0 && sent === 0 ? "error" : "success"
+    );
   }
 
   return (
@@ -464,7 +521,7 @@ export function MailCenter({ orders = [] }: { orders?: MailOrderLike[] }) {
             style={{ color: "var(--admin-muted)" }}
           >
             Two-way sync with <strong>lenkaventures26@gmail.com</strong> — replies
-            appear live here & GANI can explain them.
+            appear live here &amp; GANI can explain them. Delivery ETA: ~5–15 seconds.
           </p>
         </div>
 
@@ -495,17 +552,30 @@ export function MailCenter({ orders = [] }: { orders?: MailOrderLike[] }) {
         </div>
       </div>
 
+      {/* Visible Firestore Read Error Banner */}
+      {listenerError && (
+        <div className="rounded-xl px-4 py-3 text-xs font-semibold border border-rose-500/40 bg-rose-500/10 text-rose-400 flex items-start gap-2">
+          <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+          <div>
+            <strong>Mail Sync Error:</strong> {listenerError}
+          </div>
+        </div>
+      )}
+
       {toast && (
         <div
-          className="rounded-xl px-4 py-2.5 text-xs font-semibold border flex items-center gap-2"
-          style={{
-            background: "rgba(16,185,129,0.12)",
-            borderColor: "rgba(16,185,129,0.35)",
-            color: "#10b981",
-          }}
+          className={`rounded-xl px-4 py-2.5 text-xs font-semibold border flex items-center gap-2 ${
+            toast.type === "error"
+              ? "border-rose-500/40 bg-rose-500/10 text-rose-400"
+              : "border-emerald-500/35 bg-emerald-500/10 text-emerald-400"
+          }`}
         >
-          <CheckCircle2 className="w-4 h-4" />
-          {toast}
+          {toast.type === "error" ? (
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+          ) : (
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+          )}
+          {toast.text}
         </div>
       )}
 
@@ -527,6 +597,7 @@ export function MailCenter({ orders = [] }: { orders?: MailOrderLike[] }) {
               [
                 ["ALL", `All (${threads.length})`],
                 ["UNREAD", `Unread (${unreadCount})`],
+                ["SENT", `Sent Mails (${sentCount})`],
                 ["RTO", "RTO / Refund"],
                 ["ORDERS", "Orders"],
               ] as [FilterTab, string][]
@@ -600,11 +671,11 @@ export function MailCenter({ orders = [] }: { orders?: MailOrderLike[] }) {
                           className="text-[10px] shrink-0"
                           style={{ color: "var(--admin-muted)" }}
                         >
-                          {formatTime(t.lastAt)}
+                          {formatTime(t.lastAt ?? t.updatedAt ?? t.createdAt)}
                         </span>
                       </div>
 
-                      <div className="flex items-center gap-1.5 mt-1">
+                      <div className="flex flex-wrap items-center gap-1.5 mt-1">
                         {t.orderId && (
                           <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-purple-500/15 text-purple-400">
                             {t.orderId}
@@ -613,6 +684,11 @@ export function MailCenter({ orders = [] }: { orders?: MailOrderLike[] }) {
                         {t.lastSender === "CUSTOMER" && (
                           <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-500/15 text-amber-400">
                             Reply
+                          </span>
+                        )}
+                        {t.lastSender === "ADMIN" && (
+                          <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-500/15 text-emerald-400">
+                            Sent
                           </span>
                         )}
                         <span
@@ -664,7 +740,7 @@ export function MailCenter({ orders = [] }: { orders?: MailOrderLike[] }) {
               style={{ color: "var(--admin-muted)" }}
             >
               <Mail className="w-10 h-10 mb-2 opacity-30" />
-              Select any email thread to read full conversation & reply directly
+              Select any email thread to read full conversation &amp; reply directly
               from <strong>lenkaventures26@gmail.com</strong>.
             </div>
           ) : (
@@ -730,7 +806,7 @@ export function MailCenter({ orders = [] }: { orders?: MailOrderLike[] }) {
                           <span>
                             {isInbound
                               ? m.senderName || m.sender || "Customer"
-                              : "LENKA STORES (You)"}{" "}
+                              : "Sent via lenkaventures26@gmail.com"}{" "}
                             • {formatTime(m.createdAt)}
                           </span>
                           <button
@@ -756,7 +832,7 @@ export function MailCenter({ orders = [] }: { orders?: MailOrderLike[] }) {
                   value={replyText}
                   onChange={(e) => setReplyText(e.target.value)}
                   rows={3}
-                  placeholder="Write reply — goes in the same Gmail thread from lenkaventures26@gmail.com..."
+                  placeholder="Write reply — goes in the same Gmail thread from lenkaventures26@gmail.com (~5–15 sec delivery)..."
                   className="w-full rounded-xl border p-2.5 text-xs outline-none resize-none"
                   style={{
                     background: "var(--admin-surface-2)",
@@ -1010,9 +1086,8 @@ export function MailCenter({ orders = [] }: { orders?: MailOrderLike[] }) {
               <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-300 flex items-start gap-2">
                 <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
                 <div>
-                  <strong>{rtoBatch.missingEmail.length} RTO orders</strong> lo
-                  email ID missing undi — avi skip avutayi (phone/call ద్వారా
-                  inform cheyandi).
+                  <strong>{rtoBatch.missingEmail.length} RTO orders</strong> are
+                  missing an email ID and will be skipped (inform by phone/call).
                 </div>
               </div>
             )}
@@ -1026,17 +1101,16 @@ export function MailCenter({ orders = [] }: { orders?: MailOrderLike[] }) {
               }}
             >
               <div>
-                • <strong>Appeal Under Process:</strong> Review lo undi, approve
-                ayyaka 3 working days lo credit avtundi ani professional email.
+                • <strong>Appeal Under Process:</strong> Confirms review and 3
+                working days credit timeline upon approval.
               </div>
               <div>
-                • <strong>Approved (REFUND_PENDING):</strong> Appeal approved —
-                exact refund amount & <strong>3 working days</strong> credit
-                timeline email.
+                • <strong>Approved (REFUND_PENDING):</strong> Exact refund amount
+                &amp; <strong>3 working days</strong> credit timeline.
               </div>
               <div>
-                • <strong>Refunded:</strong> Refund transfer ayyindi — exact
-                amount, <strong>Refund UTR</strong> & original UPI/bank info.
+                • <strong>Refunded:</strong> Transfer confirmed with exact amount,{" "}
+                <strong>Refund UTR</strong> &amp; original UPI/bank details.
               </div>
             </div>
 
@@ -1068,7 +1142,7 @@ export function MailCenter({ orders = [] }: { orders?: MailOrderLike[] }) {
                 ) : (
                   <Send className="w-3.5 h-3.5" />
                 )}
-                Confirm & Send ({rtoBatch.totalSendable})
+                Confirm &amp; Send ({rtoBatch.totalSendable})
               </button>
             </div>
           </div>
