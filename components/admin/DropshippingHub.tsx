@@ -26,6 +26,7 @@ import {
   FileSpreadsheet,
   FolderPlus,
   ImagePlus,
+  Layers,
   Package,
   Plus,
   RefreshCw,
@@ -35,6 +36,12 @@ import {
   Upload,
   X,
 } from "lucide-react";
+import {
+  MASTER_CATEGORIES,
+  findMainCategory,
+  getSubcategoriesFor,
+  slugifyCategory,
+} from "@/data/masterCategories";
 import { adminDb } from "@/lib/firebase";
 
 const CLOUDINARY_CLOUD_NAME = "vn9omrij";
@@ -62,6 +69,7 @@ interface StoreProduct {
   sku?: string;
   productType?: string;
   category?: string;
+  subcategory?: string;
   price?: number;
   salePrice?: number;
   comparePrice?: number;
@@ -95,26 +103,16 @@ interface StoreProduct {
   createdAt?: unknown;
 }
 
-const DEFAULT_DS_CATEGORIES: Record<string, DropshipCategory> = {
-  "trending-gadgets": {
-    name: "Trending Gadgets",
-    slug: "trending-gadgets",
-    active: true,
-    icon: "⚡",
-  },
-  "home-kitchen": {
-    name: "Home & Kitchen",
-    slug: "home-kitchen",
-    active: true,
-    icon: "🏠",
-  },
-  "mobile-accessories": {
-    name: "Mobile Accessories",
-    slug: "mobile-accessories",
-    active: true,
-    icon: "📱",
-  },
-};
+const DEFAULT_DS_CATEGORIES: Record<string, DropshipCategory> =
+  MASTER_CATEGORIES.reduce<Record<string, DropshipCategory>>((acc, cat) => {
+    acc[cat.slug] = {
+      name: cat.name,
+      slug: cat.slug,
+      active: true,
+      icon: cat.icon,
+    };
+    return acc;
+  }, {});
 
 const PLATFORM_SUGGESTIONS = [
   "Meesho",
@@ -143,14 +141,6 @@ const RETURN_OPTIONS = [
 ];
 
 const GST_OPTIONS = [0, 5, 12, 18, 28];
-
-function slugify(input: string): string {
-  return input
-    .toLowerCase()
-    .trim()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
-}
 
 function daysAgo(iso?: string): number | null {
   if (!iso) return null;
@@ -220,14 +210,16 @@ function compressImageToDataUrl(
 export function DropshippingHub() {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [products, setProducts] = useState<StoreProduct[]>([]);
-  const [categories, setCategories] =
-    useState<Record<string, DropshipCategory>>(DEFAULT_DS_CATEGORIES);
+  const [categories, setCategories] = useState<Record<string, DropshipCategory>>(
+    DEFAULT_DS_CATEGORIES
+  );
 
   const [newCatName, setNewCatName] = useState("");
   const [newCatIcon, setNewCatIcon] = useState("");
   const [saving, setSaving] = useState(false);
   const [uploadingImgs, setUploadingImgs] = useState(false);
   const [bulkBusy, setBulkBusy] = useState(false);
+  const [loadingMaster, setLoadingMaster] = useState(false);
   const [toast, setToast] = useState("");
   const [error, setError] = useState("");
 
@@ -244,7 +236,8 @@ export function DropshippingHub() {
   const [brand, setBrand] = useState("LENKA STORES");
   const [sku, setSku] = useState("");
   const [productType, setProductType] = useState("Physical");
-  const [category, setCategory] = useState("trending-gadgets");
+  const [category, setCategory] = useState("fashion");
+  const [subcategory, setSubcategory] = useState("t-shirts");
 
   // Multi-Image Gallery State (Unlimited via Cloudinary)
   const [images, setImages] = useState<string[]>([]);
@@ -303,7 +296,7 @@ export function DropshippingHub() {
           const items = snap.data()?.items as
             | Record<string, DropshipCategory>
             | undefined;
-          if (items && Object.keys(items).length > 0) {
+          if (items && typeof items === "object") {
             setCategories(items);
           }
         }
@@ -327,6 +320,18 @@ export function DropshippingHub() {
     };
   }, []);
 
+  // Combined Main Category options for the Product Form dropdown
+  const availableSubcategories = useMemo(
+    () => getSubcategoriesFor(category),
+    [category]
+  );
+
+  const handleMainCategoryChange = (nextSlug: string) => {
+    setCategory(nextSlug);
+    const subs = getSubcategoriesFor(nextSlug);
+    setSubcategory(subs.length > 0 ? subs[0].slug : "");
+  };
+
   const dropshipProducts = useMemo(
     () =>
       products.filter(
@@ -344,6 +349,7 @@ export function DropshippingHub() {
         (p.sku || "").toLowerCase().includes(q) ||
         (p.supplierPlatform || "").toLowerCase().includes(q) ||
         (p.category || "").toLowerCase().includes(q) ||
+        (p.subcategory || "").toLowerCase().includes(q) ||
         (p.productType || "").toLowerCase().includes(q) ||
         (p.serialCode || "").toLowerCase().includes(q);
       const matchPlatform =
@@ -545,14 +551,45 @@ export function DropshippingHub() {
     setVariants((prev) => prev.filter((_, i) => i !== idx));
   };
 
+  // Load all 12 Flipkart/Amazon-style master categories in one click
+  const handleLoadMasterCategories = async () => {
+    setLoadingMaster(true);
+    setError("");
+    try {
+      const merged: Record<string, DropshipCategory> = { ...categories };
+      MASTER_CATEGORIES.forEach((cat) => {
+        if (!merged[cat.slug]) {
+          merged[cat.slug] = {
+            name: cat.name,
+            slug: cat.slug,
+            active: true,
+            icon: cat.icon,
+          };
+        }
+      });
+      await setDoc(doc(adminDb, "stats", "dropship_categories"), {
+        items: merged,
+        updatedAt: serverTimestamp(),
+      });
+      setCategories(merged);
+      showToast("All 12 Master E-Commerce Categories loaded!");
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Failed to load master categories."
+      );
+    } finally {
+      setLoadingMaster(false);
+    }
+  };
+
   const handleAddCategory = async (e: React.FormEvent) => {
     e.preventDefault();
     const clean = newCatName.trim();
     if (!clean) return;
-    const slug = slugify(clean);
+    const slug = slugifyCategory(clean);
     if (!slug) return;
     try {
-      const next = {
+      const next: Record<string, DropshipCategory> = {
         ...categories,
         [slug]: {
           name: clean,
@@ -561,14 +598,15 @@ export function DropshippingHub() {
           icon: newCatIcon.trim() || null,
         },
       };
-      await setDoc(
-        doc(adminDb, "stats", "dropship_categories"),
-        { items: next, updatedAt: serverTimestamp() },
-        { merge: true }
-      );
+      // Replace full items map cleanly (no merge trap)
+      await setDoc(doc(adminDb, "stats", "dropship_categories"), {
+        items: next,
+        updatedAt: serverTimestamp(),
+      });
+      setCategories(next);
       setNewCatName("");
       setNewCatIcon("");
-      setCategory(slug);
+      handleMainCategoryChange(slug);
       showToast(`Category "${clean}" added.`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to add category.");
@@ -580,31 +618,43 @@ export function DropshippingHub() {
     if (!cur) return;
     const nextActive = !cur.active;
     try {
-      const next = {
+      const next: Record<string, DropshipCategory> = {
         ...categories,
         [slug]: { ...cur, active: nextActive },
       };
-      await setDoc(
-        doc(adminDb, "stats", "dropship_categories"),
-        { items: next, updatedAt: serverTimestamp() },
-        { merge: true }
+      await setDoc(doc(adminDb, "stats", "dropship_categories"), {
+        items: next,
+        updatedAt: serverTimestamp(),
+      });
+      setCategories(next);
+      showToast(
+        `${cur.name} is now ${nextActive ? "ON (Live)" : "OFF (Hidden)"}`
       );
-      showToast(`${cur.name} is now ${nextActive ? "ON (Live)" : "OFF (Hidden)"}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Category update failed.");
     }
   };
 
+  // PERMANENT DELETE FIX: NO { merge: true } so Firestore truly removes the key
   const handleDeleteCategory = async (slug: string) => {
-    const copy = { ...categories };
+    const copy: Record<string, DropshipCategory> = { ...categories };
     delete copy[slug];
     try {
-      await setDoc(
-        doc(adminDb, "stats", "dropship_categories"),
-        { items: copy, updatedAt: serverTimestamp() },
-        { merge: true }
-      );
-      showToast("Category removed.");
+      await setDoc(doc(adminDb, "stats", "dropship_categories"), {
+        items: copy,
+        updatedAt: serverTimestamp(),
+      });
+      setCategories(copy);
+      if (category === slug) {
+        const remaining = Object.keys(copy);
+        if (remaining.length > 0) {
+          handleMainCategoryChange(remaining[0]);
+        }
+      }
+      if (categoryFilter === slug) {
+        setCategoryFilter("ALL");
+      }
+      showToast("Category permanently deleted.");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Delete failed.");
     }
@@ -684,6 +734,7 @@ export function DropshippingHub() {
         sku: sku.trim() || `LS-${nextCode}`,
         productType: productType.trim() || "Physical",
         category,
+        subcategory: subcategory.trim(),
         price: sell,
         salePrice: sell,
         mrp: Number(comparePrice) || sell,
@@ -744,13 +795,26 @@ export function DropshippingHub() {
     setBrand(p.brand || "LENKA STORES");
     setSku(p.sku || "");
     setProductType(p.productType || "Physical");
-    setCategory(p.category || "trending-gadgets");
+
+    const rawCat = p.category || "fashion";
+    const matchedMain = findMainCategory(rawCat);
+    const resolvedMain = categories[rawCat]
+      ? rawCat
+      : matchedMain?.slug || rawCat;
+    setCategory(resolvedMain);
+    if (p.subcategory) {
+      setSubcategory(p.subcategory);
+    } else {
+      const subs = getSubcategoriesFor(resolvedMain);
+      setSubcategory(subs[0]?.slug || "");
+    }
+
     setImages(
       Array.isArray(p.images) && p.images.length > 0
         ? p.images
         : p.image
-          ? [p.image]
-          : []
+        ? [p.image]
+        : []
     );
     setModel3dUrl(p.model3dUrl || "");
     setModelUploadError("");
@@ -868,7 +932,8 @@ export function DropshippingHub() {
       "SKU",
       "Product Name",
       "Type",
-      "Category",
+      "Main Category",
+      "Subcategory",
       "Platform (Order From)",
       "Platform Price (INR)",
       "Our Selling Price (INR)",
@@ -892,6 +957,7 @@ export function DropshippingHub() {
         p.name || p.title || "",
         p.productType || "Physical",
         categories[p.category || ""]?.name || p.category || "",
+        p.subcategory || "",
         p.supplierPlatform || "Manual",
         cost,
         sell,
@@ -953,14 +1019,25 @@ export function DropshippingHub() {
 
       {/* 1. TOP HORIZONTAL CATEGORIES BAR */}
       <div className="space-y-4 rounded-2xl border border-[var(--admin-border)] bg-[var(--admin-surface)] p-5">
-        <div>
-          <h2 className="flex items-center gap-2 text-sm font-bold">
-            <FolderPlus className="h-4 w-4 text-[var(--admin-accent)]" />
-            Dropshipping Categories (Show / Hide &amp; Add New)
-          </h2>
-          <p className="text-[11px] text-[var(--admin-muted)]">
-            Turn any category OFF to hide it when Dropship or Hybrid mode is active.
-          </p>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="flex items-center gap-2 text-sm font-bold">
+              <FolderPlus className="h-4 w-4 text-[var(--admin-accent)]" />
+              E-Commerce Categories (Show / Hide, Delete &amp; Master Tree)
+            </h2>
+            <p className="text-[11px] text-[var(--admin-muted)]">
+              Turn any category OFF to hide it, Delete permanently, or load all 12 Flipkart/Amazon-style departments in one click.
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={loadingMaster}
+            onClick={handleLoadMasterCategories}
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-3.5 py-2 text-xs font-bold text-emerald-500 transition hover:bg-emerald-500/25 disabled:opacity-50"
+          >
+            <Layers className="h-3.5 w-3.5" />
+            {loadingMaster ? "Loading..." : "Load All 12 Master Categories"}
+          </button>
         </div>
 
         <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
@@ -1005,7 +1082,7 @@ export function DropshippingHub() {
                 <button
                   type="button"
                   onClick={() => handleDeleteCategory(slug)}
-                  title="Delete category"
+                  title="Delete category permanently"
                   className="cursor-pointer rounded-lg border border-rose-500/30 p-1 text-rose-500 hover:bg-rose-500/10"
                 >
                   <Trash2 className="h-3 w-3" />
@@ -1021,7 +1098,7 @@ export function DropshippingHub() {
         >
           <input
             type="text"
-            placeholder="New Category Name (e.g. Smart Lamps)"
+            placeholder="Custom Category Name (e.g. Smart Lamps)"
             value={newCatName}
             onChange={(e) => setNewCatName(e.target.value)}
             required
@@ -1038,7 +1115,7 @@ export function DropshippingHub() {
             type="submit"
             className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[var(--admin-accent)] px-4 py-2.5 text-xs font-bold text-[var(--admin-accent-text)]"
           >
-            <Plus className="h-3.5 w-3.5" /> Add Category
+            <Plus className="h-3.5 w-3.5" /> Add Custom
           </button>
         </form>
       </div>
@@ -1079,7 +1156,7 @@ export function DropshippingHub() {
         </div>
       </div>
 
-      {/* 3. Full-Width A-to-Z Product Upload Form (with Unlimited Images + 3D Model) */}
+      {/* 3. Full-Width A-to-Z Product Upload Form (with Unlimited Images + 3D Model + Cascading Categories) */}
       <form
         onSubmit={handleSaveProduct}
         className="space-y-5 rounded-2xl border border-[var(--admin-border)] bg-[var(--admin-surface)] p-5"
@@ -1090,7 +1167,7 @@ export function DropshippingHub() {
               {editingId ? "Edit Product Listing" : "Add New Catalog Product"}
             </h3>
             <p className="text-[11px] text-[var(--admin-muted)]">
-              Complete A-to-Z listing with unlimited image upload, 3D model (.glb) &amp; private sourcing note. Customers only see{" "}
+              Complete A-to-Z listing with unlimited image upload, cascading Main → Subcategory, 3D model (.glb) &amp; private sourcing note. Customers only see{" "}
               <strong>LENKA STORES</strong>.
             </p>
           </div>
@@ -1109,7 +1186,7 @@ export function DropshippingHub() {
         <div className="space-y-2.5">
           <div className="flex items-center justify-between">
             <label className={labelCls}>
-              Product Images ({images.length}) — Unlimited · First image is Cover / 3D Book Photo
+              Product Images ({images.length}) — Unlimited · First image is Cover / Shelf Photo
             </label>
             {approxInlineImagesKb > 0 && (
               <span
@@ -1215,7 +1292,7 @@ export function DropshippingHub() {
               required
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="e.g. Wireless LED Desk Lamp"
+              placeholder="e.g. Oversized Cotton T-Shirt"
               className={inputCls}
             />
           </div>
@@ -1224,26 +1301,61 @@ export function DropshippingHub() {
             <input
               value={subtitle}
               onChange={(e) => setSubtitle(e.target.value)}
-              placeholder="e.g. Touch Dimmer · Rechargeable"
+              placeholder="e.g. 240 GSM · Relaxed Fit"
               className={inputCls}
             />
           </div>
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-4">
+        {/* Cascading Main Category -> Subcategory */}
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
           <div>
-            <label className={labelCls}>Category</label>
+            <label className={labelCls}>Main Category *</label>
             <select
               value={category}
-              onChange={(e) => setCategory(e.target.value)}
+              onChange={(e) => handleMainCategoryChange(e.target.value)}
               className={inputCls}
             >
-              {Object.entries(categories).map(([slug, cat]) => (
-                <option key={slug} value={slug}>
-                  {cat.name}
+              {MASTER_CATEGORIES.map((cat) => (
+                <option key={cat.slug} value={cat.slug}>
+                  {cat.icon} {cat.name}
                 </option>
               ))}
+              {Object.entries(categories)
+                .filter(
+                  ([slug]) => !MASTER_CATEGORIES.some((m) => m.slug === slug)
+                )
+                .map(([slug, cat]) => (
+                  <option key={slug} value={slug}>
+                    {cat.icon ? `${cat.icon} ` : ""}
+                    {cat.name}
+                  </option>
+                ))}
             </select>
+          </div>
+          <div>
+            <label className={labelCls}>Subcategory</label>
+            {availableSubcategories.length > 0 ? (
+              <select
+                value={subcategory}
+                onChange={(e) => setSubcategory(e.target.value)}
+                className={inputCls}
+              >
+                <option value="">General / All</option>
+                {availableSubcategories.map((sub) => (
+                  <option key={sub.slug} value={sub.slug}>
+                    {sub.name}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <input
+                value={subcategory}
+                onChange={(e) => setSubcategory(e.target.value)}
+                placeholder="Optional subcategory"
+                className={inputCls}
+              />
+            )}
           </div>
           <div>
             <label className={labelCls}>Product Type</label>
@@ -1571,8 +1683,8 @@ export function DropshippingHub() {
                 {modelUploading
                   ? `Uploading 3D Model... ${modelUploadPct}%`
                   : model3dUrl
-                    ? "Replace 3D Model (.glb)"
-                    : "Upload 3D Model (.glb, .fbx, .obj)"}
+                  ? "Replace 3D Model (.glb)"
+                  : "Upload 3D Model (.glb, .fbx, .obj)"}
               </span>
               <input
                 type="file"
@@ -1616,7 +1728,7 @@ export function DropshippingHub() {
                 onChange={(e) => setShowOnShelf(e.target.checked)}
               />
               <BookOpen className="h-3.5 w-3.5 text-emerald-500" />
-              Show on 3D Shelf
+              Show on New Launch Shelf
             </label>
             <label className="flex cursor-pointer items-center gap-2">
               <input
@@ -1669,12 +1781,12 @@ export function DropshippingHub() {
             {saving
               ? "Saving..."
               : uploadingImgs
-                ? "Uploading Images..."
-                : modelUploading
-                  ? `Uploading 3D (${modelUploadPct}%)...`
-                  : editingId
-                    ? "Save Product Changes"
-                    : "Launch Product & Save to Sheet"}
+              ? "Uploading Images..."
+              : modelUploading
+              ? `Uploading 3D (${modelUploadPct}%)...`
+              : editingId
+              ? "Save Product Changes"
+              : "Launch Product & Save to Sheet"}
           </button>
         </div>
       </form>
@@ -1710,7 +1822,7 @@ export function DropshippingHub() {
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search S.No, SKU, product, platform, category..."
+              placeholder="Search S.No, SKU, product, platform, category, subcategory..."
               className="w-full rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface-2)] py-2 pl-8 pr-3 text-xs outline-none"
             />
           </div>
@@ -1734,11 +1846,18 @@ export function DropshippingHub() {
             className="rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface-2)] px-3 py-2 text-xs"
           >
             <option value="ALL">All Categories</option>
-            {Object.entries(categories).map(([slug, cat]) => (
-              <option key={slug} value={slug}>
+            {MASTER_CATEGORIES.map((cat) => (
+              <option key={cat.slug} value={cat.slug}>
                 {cat.name}
               </option>
             ))}
+            {Object.entries(categories)
+              .filter(([slug]) => !MASTER_CATEGORIES.some((m) => m.slug === slug))
+              .map(([slug, cat]) => (
+                <option key={slug} value={slug}>
+                  {cat.name}
+                </option>
+              ))}
           </select>
         </div>
 
@@ -1786,23 +1905,46 @@ export function DropshippingHub() {
                     onChange={toggleSelectAll}
                   />
                 </th>
-                <th className="border-r border-[var(--admin-border)] p-2.5">S.No</th>
-                <th className="border-r border-[var(--admin-border)] p-2.5">Product Name</th>
-                <th className="border-r border-[var(--admin-border)] p-2.5">Type</th>
-                <th className="border-r border-[var(--admin-border)] p-2.5">Category</th>
-                <th className="border-r border-[var(--admin-border)] p-2.5">Platform</th>
-                <th className="border-r border-[var(--admin-border)] p-2.5 text-right">Platform ₹</th>
-                <th className="border-r border-[var(--admin-border)] p-2.5 text-right">Our Price ₹</th>
-                <th className="border-r border-[var(--admin-border)] p-2.5 text-right">Profit</th>
-                <th className="border-r border-[var(--admin-border)] p-2.5">Checked</th>
-                <th className="border-r border-[var(--admin-border)] p-2.5">Status</th>
+                <th className="border-r border-[var(--admin-border)] p-2.5">
+                  S.No
+                </th>
+                <th className="border-r border-[var(--admin-border)] p-2.5">
+                  Product Name
+                </th>
+                <th className="border-r border-[var(--admin-border)] p-2.5">
+                  Type
+                </th>
+                <th className="border-r border-[var(--admin-border)] p-2.5">
+                  Category / Sub
+                </th>
+                <th className="border-r border-[var(--admin-border)] p-2.5">
+                  Platform
+                </th>
+                <th className="border-r border-[var(--admin-border)] p-2.5 text-right">
+                  Platform ₹
+                </th>
+                <th className="border-r border-[var(--admin-border)] p-2.5 text-right">
+                  Our Price ₹
+                </th>
+                <th className="border-r border-[var(--admin-border)] p-2.5 text-right">
+                  Profit
+                </th>
+                <th className="border-r border-[var(--admin-border)] p-2.5">
+                  Checked
+                </th>
+                <th className="border-r border-[var(--admin-border)] p-2.5">
+                  Status
+                </th>
                 <th className="p-2.5 text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--admin-border)]">
               {filteredDropship.length === 0 ? (
                 <tr>
-                  <td colSpan={12} className="p-8 text-center text-[var(--admin-muted)]">
+                  <td
+                    colSpan={12}
+                    className="p-8 text-center text-[var(--admin-muted)]"
+                  >
                     <Package className="mx-auto mb-2 h-6 w-6 opacity-40" />
                     No products in your Sourcing Sheet yet. Add one above!
                   </td>
@@ -1837,7 +1979,7 @@ export function DropshippingHub() {
                             <img
                               src={p.image || p.images?.[0]}
                               alt=""
-                              className="h-8 w-8 shrink-0 rounded-md border border-[var(--admin-border)] object-cover"
+                              className="h-8 w-8 shrink-0 rounded-md border border-[var(--admin-border)] object-contain"
                             />
                           )}
                           <div className="min-w-0">
@@ -1850,7 +1992,7 @@ export function DropshippingHub() {
                               )}
                               {p.showOnShelf && (
                                 <span className="rounded bg-emerald-500/15 px-1 text-[8px] font-bold text-emerald-500">
-                                  3D Shelf
+                                  New Launch
                                 </span>
                               )}
                               {p.model3dUrl && (
@@ -1866,7 +2008,18 @@ export function DropshippingHub() {
                         {p.productType || "Physical"}
                       </td>
                       <td className="border-r border-[var(--admin-border)] p-2.5 text-[var(--admin-muted)]">
-                        {categories[p.category || ""]?.name || p.category}
+                        <div>
+                          <p className="font-medium text-[var(--admin-text)]">
+                            {categories[p.category || ""]?.name ||
+                              findMainCategory(p.category)?.name ||
+                              p.category}
+                          </p>
+                          {p.subcategory && (
+                            <p className="text-[10px] text-[var(--admin-muted)]">
+                              → {p.subcategory}
+                            </p>
+                          )}
+                        </div>
                       </td>
                       <td className="border-r border-[var(--admin-border)] p-2.5 font-semibold">
                         <div className="flex items-center gap-1.5">
@@ -1907,7 +2060,9 @@ export function DropshippingHub() {
                           }`}
                         >
                           <RefreshCw className="h-2.5 w-2.5" />
-                          {checkedDays === null ? "Check" : `${checkedDays}d ago`}
+                          {checkedDays === null
+                            ? "Check"
+                            : `${checkedDays}d ago`}
                         </button>
                       </td>
                       <td className="border-r border-[var(--admin-border)] p-2.5">
