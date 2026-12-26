@@ -56,6 +56,7 @@ interface DropshipCategory {
 
 interface ProductVariant {
   label: string;
+  size?: string;
   price?: number;
   mrp?: number;
   stock: number;
@@ -140,9 +141,13 @@ const COLOR_SUGGESTIONS = [
   "Yellow",
   "Pink",
   "Maroon",
+  "Purple",
   "Gold",
   "Silver",
 ];
+
+const CLOTHING_SIZE_PRESETS = ["XS", "S", "M", "L", "XL", "XXL", "3XL", "Free Size"];
+const SHOE_SIZE_PRESETS = ["5", "6", "7", "8", "9", "10", "11"];
 
 const PRODUCT_TYPES = [
   "Physical",
@@ -174,11 +179,39 @@ function csvCell(val: unknown): string {
   return `"${String(val).replace(/"/g, '""')}"`;
 }
 
+function getVariantColor(v: ProductVariant): string {
+  return (v.color || "").trim();
+}
+
+function getVariantSize(v: ProductVariant): string {
+  if (v.size && v.size.trim()) return v.size.trim();
+  const raw = (v.label || "").trim();
+  const color = getVariantColor(v);
+  if (color && raw.includes("/")) {
+    const parts = raw
+      .split("/")
+      .map((p) => p.trim())
+      .filter(Boolean);
+    if (parts.length >= 2) {
+      if (parts[0].toLowerCase() === color.toLowerCase()) {
+        return parts.slice(1).join(" / ");
+      }
+      if (parts[parts.length - 1].toLowerCase() === color.toLowerCase()) {
+        return parts.slice(0, -1).join(" / ");
+      }
+    }
+  }
+  return raw;
+}
+
 function sanitizeVariant(v: ProductVariant): ProductVariant {
   const clean: ProductVariant = {
-    label: String(v.label || "").trim(),
+    label: String(v.label || v.size || "").trim(),
     stock: Number(v.stock) || 0,
   };
+  if (v.size && v.size.trim()) {
+    clean.size = v.size.trim();
+  }
   if (v.price !== undefined && Number(v.price) > 0) {
     clean.price = Number(v.price);
   }
@@ -309,10 +342,11 @@ export function DropshippingHub() {
   const [codAvailable, setCodAvailable] = useState(false);
   const [freeShipping, setFreeShipping] = useState(true);
 
-  // Enhanced Variants State (Colour + Size/Label + Price + MRP + Qty + Linked Photo)
+  // Big-Company Color × Size Matrix Variant Builder State
   const [variants, setVariants] = useState<ProductVariant[]>([]);
-  const [varLabel, setVarLabel] = useState("");
   const [varColor, setVarColor] = useState("");
+  const [selectedSizes, setSelectedSizes] = useState<string[]>([]);
+  const [customSizesText, setCustomSizesText] = useState("");
   const [varPrice, setVarPrice] = useState("");
   const [varMrp, setVarMrp] = useState("");
   const [varStock, setVarStock] = useState("10");
@@ -410,6 +444,40 @@ export function DropshippingHub() {
     });
     return Array.from(set);
   }, [dropshipProducts]);
+
+  // Group variants by Colour so admin edits cleanly (Black -> S, M, L, XL)
+  const variantGroups = useMemo(() => {
+    const map = new Map<
+      string,
+      {
+        key: string;
+        displayName: string;
+        isNoColor: boolean;
+        image?: string;
+        items: { variant: ProductVariant; index: number }[];
+      }
+    >();
+
+    variants.forEach((variant, index) => {
+      const col = getVariantColor(variant);
+      const key = col ? col.toLowerCase() : "__standard__";
+      const existing = map.get(key);
+      if (existing) {
+        existing.items.push({ variant, index });
+        if (!existing.image && variant.image) existing.image = variant.image;
+      } else {
+        map.set(key, {
+          key,
+          displayName: col || "Standard / General",
+          isNoColor: !col,
+          image: variant.image,
+          items: [{ variant, index }],
+        });
+      }
+    });
+
+    return Array.from(map.values());
+  }, [variants]);
 
   const summary = useMemo(() => {
     const live = dropshipProducts.filter((p) => p.active !== false).length;
@@ -573,22 +641,84 @@ export function DropshippingHub() {
     setImages((prev) => prev.filter((_, i) => i !== idx));
   };
 
-  const handleAddVariant = () => {
-    const clean = varLabel.trim();
-    if (!clean) return;
-    const nextVariant = sanitizeVariant({
-      label: clean,
-      color: varColor.trim() || undefined,
-      price: varPrice.trim() ? Number(varPrice) : undefined,
-      mrp: varMrp.trim() ? Number(varMrp) : undefined,
-      stock: Number(varStock) || 0,
-      image: varImage.trim() || undefined,
+  const togglePresetSize = (size: string) => {
+    setSelectedSizes((prev) =>
+      prev.includes(size) ? prev.filter((s) => s !== size) : [...prev, size]
+    );
+  };
+
+  // Pending sizes count (selected preset chips + comma-separated custom sizes)
+  const pendingSizes = useMemo(() => {
+    const customList = customSizesText
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const merged: string[] = [];
+    const seen = new Set<string>();
+    for (const s of [...selectedSizes, ...customList]) {
+      const k = s.toLowerCase();
+      if (!seen.has(k)) {
+        seen.add(k);
+        merged.push(s);
+      }
+    }
+    return merged;
+  }, [selectedSizes, customSizesText]);
+
+  const handleGenerateMatrixVariants = () => {
+    if (pendingSizes.length === 0) {
+      setError("Pick at least one size chip or type custom sizes (e.g. S, M, L).");
+      return;
+    }
+    setError("");
+    const colorClean = varColor.trim();
+    const batchPrice = varPrice.trim() ? Number(varPrice) : undefined;
+    const batchMrp = varMrp.trim() ? Number(varMrp) : undefined;
+    const batchStock = Number(varStock) || 0;
+    const batchImg = varImage.trim() || undefined;
+
+    setVariants((prev) => {
+      const existingKeys = new Set(
+        prev.map(
+          (v) =>
+            `${getVariantColor(v).toLowerCase()}::${getVariantSize(v).toLowerCase()}`
+        )
+      );
+      const nextToAdd: ProductVariant[] = [];
+      let skipped = 0;
+      for (const s of pendingSizes) {
+        const pairKey = `${colorClean.toLowerCase()}::${s.toLowerCase()}`;
+        if (existingKeys.has(pairKey)) {
+          skipped++;
+          continue;
+        }
+        existingKeys.add(pairKey);
+        nextToAdd.push(
+          sanitizeVariant({
+            label: s,
+            size: s,
+            color: colorClean || undefined,
+            price: batchPrice,
+            mrp: batchMrp,
+            stock: batchStock,
+            image: batchImg,
+          })
+        );
+      }
+      if (nextToAdd.length > 0) {
+        showToast(
+          `Added ${nextToAdd.length} variant(s)${
+            colorClean ? ` for ${colorClean}` : ""
+          }${skipped > 0 ? ` (${skipped} duplicate skipped)` : ""}!`
+        );
+      } else {
+        showToast("All selected Colour + Size combos already exist.");
+      }
+      return [...prev, ...nextToAdd];
     });
-    setVariants((prev) => [...prev, nextVariant]);
-    setVarLabel("");
-    setVarPrice("");
-    setVarMrp("");
-    setVarStock("10");
+
+    setSelectedSizes([]);
+    setCustomSizesText("");
   };
 
   const updateVariantField = (
@@ -597,6 +727,40 @@ export function DropshippingHub() {
   ) => {
     setVariants((prev) =>
       prev.map((v, i) => (i === idx ? sanitizeVariant({ ...v, ...patch }) : v))
+    );
+  };
+
+  const updateColorGroupPhoto = (groupKey: string, newImage: string) => {
+    setVariants((prev) =>
+      prev.map((v) => {
+        const col = getVariantColor(v);
+        const key = col ? col.toLowerCase() : "__standard__";
+        if (key !== groupKey) return v;
+        return sanitizeVariant({ ...v, image: newImage || undefined });
+      })
+    );
+  };
+
+  const applyPriceToGroup = (groupKey: string, priceVal: number) => {
+    if (!priceVal || priceVal <= 0) return;
+    setVariants((prev) =>
+      prev.map((v) => {
+        const col = getVariantColor(v);
+        const key = col ? col.toLowerCase() : "__standard__";
+        if (key !== groupKey) return v;
+        return sanitizeVariant({ ...v, price: priceVal });
+      })
+    );
+    showToast(`Applied ₹${priceVal} to all sizes in this colour!`);
+  };
+
+  const removeColorGroup = (groupKey: string) => {
+    setVariants((prev) =>
+      prev.filter((v) => {
+        const col = getVariantColor(v);
+        const key = col ? col.toLowerCase() : "__standard__";
+        return key !== groupKey;
+      })
     );
   };
 
@@ -740,8 +904,9 @@ export function DropshippingHub() {
     setCodAvailable(false);
     setFreeShipping(true);
     setVariants([]);
-    setVarLabel("");
     setVarColor("");
+    setSelectedSizes([]);
+    setCustomSizesText("");
     setVarPrice("");
     setVarMrp("");
     setVarStock("10");
@@ -780,7 +945,7 @@ export function DropshippingHub() {
         "0"
       )}`;
       const cleanVariants = variants
-        .filter((v) => v.label && v.label.trim())
+        .filter((v) => (v.label || v.size || "").trim())
         .map(sanitizeVariant);
 
       const payload = {
@@ -892,6 +1057,10 @@ export function DropshippingHub() {
     setCodAvailable(Boolean(p.codAvailable));
     setFreeShipping(p.freeShipping !== false);
     setVariants(Array.isArray(p.variants) ? p.variants.map(sanitizeVariant) : []);
+    setVarColor("");
+    setSelectedSizes([]);
+    setCustomSizesText("");
+    setVarImage("");
     setHighlightsText(Array.isArray(p.highlights) ? p.highlights.join("\n") : "");
     setInTheBox(p.inTheBox || "");
     setDescription(p.description || "");
@@ -1224,7 +1393,7 @@ export function DropshippingHub() {
               {editingId ? "Edit Product Listing" : "Add New Catalog Product"}
             </h3>
             <p className="text-[11px] text-[var(--admin-muted)]">
-              Complete A-to-Z listing with unlimited image upload, cascading Main → Subcategory, colour/size variants with separate price &amp; photo, 3D model (.glb) &amp; private sourcing note. Customers only see{" "}
+              Complete A-to-Z listing with unlimited image upload, cascading Main → Subcategory, bulk Colour × Size variant matrix, 3D model (.glb) &amp; private sourcing note. Customers only see{" "}
               <strong>LENKA STORES</strong>.
             </p>
           </div>
@@ -1624,30 +1793,26 @@ export function DropshippingHub() {
           </div>
         </div>
 
-        {/* UPGRADED FLIPKART/AMAZON-STYLE VARIANTS (Colour + Size + Price + MRP + Qty + Photo) */}
-        <div className="space-y-3 rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface-2)]/60 p-4">
+        {/* BIG-COMPANY COLOR × SIZE MATRIX VARIANT BUILDER */}
+        <div className="space-y-4 rounded-2xl border border-[var(--admin-border)] bg-[var(--admin-surface-2)]/50 p-4 sm:p-5">
           <div>
-            <p className="text-xs font-bold">
-              Variants — Colour, Size, Separate Price &amp; Linked Photo
+            <p className="text-sm font-bold">
+              Variants — Bulk Colour × Size Matrix (Pro Builder)
             </p>
             <p className="text-[11px] text-[var(--admin-muted)]">
-              Add each Size/Colour with its own Price (₹), Stock, and click an uploaded photo below to switch the gallery automatically when shoppers pick it.
+              Pick a <strong>Colour</strong> once, link its <strong>Photo</strong> once, select multiple <strong>Sizes</strong> below, and generate all combinations in one click. Fine-tune any individual Price/MRP/Stock inside the grouped cards below.
             </p>
           </div>
 
-          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-6">
-            <input
-              value={varLabel}
-              onChange={(e) => setVarLabel(e.target.value)}
-              placeholder="Size / Option (e.g. Size-7)"
-              className={`${inputCls} lg:col-span-2`}
-            />
+          {/* Step 1: Colour + Price + MRP + Stock */}
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <div>
+              <label className={labelCls}>1. Colour (Optional)</label>
               <input
                 list="color-presets"
                 value={varColor}
                 onChange={(e) => setVarColor(e.target.value)}
-                placeholder="Colour (e.g. Black)"
+                placeholder="e.g. Black, Maroon, Purple"
                 className={inputCls}
               />
               <datalist id="color-presets">
@@ -1656,46 +1821,46 @@ export function DropshippingHub() {
                 ))}
               </datalist>
             </div>
-            <input
-              type="number"
-              min="0"
-              value={varPrice}
-              onChange={(e) => setVarPrice(e.target.value)}
-              placeholder="Price ₹"
-              className={inputCls}
-            />
-            <input
-              type="number"
-              min="0"
-              value={varMrp}
-              onChange={(e) => setVarMrp(e.target.value)}
-              placeholder="MRP ₹ (opt)"
-              className={inputCls}
-            />
-            <div className="flex gap-2">
+            <div>
+              <label className={labelCls}>Default Price (₹)</label>
+              <input
+                type="number"
+                min="0"
+                value={varPrice}
+                onChange={(e) => setVarPrice(e.target.value)}
+                placeholder={sellingPrice ? `Base ₹${sellingPrice}` : "e.g. 999"}
+                className={inputCls}
+              />
+            </div>
+            <div>
+              <label className={labelCls}>Default MRP (₹ Opt)</label>
+              <input
+                type="number"
+                min="0"
+                value={varMrp}
+                onChange={(e) => setVarMrp(e.target.value)}
+                placeholder={comparePrice ? `Base ₹${comparePrice}` : "e.g. 1499"}
+                className={inputCls}
+              />
+            </div>
+            <div>
+              <label className={labelCls}>Default Stock Qty</label>
               <input
                 type="number"
                 min="0"
                 value={varStock}
                 onChange={(e) => setVarStock(e.target.value)}
-                placeholder="Qty"
+                placeholder="10"
                 className={inputCls}
               />
-              <button
-                type="button"
-                onClick={handleAddVariant}
-                className="shrink-0 cursor-pointer rounded-xl bg-[var(--admin-accent)] px-3.5 text-xs font-bold text-[var(--admin-accent-text)]"
-              >
-                + Add
-              </button>
             </div>
           </div>
 
-          {/* One-Click Photo Picker for the New Variant */}
+          {/* One-Click Colour Photo Picker */}
           {images.length > 0 && (
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--admin-muted)]">
-                Link Photo (Optional):
+                Link Photo for {varColor.trim() || "this batch"}:
               </span>
               {images.map((img, i) => {
                 const selected = varImage === img;
@@ -1704,7 +1869,7 @@ export function DropshippingHub() {
                     key={i}
                     type="button"
                     onClick={() => setVarImage(selected ? "" : img)}
-                    className={`h-9 w-9 cursor-pointer overflow-hidden rounded-lg border-2 bg-[var(--admin-surface)] p-0.5 transition ${
+                    className={`h-11 w-11 cursor-pointer overflow-hidden rounded-xl border-2 bg-[var(--admin-surface)] p-0.5 transition ${
                       selected
                         ? "border-emerald-500 ring-2 ring-emerald-500/40"
                         : "border-[var(--admin-border)] opacity-75 hover:opacity-100"
@@ -1714,7 +1879,7 @@ export function DropshippingHub() {
                     <img
                       src={img}
                       alt=""
-                      className="h-full w-full object-contain"
+                      className="h-full w-full rounded-lg object-contain"
                     />
                   </button>
                 );
@@ -1727,112 +1892,271 @@ export function DropshippingHub() {
             </div>
           )}
 
-          {/* Added Variants Cards (with inline price / stock / photo tweak) */}
-          {variants.length > 0 && (
-            <div className="grid gap-2 pt-1 sm:grid-cols-2 lg:grid-cols-3">
-              {variants.map((v, i) => (
-                <div
-                  key={i}
-                  className="flex flex-col gap-2 rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface)] p-2.5 text-xs"
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex min-w-0 items-center gap-2">
-                      {v.image ? (
-                        <img
-                          src={v.image}
-                          alt=""
-                          className="h-9 w-9 shrink-0 rounded-lg border border-[var(--admin-border)] object-contain p-0.5"
-                        />
-                      ) : (
-                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-dashed border-[var(--admin-border)] text-[9px] text-[var(--admin-muted)]">
-                          No img
+          {/* Step 2: Multi-Select Sizes (Clothing + Footwear + Custom Comma-Separated) */}
+          <div className="space-y-2.5 rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface)] p-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className={labelCls}>
+                2. Select Multiple Sizes (Click chips to toggle)
+              </span>
+              {pendingSizes.length > 0 && (
+                <span className="text-[10px] font-bold text-emerald-500">
+                  {pendingSizes.length} selected: {pendingSizes.join(", ")}
+                </span>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="mr-1 text-[10px] font-semibold text-[var(--admin-muted)]">
+                Clothing:
+              </span>
+              {CLOTHING_SIZE_PRESETS.map((sz) => {
+                const active = selectedSizes.includes(sz);
+                return (
+                  <button
+                    key={sz}
+                    type="button"
+                    onClick={() => togglePresetSize(sz)}
+                    className={`cursor-pointer rounded-full border px-3 py-1 text-[11px] font-bold transition ${
+                      active
+                        ? "border-emerald-500 bg-emerald-500 text-white"
+                        : "border-[var(--admin-border)] bg-[var(--admin-surface-2)] text-[var(--admin-text)] hover:border-[var(--admin-accent)]"
+                    }`}
+                  >
+                    {sz}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="mr-1 text-[10px] font-semibold text-[var(--admin-muted)]">
+                Footwear:
+              </span>
+              {SHOE_SIZE_PRESETS.map((sz) => {
+                const active = selectedSizes.includes(sz);
+                return (
+                  <button
+                    key={sz}
+                    type="button"
+                    onClick={() => togglePresetSize(sz)}
+                    className={`cursor-pointer rounded-full border px-3 py-1 text-[11px] font-bold transition ${
+                      active
+                        ? "border-emerald-500 bg-emerald-500 text-white"
+                        : "border-[var(--admin-border)] bg-[var(--admin-surface-2)] text-[var(--admin-text)] hover:border-[var(--admin-accent)]"
+                    }`}
+                  >
+                    {sz}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex flex-col gap-2 pt-1 sm:flex-row sm:items-center">
+              <input
+                value={customSizesText}
+                onChange={(e) => setCustomSizesText(e.target.value)}
+                placeholder="Custom sizes (comma-separated, e.g. 28, 30, 32 or 128GB, 256GB)"
+                className={`${inputCls} flex-1`}
+              />
+              <button
+                type="button"
+                onClick={handleGenerateMatrixVariants}
+                className="inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-[var(--admin-accent)] px-5 py-2.5 text-xs font-bold text-[var(--admin-accent-text)] transition hover:opacity-90"
+              >
+                <Plus className="h-4 w-4" />
+                {pendingSizes.length > 0
+                  ? `Generate ${pendingSizes.length} ${
+                      varColor.trim() ? `${varColor.trim()} ` : ""
+                    }Variant${pendingSizes.length > 1 ? "s" : ""}`
+                  : "Generate Variants"}
+              </button>
+            </div>
+          </div>
+
+          {/* Step 3: Clean Grouped-by-Colour Cards */}
+          {variantGroups.length > 0 && (
+            <div className="space-y-3 pt-1">
+              <div className="flex items-center justify-between">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--admin-muted)]">
+                  Saved Matrix: {variantGroups.length} Colour Group(s) ·{" "}
+                  {variants.length} Total Variant(s)
+                </p>
+              </div>
+
+              <div className="grid gap-3">
+                {variantGroups.map((group) => {
+                  const firstPrice = group.items.find(
+                    (it) => Number(it.variant.price) > 0
+                  )?.variant.price;
+                  return (
+                    <div
+                      key={group.key}
+                      className="overflow-hidden rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface)]"
+                    >
+                      {/* Colour Group Header */}
+                      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--admin-border)] bg-[var(--admin-surface-2)]/70 px-3.5 py-2.5">
+                        <div className="flex items-center gap-2.5">
+                          {group.image ? (
+                            <img
+                              src={group.image}
+                              alt={group.displayName}
+                              className="h-10 w-10 rounded-lg border border-[var(--admin-border)] bg-[var(--admin-surface)] object-contain p-0.5"
+                            />
+                          ) : (
+                            <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-dashed border-[var(--admin-border)] text-[9px] text-[var(--admin-muted)]">
+                              No img
+                            </div>
+                          )}
+                          <div>
+                            <p className="text-xs font-bold">
+                              {group.displayName}
+                            </p>
+                            <p className="text-[10px] text-[var(--admin-muted)]">
+                              {group.items.length} size
+                              {group.items.length > 1 ? "s" : ""}
+                            </p>
+                          </div>
                         </div>
-                      )}
-                      <div className="min-w-0">
-                        <p className="truncate font-bold">{v.label}</p>
-                        <p className="truncate text-[10px] text-[var(--admin-muted)]">
-                          {v.color ? `${v.color} · ` : ""}
-                          Qty {v.stock}
-                        </p>
+
+                        <div className="flex flex-wrap items-center gap-2">
+                          {images.length > 0 && (
+                            <div className="flex items-center gap-1">
+                              {images.map((img, imgIdx) => (
+                                <button
+                                  key={imgIdx}
+                                  type="button"
+                                  onClick={() =>
+                                    updateColorGroupPhoto(
+                                      group.key,
+                                      group.image === img ? "" : img
+                                    )
+                                  }
+                                  className={`h-7 w-7 cursor-pointer overflow-hidden rounded-md border bg-[var(--admin-surface)] ${
+                                    group.image === img
+                                      ? "border-emerald-500 ring-1 ring-emerald-500"
+                                      : "border-[var(--admin-border)] opacity-60 hover:opacity-100"
+                                  }`}
+                                  title="Set photo for ALL sizes in this colour"
+                                >
+                                  <img
+                                    src={img}
+                                    alt=""
+                                    className="h-full w-full object-contain"
+                                  />
+                                </button>
+                              ))}
+                            </div>
+                          )}
+
+                          {group.items.length > 1 &&
+                            Number(firstPrice) > 0 && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  applyPriceToGroup(
+                                    group.key,
+                                    Number(firstPrice)
+                                  )
+                                }
+                                className="cursor-pointer rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1 text-[10px] font-bold text-emerald-500 hover:bg-emerald-500/20"
+                              >
+                                Copy ₹{firstPrice} to all
+                              </button>
+                            )}
+
+                          <button
+                            type="button"
+                            onClick={() => removeColorGroup(group.key)}
+                            className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-rose-500/30 px-2.5 py-1 text-[10px] font-bold text-rose-500 hover:bg-rose-500/10"
+                          >
+                            <Trash2 className="h-3 w-3" /> Delete Colour
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Clean Size Rows Table */}
+                      <div className="overflow-x-auto">
+                        <table className="w-full min-w-[460px] text-left text-xs">
+                          <thead className="border-b border-[var(--admin-border)] text-[10px] font-bold uppercase tracking-wider text-[var(--admin-muted)]">
+                            <tr>
+                              <th className="px-3.5 py-2">Size / Option</th>
+                              <th className="px-3 py-2">Price (₹)</th>
+                              <th className="px-3 py-2">MRP (₹ Opt)</th>
+                              <th className="px-3 py-2">Stock Qty</th>
+                              <th className="w-12 px-3 py-2 text-right">Del</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-[var(--admin-border)]/70">
+                            {group.items.map(({ variant: v, index: idx }) => (
+                              <tr key={idx}>
+                                <td className="px-3.5 py-2 font-bold">
+                                  {getVariantSize(v)}
+                                </td>
+                                <td className="px-3 py-1.5">
+                                  <input
+                                    type="number"
+                                    min="0"
+                                    value={v.price ?? ""}
+                                    onChange={(e) =>
+                                      updateVariantField(idx, {
+                                        price: e.target.value
+                                          ? Number(e.target.value)
+                                          : undefined,
+                                      })
+                                    }
+                                    placeholder={sellingPrice || "Base"}
+                                    className="w-28 rounded-lg border border-[var(--admin-border)] bg-[var(--admin-surface-2)] px-2.5 py-1.5 text-xs font-bold text-emerald-500 outline-none focus:border-[var(--admin-accent)]"
+                                  />
+                                </td>
+                                <td className="px-3 py-1.5">
+                                  <input
+                                    type="number"
+                                    min="0"
+                                    value={v.mrp ?? ""}
+                                    onChange={(e) =>
+                                      updateVariantField(idx, {
+                                        mrp: e.target.value
+                                          ? Number(e.target.value)
+                                          : undefined,
+                                      })
+                                    }
+                                    placeholder={comparePrice || "Base"}
+                                    className="w-28 rounded-lg border border-[var(--admin-border)] bg-[var(--admin-surface-2)] px-2.5 py-1.5 text-xs outline-none focus:border-[var(--admin-accent)]"
+                                  />
+                                </td>
+                                <td className="px-3 py-1.5">
+                                  <input
+                                    type="number"
+                                    min="0"
+                                    value={v.stock}
+                                    onChange={(e) =>
+                                      updateVariantField(idx, {
+                                        stock: Number(e.target.value) || 0,
+                                      })
+                                    }
+                                    placeholder="0"
+                                    className="w-24 rounded-lg border border-[var(--admin-border)] bg-[var(--admin-surface-2)] px-2.5 py-1.5 text-xs font-semibold outline-none focus:border-[var(--admin-accent)]"
+                                  />
+                                </td>
+                                <td className="px-3 py-1.5 text-right">
+                                  <button
+                                    type="button"
+                                    onClick={() => removeVariant(idx)}
+                                    className="cursor-pointer rounded-md p-1.5 text-rose-500 hover:bg-rose-500/10"
+                                    title="Remove size"
+                                  >
+                                    <X className="h-3.5 w-3.5" />
+                                  </button>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => removeVariant(i)}
-                      className="cursor-pointer rounded-md p-1 text-rose-500 hover:bg-rose-500/10"
-                      title="Remove variant"
-                    >
-                      <X className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-
-                  <div className="grid grid-cols-3 gap-1.5">
-                    <input
-                      type="number"
-                      min="0"
-                      value={v.price ?? ""}
-                      onChange={(e) =>
-                        updateVariantField(i, {
-                          price: e.target.value ? Number(e.target.value) : undefined,
-                        })
-                      }
-                      placeholder="Price ₹"
-                      className="rounded-lg border border-[var(--admin-border)] bg-[var(--admin-surface-2)] px-2 py-1 text-[11px] font-bold text-emerald-500 outline-none"
-                    />
-                    <input
-                      type="text"
-                      value={v.color ?? ""}
-                      onChange={(e) =>
-                        updateVariantField(i, {
-                          color: e.target.value || undefined,
-                        })
-                      }
-                      placeholder="Colour"
-                      className="rounded-lg border border-[var(--admin-border)] bg-[var(--admin-surface-2)] px-2 py-1 text-[11px] outline-none"
-                    />
-                    <input
-                      type="number"
-                      min="0"
-                      value={v.stock}
-                      onChange={(e) =>
-                        updateVariantField(i, {
-                          stock: Number(e.target.value) || 0,
-                        })
-                      }
-                      placeholder="Qty"
-                      className="rounded-lg border border-[var(--admin-border)] bg-[var(--admin-surface-2)] px-2 py-1 text-[11px] outline-none"
-                    />
-                  </div>
-
-                  {images.length > 0 && (
-                    <div className="flex items-center gap-1 overflow-x-auto">
-                      {images.map((img, imgIdx) => (
-                        <button
-                          key={imgIdx}
-                          type="button"
-                          onClick={() =>
-                            updateVariantField(i, {
-                              image: v.image === img ? undefined : img,
-                            })
-                          }
-                          className={`h-6 w-6 shrink-0 cursor-pointer overflow-hidden rounded border bg-[var(--admin-surface-2)] ${
-                            v.image === img
-                              ? "border-emerald-500 ring-1 ring-emerald-500"
-                              : "border-[var(--admin-border)] opacity-60 hover:opacity-100"
-                          }`}
-                          title="Assign photo"
-                        >
-                          <img
-                            src={img}
-                            alt=""
-                            className="h-full w-full object-contain"
-                          />
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              ))}
+                  );
+                })}
+              </div>
             </div>
           )}
         </div>
