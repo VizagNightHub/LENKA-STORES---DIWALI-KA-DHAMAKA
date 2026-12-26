@@ -24,10 +24,12 @@ import {
   EyeOff,
   FolderPlus,
   ImagePlus,
+  Layers,
   MessageSquare,
   Package,
   Pencil,
   Plus,
+  RefreshCw,
   Search,
   Star,
   Trash2,
@@ -36,6 +38,12 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ProductReviewsModal } from "@/components/product/ProductReviewsModal";
+import {
+  MASTER_CATEGORIES,
+  findMainCategory,
+  getSubcategoriesFor,
+  slugifyCategory,
+} from "@/data/masterCategories";
 import { SUBCATEGORIES } from "@/data/subcategories";
 import { adminDb } from "@/lib/firebase";
 
@@ -150,6 +158,25 @@ const RETURN_OPTIONS = [
 ];
 const GST_OPTIONS = [0, 5, 12, 18, 28];
 
+async function uploadImageToCloudinary(file: File): Promise<string> {
+  const formData = new FormData();
+  formData.append("file", file);
+  formData.append("upload_preset", CLOUDINARY_UPLOAD_PRESET);
+
+  const res = await fetch(
+    `https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD_NAME}/image/upload`,
+    { method: "POST", body: formData }
+  );
+  const data = (await res.json()) as {
+    secure_url?: string;
+    error?: { message?: string };
+  };
+  if (res.ok && data.secure_url) {
+    return data.secure_url;
+  }
+  throw new Error(data.error?.message || "Cloudinary image upload failed.");
+}
+
 function compressPhoto(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -203,6 +230,7 @@ export const CatalogManager = () => {
   const [newCatTitle, setNewCatTitle] = useState("");
   const [newCatIcon, setNewCatIcon] = useState("");
   const [catSaving, setCatSaving] = useState(false);
+  const [loadingMaster, setLoadingMaster] = useState(false);
   const [catError, setCatError] = useState("");
   const [toast, setToast] = useState("");
 
@@ -234,6 +262,7 @@ export const CatalogManager = () => {
   const [isActive, setIsActive] = useState(true);
 
   const [images, setImages] = useState<string[]>([]);
+  const [uploadingImgs, setUploadingImgs] = useState(false);
   const [urlToAdd, setUrlToAdd] = useState("");
   const [model3dUrl, setModel3dUrl] = useState("");
   const [modelUploading, setModelUploading] = useState(false);
@@ -263,7 +292,10 @@ export const CatalogManager = () => {
   };
 
   useEffect(() => {
-    const q1 = query(collection(adminDb, "products"), orderBy("createdAt", "desc"));
+    const q1 = query(
+      collection(adminDb, "products"),
+      orderBy("createdAt", "desc")
+    );
     const unsub1 = onSnapshot(q1, (snap) => {
       const normalOnly = snap.docs
         .map((d) => ({
@@ -271,7 +303,8 @@ export const CatalogManager = () => {
           ...(d.data() as Omit<LiveProduct, "id">),
         }))
         .filter(
-          (p) => String(p.fulfillmentType || "NORMAL").toUpperCase() !== "DROPSHIP"
+          (p) =>
+            String(p.fulfillmentType || "NORMAL").toUpperCase() !== "DROPSHIP"
         );
       setProducts(normalOnly);
     });
@@ -295,9 +328,7 @@ export const CatalogManager = () => {
     const unsub3 = onSnapshot(
       collection(adminDb, "orders"),
       (snap) => {
-        setOrdersData(
-          snap.docs.map((d) => d.data() as OrderSummaryDoc)
-        );
+        setOrdersData(snap.docs.map((d) => d.data() as OrderSummaryDoc));
       },
       () => {
         // Ignore listener error
@@ -339,6 +370,27 @@ export const CatalogManager = () => {
     return Array.from(map.values());
   }, [categoryDocs]);
 
+  const formCategoryOptions = useMemo(() => {
+    const map = new Map<string, { slug: string; label: string; hidden?: boolean }>();
+    for (const c of managedCategories) {
+      map.set(c.slug, {
+        slug: c.slug,
+        label: c.icon ? `${c.icon} ${c.label}` : c.label,
+        hidden: !c.active,
+      });
+    }
+    for (const m of MASTER_CATEGORIES) {
+      if (!map.has(m.slug)) {
+        map.set(m.slug, {
+          slug: m.slug,
+          label: `${m.icon} ${m.name}`,
+          hidden: false,
+        });
+      }
+    }
+    return Array.from(map.values());
+  }, [managedCategories]);
+
   const allCategorySlugs = useMemo(
     () =>
       Array.from(
@@ -352,6 +404,7 @@ export const CatalogManager = () => {
 
   const getCategoryLabel = (slug: string) =>
     managedCategories.find((c) => c.slug === slug)?.label ||
+    findMainCategory(slug)?.name ||
     slug.replace(/-/g, " ").replace(/\b\w/g, (m) => m.toUpperCase());
 
   const clearCatCache = () => {
@@ -359,6 +412,42 @@ export const CatalogManager = () => {
       sessionStorage.removeItem("lenka_categories_config");
     } catch {
       // Ignore storage error
+    }
+  };
+
+  const handleLoadMasterCategories = async () => {
+    setCatError("");
+    setLoadingMaster(true);
+    try {
+      const itemsToMerge: Record<string, CategoryDocEntry> = {};
+      MASTER_CATEGORIES.forEach((cat) => {
+        if (!categoryDocs[cat.slug]) {
+          itemsToMerge[cat.slug] = {
+            slug: cat.slug,
+            title: cat.name,
+            href: `/shop?cat=${cat.slug}`,
+            icon: cat.icon,
+            active: true,
+          };
+        }
+      });
+      if (Object.keys(itemsToMerge).length > 0) {
+        await setDoc(
+          doc(adminDb, "stats", "categories"),
+          { items: itemsToMerge, updatedAt: serverTimestamp() },
+          { merge: true }
+        );
+        clearCatCache();
+      }
+      flash("All 12 Master E-Commerce Categories loaded!");
+    } catch (err) {
+      setCatError(
+        err instanceof Error
+          ? `Could not load master categories: ${err.message}`
+          : "Could not load master categories."
+      );
+    } finally {
+      setLoadingMaster(false);
     }
   };
 
@@ -408,11 +497,7 @@ export const CatalogManager = () => {
     setCatError("");
     const title = newCatTitle.trim();
     if (!title) return;
-    const slug =
-      title
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, "-")
-        .replace(/^-|-$/g, "") || "custom-category";
+    const slug = slugifyCategory(title) || "custom-category";
 
     setCatSaving(true);
     try {
@@ -504,7 +589,7 @@ export const CatalogManager = () => {
 
   const startEdit = (p: LiveProduct) => {
     setEditingId(p.id);
-    const isKnown = managedCategories.some((c) => c.slug === p.category);
+    const isKnown = formCategoryOptions.some((c) => c.slug === p.category);
     if (isKnown) {
       setCategory(p.category);
       setCustomCategoryName("");
@@ -611,18 +696,29 @@ export const CatalogManager = () => {
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []);
     if (files.length === 0) return;
-    const remaining = Math.max(0, 6 - images.length);
-    if (remaining === 0) return;
-    const compressed = await Promise.all(
-      files.slice(0, remaining).map(compressPhoto)
-    );
-    setImages((prev) => [...prev, ...compressed].slice(0, 6));
-    if (fileInputRef.current) fileInputRef.current.value = "";
+    setUploadingImgs(true);
+    try {
+      const uploadedUrls: string[] = [];
+      for (const file of files) {
+        try {
+          const url = await uploadImageToCloudinary(file);
+          uploadedUrls.push(url);
+        } catch {
+          const dataUrl = await compressPhoto(file);
+          uploadedUrls.push(dataUrl);
+        }
+      }
+      setImages((prev) => [...prev, ...uploadedUrls]);
+      flash(`${uploadedUrls.length} photo(s) uploaded!`);
+    } finally {
+      setUploadingImgs(false);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    }
   };
 
   const handleAddImageUrl = () => {
     const clean = urlToAdd.trim();
-    if (!clean || images.length >= 6) return;
+    if (!clean) return;
     setImages((prev) => [...prev, clean]);
     setUrlToAdd("");
   };
@@ -702,15 +798,11 @@ export const CatalogManager = () => {
 
   const handleSaveProduct = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim() || !price || modelUploading) return;
+    if (!name.trim() || !price || modelUploading || uploadingImgs) return;
 
     const finalCategory =
       category === "__custom__"
-        ? customCategoryName
-            .trim()
-            .toLowerCase()
-            .replace(/[^a-z0-9]+/g, "-")
-            .replace(/^-|-$/g, "") || "custom"
+        ? slugifyCategory(customCategoryName) || "custom"
         : category;
 
     setSaving(true);
@@ -772,7 +864,13 @@ export const CatalogManager = () => {
     }
   };
 
-  const subOptions = SUBCATEGORIES[category] || [];
+  const masterSubOptions = getSubcategoriesFor(category);
+  const legacySubOptions = SUBCATEGORIES[category] || [];
+  const subOptions =
+    masterSubOptions.length > 0
+      ? masterSubOptions.map((s) => ({ slug: s.slug, label: s.name }))
+      : legacySubOptions;
+
   const formPrice = Number(price) || 0;
   const formMrp = Number(mrp) || 0;
   const formDiscount =
@@ -838,7 +936,6 @@ export const CatalogManager = () => {
       graphFilter === "all"
         ? stockMetrics
         : stockMetrics.filter((r) => r.product.category === graphFilter);
-    // Low stock rows float to the top so admin spots them immediately
     return [...base].sort((a, b) => {
       if (a.isLow !== b.isLow) return a.isLow ? -1 : 1;
       return a.left - b.left;
@@ -903,7 +1000,8 @@ export const CatalogManager = () => {
       !q ||
       p.name.toLowerCase().includes(q) ||
       (p.sku || "").toLowerCase().includes(q) ||
-      (p.category || "").toLowerCase().includes(q);
+      (p.category || "").toLowerCase().includes(q) ||
+      (p.subcategory || "").toLowerCase().includes(q);
     return matchCat && matchSearch;
   });
 
@@ -923,14 +1021,25 @@ export const CatalogManager = () => {
 
       {/* 1. Storefront Categories Visibility (ON/OFF) & Add New Category */}
       <div className="space-y-4 rounded-2xl border border-[var(--admin-border)] bg-[var(--admin-surface)] p-5">
-        <div>
-          <h2 className="flex items-center gap-2 text-sm font-bold">
-            <FolderPlus className="h-4 w-4 text-[var(--admin-accent)]" />
-            Storefront Categories (Show / Hide &amp; Add New)
-          </h2>
-          <p className="text-[11px] text-[var(--admin-muted)]">
-            Turn any category OFF to hide it from the main website &amp; Shop page. Turn ON to show it again.
-          </p>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="flex items-center gap-2 text-sm font-bold">
+              <FolderPlus className="h-4 w-4 text-[var(--admin-accent)]" />
+              Storefront Categories (Show / Hide &amp; Master Tree)
+            </h2>
+            <p className="text-[11px] text-[var(--admin-muted)]">
+              Turn any category OFF to hide it, or load all 12 Flipkart/Amazon-style departments in one click.
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={loadingMaster}
+            onClick={handleLoadMasterCategories}
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-3.5 py-2 text-xs font-bold text-emerald-500 transition hover:bg-emerald-500/25 disabled:opacity-50"
+          >
+            <Layers className="h-3.5 w-3.5" />
+            {loadingMaster ? "Loading..." : "Load All 12 Master Categories"}
+          </button>
         </div>
 
         {catError && (
@@ -1091,7 +1200,6 @@ export const CatalogManager = () => {
           </div>
         </div>
 
-        {/* Excel-Style Compact Table (Top 8 Rows) */}
         <div className="overflow-x-auto rounded-xl border border-[var(--admin-border)]">
           <table className="w-full text-left text-xs">
             <thead>
@@ -1199,7 +1307,7 @@ export const CatalogManager = () => {
               {editingId ? "Edit Product" : "Add New Product (Own Stock & 3D)"}
             </h2>
             <p className="text-[11px] text-[var(--admin-muted)]">
-              Clean A-to-Z listing with multi-image upload, 3D model (.glb), variants &amp; shelf controls.
+              Clean A-to-Z listing with unlimited photos, cascading Main → Subcategory, 3D model (.glb), variants &amp; shelf controls.
             </p>
           </div>
           {editingId && (
@@ -1213,19 +1321,26 @@ export const CatalogManager = () => {
           )}
         </div>
 
-        {/* Multi-Image Uploader */}
+        {/* Unlimited Multi-Image Uploader */}
         <div className="space-y-2.5">
           <label className={labelCls}>
-            Product Photos ({images.length}/6) — First image is Cover / 3D Book Photo
+            Product Photos ({images.length}) — Unlimited · First image is Cover / Shelf Photo
           </label>
           <div className="grid gap-2.5 sm:grid-cols-2">
             <button
               type="button"
+              disabled={uploadingImgs}
               onClick={() => fileInputRef.current?.click()}
-              className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border-2 border-dashed border-[var(--admin-border-strong)] bg-[var(--admin-surface-2)] px-4 py-3.5 text-xs font-bold transition hover:border-[var(--admin-accent)]"
+              className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border-2 border-dashed border-[var(--admin-border-strong)] bg-[var(--admin-surface-2)] px-4 py-3.5 text-xs font-bold transition hover:border-[var(--admin-accent)] disabled:opacity-50"
             >
-              <Upload className="h-4 w-4 text-[var(--admin-accent)]" />
-              Upload 1 or More Photos from Device
+              {uploadingImgs ? (
+                <RefreshCw className="h-4 w-4 animate-spin" />
+              ) : (
+                <Upload className="h-4 w-4 text-[var(--admin-accent)]" />
+              )}
+              {uploadingImgs
+                ? "Uploading Photos..."
+                : "Upload Photos from Device (No Limit)"}
             </button>
             <input
               ref={fileInputRef}
@@ -1257,7 +1372,7 @@ export const CatalogManager = () => {
               {images.map((src, idx) => (
                 <div
                   key={idx}
-                  className={`group relative h-20 w-20 overflow-hidden rounded-xl border-2 ${
+                  className={`group relative h-20 w-20 overflow-hidden rounded-xl border-2 bg-[var(--admin-surface-2)] p-0.5 ${
                     idx === 0
                       ? "border-emerald-500"
                       : "border-[var(--admin-border)]"
@@ -1266,7 +1381,7 @@ export const CatalogManager = () => {
                   <img
                     src={src}
                     alt=""
-                    className="h-full w-full object-cover"
+                    className="h-full w-full rounded-lg object-contain"
                   />
                   {idx === 0 ? (
                     <span className="absolute bottom-1 left-1 inline-flex items-center gap-0.5 rounded bg-emerald-500 px-1.5 py-0.5 text-[8px] font-bold text-white">
@@ -1296,10 +1411,10 @@ export const CatalogManager = () => {
           )}
         </div>
 
-        {/* Category, Subcategory, Name, Tagline */}
+        {/* Cascading Main Category -> Subcategory, Brand, SKU */}
         <div className="grid gap-3 border-t border-[var(--admin-border)] pt-4 sm:grid-cols-4">
           <div>
-            <label className={labelCls}>Category</label>
+            <label className={labelCls}>Main Category</label>
             <select
               value={category}
               onChange={(e) => {
@@ -1308,9 +1423,9 @@ export const CatalogManager = () => {
               }}
               className={inputCls}
             >
-              {managedCategories.map((c) => (
+              {formCategoryOptions.map((c) => (
                 <option key={c.slug} value={c.slug}>
-                  {c.label} {!c.active ? "(Hidden)" : ""}
+                  {c.label} {c.hidden ? "(Hidden)" : ""}
                 </option>
               ))}
               <option value="__custom__">+ Custom Category...</option>
@@ -1335,7 +1450,7 @@ export const CatalogManager = () => {
                 onChange={(e) => setSubcategory(e.target.value)}
                 className={inputCls}
               >
-                <option value="">Select Subcategory</option>
+                <option value="">General / All</option>
                 {subOptions.map((sub) => (
                   <option key={sub.slug} value={sub.slug}>
                     {sub.label}
@@ -1343,7 +1458,17 @@ export const CatalogManager = () => {
                 ))}
               </select>
             </div>
-          ) : null}
+          ) : (
+            <div>
+              <label className={labelCls}>Subcategory</label>
+              <input
+                value={subcategory}
+                onChange={(e) => setSubcategory(e.target.value)}
+                placeholder="Optional subcategory"
+                className={inputCls}
+              />
+            </div>
+          )}
           <div>
             <label className={labelCls}>Brand</label>
             <input
@@ -1664,8 +1789,8 @@ export const CatalogManager = () => {
                 {modelUploading
                   ? `Uploading 3D Model... ${modelUploadPct}%`
                   : model3dUrl
-                    ? "Replace 3D Model (.glb)"
-                    : "Upload 3D Model (.glb, .fbx, .obj)"}
+                  ? "Replace 3D Model (.glb)"
+                  : "Upload 3D Model (.glb, .fbx, .obj)"}
               </span>
               <input
                 type="file"
@@ -1709,7 +1834,7 @@ export const CatalogManager = () => {
                 onChange={(e) => setShowOnShelf(e.target.checked)}
               />
               <BookOpen className="h-3.5 w-3.5 text-emerald-500" />
-              Show on 3D Shelf
+              Show on New Launch Shelf
             </label>
             <label className="flex cursor-pointer items-center gap-2">
               <input
@@ -1755,22 +1880,24 @@ export const CatalogManager = () => {
 
           <button
             type="submit"
-            disabled={saving || modelUploading}
+            disabled={saving || modelUploading || uploadingImgs}
             className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-[var(--admin-accent)] px-6 py-3 text-xs font-bold text-[var(--admin-accent-text)] hover:opacity-90 disabled:opacity-50"
           >
             <Plus className="h-4 w-4" />
             {saving
               ? "Saving..."
+              : uploadingImgs
+              ? "Uploading Photos..."
               : modelUploading
-                ? `Uploading 3D (${modelUploadPct}%)...`
-                : editingId
-                  ? "Update Product"
-                  : "Publish Product Live"}
+              ? `Uploading 3D (${modelUploadPct}%)...`
+              : editingId
+              ? "Update Product"
+              : "Publish Product Live"}
           </button>
         </div>
       </form>
 
-      {/* 4. FULL-WIDTH PRODUCTS LIST BELOW (All Products + Category Pills) */}
+      {/* 4. FULL-WIDTH PRODUCTS LIST BELOW */}
       <div className="space-y-4 rounded-2xl border border-[var(--admin-border)] bg-[var(--admin-surface)] p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h3 className="text-sm font-bold">
@@ -1787,7 +1914,6 @@ export const CatalogManager = () => {
           </div>
         </div>
 
-        {/* Category Filter Tabs */}
         <div className="flex gap-2 overflow-x-auto pb-1">
           <button
             type="button"
@@ -1838,16 +1964,17 @@ export const CatalogManager = () => {
                     <img
                       src={p.images?.[0] || "/images/new-launch.png"}
                       alt={p.name}
-                      className="h-14 w-14 shrink-0 rounded-xl border border-[var(--admin-border)] object-cover"
+                      className="h-14 w-14 shrink-0 rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface)] object-contain p-0.5"
                     />
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--admin-accent)]">
-                          {p.category}
+                          {getCategoryLabel(p.category)}
+                          {p.subcategory ? ` → ${p.subcategory}` : ""}
                         </span>
                         {p.showOnShelf && (
                           <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[9px] font-bold text-emerald-500">
-                            3D Shelf
+                            New Launch
                           </span>
                         )}
                         {p.model3dUrl && (
@@ -1896,8 +2023,8 @@ export const CatalogManager = () => {
                       onClick={() => toggleShowOnShelf(p)}
                       title={
                         p.showOnShelf
-                          ? "Remove from 3D Shelf"
-                          : "Show on 3D Shelf"
+                          ? "Remove from New Launch Shelf"
+                          : "Show on New Launch Shelf"
                       }
                       className={`cursor-pointer rounded-lg border p-1.5 ${
                         p.showOnShelf
@@ -1941,7 +2068,7 @@ export const CatalogManager = () => {
         )}
       </div>
 
-      {/* Dedicated Full Stock Sheet Modal (Scales cleanly for 100+ products) */}
+      {/* Dedicated Full Stock Sheet Modal */}
       {fullSheetOpen && (
         <div
           onClick={() => setFullSheetOpen(false)}
@@ -2101,15 +2228,15 @@ export const CatalogManager = () => {
                               row.left === 0
                                 ? "bg-rose-600 text-white"
                                 : row.isLow
-                                  ? "bg-rose-500/20 text-rose-600 dark:text-rose-300"
-                                  : "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+                                ? "bg-rose-500/20 text-rose-600 dark:text-rose-300"
+                                : "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
                             }`}
                           >
                             {row.left === 0
                               ? "OUT OF STOCK"
                               : row.isLow
-                                ? "LOW STOCK"
-                                : "OK"}
+                              ? "LOW STOCK"
+                              : "OK"}
                           </span>
                         </td>
                       </tr>
