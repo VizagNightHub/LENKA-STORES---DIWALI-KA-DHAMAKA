@@ -164,9 +164,28 @@ function csvCell(val: unknown): string {
   return `"${String(val).replace(/"/g, '""')}"`;
 }
 
+async function uploadImageToCloudinary(file: File): Promise<string> {
+  const formData = new FormData();
+  formData.append("file", file);
+  formData.append("upload_preset", CLOUDINARY_UPLOAD_PRESET);
+
+  const res = await fetch(
+    `https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD_NAME}/image/upload`,
+    { method: "POST", body: formData }
+  );
+  const data = (await res.json()) as {
+    secure_url?: string;
+    error?: { message?: string };
+  };
+  if (res.ok && data.secure_url) {
+    return data.secure_url;
+  }
+  throw new Error(data.error?.message || "Cloudinary image upload failed.");
+}
+
 function compressImageToDataUrl(
   file: File,
-  maxSize = 800,
+  maxSize = 780,
   quality = 0.72
 ): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -227,7 +246,7 @@ export function DropshippingHub() {
   const [productType, setProductType] = useState("Physical");
   const [category, setCategory] = useState("trending-gadgets");
 
-  // Multi-Image Gallery State
+  // Multi-Image Gallery State (Unlimited via Cloudinary)
   const [images, setImages] = useState<string[]>([]);
   const [urlToAdd, setUrlToAdd] = useState("");
 
@@ -377,7 +396,7 @@ export function DropshippingHub() {
       ? Math.round(((formMrp - formSell) / formMrp) * 100)
       : 0;
 
-  const approxImagesKb = Math.round(
+  const approxInlineImagesKb = Math.round(
     images.reduce(
       (sum, img) => sum + (img.startsWith("data:") ? img.length * 0.75 : 0),
       0
@@ -392,17 +411,28 @@ export function DropshippingHub() {
     setUploadingImgs(true);
     setError("");
     try {
-      const remainingSlots = Math.max(0, 6 - images.length);
-      if (remainingSlots === 0) {
-        setError("Max 6 images per product for fast loading.");
-        return;
+      const uploadedUrls: string[] = [];
+      let fallbackCount = 0;
+
+      for (const file of files) {
+        try {
+          const url = await uploadImageToCloudinary(file);
+          uploadedUrls.push(url);
+        } catch {
+          const dataUrl = await compressImageToDataUrl(file, 780, 0.72);
+          uploadedUrls.push(dataUrl);
+          fallbackCount++;
+        }
       }
-      const picked = files.slice(0, remainingSlots);
-      const compressed = await Promise.all(
-        picked.map((f) => compressImageToDataUrl(f, 780, 0.72))
-      );
-      setImages((prev) => [...prev, ...compressed]);
-      showToast(`${compressed.length} image(s) uploaded!`);
+
+      setImages((prev) => [...prev, ...uploadedUrls]);
+      if (fallbackCount > 0) {
+        showToast(
+          `${uploadedUrls.length} image(s) added (${fallbackCount} saved inline — keep under 850 KB).`
+        );
+      } else {
+        showToast(`${uploadedUrls.length} image(s) uploaded to cloud!`);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Image upload failed.");
     } finally {
@@ -479,10 +509,6 @@ export function DropshippingHub() {
   const handleAddImageUrl = () => {
     const clean = urlToAdd.trim();
     if (!clean) return;
-    if (images.length >= 6) {
-      setError("Max 6 images per product.");
-      return;
-    }
     setImages((prev) => [...prev, clean]);
     setUrlToAdd("");
   };
@@ -631,9 +657,9 @@ export function DropshippingHub() {
       setError("Product name & selling price are required.");
       return;
     }
-    if (approxImagesKb > 850) {
+    if (approxInlineImagesKb > 850) {
       setError(
-        `Total uploaded images size is too large (~${approxImagesKb} KB). Remove 1–2 photos or use image URLs.`
+        `Inline images size is too large (~${approxInlineImagesKb} KB). Remove old inline photos and re-upload so they store on Cloudinary with no size limit.`
       );
       return;
     }
@@ -925,7 +951,7 @@ export function DropshippingHub() {
         </div>
       )}
 
-      {/* 1. TOP HORIZONTAL CATEGORIES BAR (Matches Products Page 1-to-1) */}
+      {/* 1. TOP HORIZONTAL CATEGORIES BAR */}
       <div className="space-y-4 rounded-2xl border border-[var(--admin-border)] bg-[var(--admin-surface)] p-5">
         <div>
           <h2 className="flex items-center gap-2 text-sm font-bold">
@@ -1053,7 +1079,7 @@ export function DropshippingHub() {
         </div>
       </div>
 
-      {/* 3. Full-Width A-to-Z Product Upload Form (with 3D Model + 3D Shelf) */}
+      {/* 3. Full-Width A-to-Z Product Upload Form (with Unlimited Images + 3D Model) */}
       <form
         onSubmit={handleSaveProduct}
         className="space-y-5 rounded-2xl border border-[var(--admin-border)] bg-[var(--admin-surface)] p-5"
@@ -1064,7 +1090,7 @@ export function DropshippingHub() {
               {editingId ? "Edit Product Listing" : "Add New Catalog Product"}
             </h3>
             <p className="text-[11px] text-[var(--admin-muted)]">
-              Complete A-to-Z listing with multi-image upload, 3D model (.glb) &amp; private sourcing note. Customers only see{" "}
+              Complete A-to-Z listing with unlimited image upload, 3D model (.glb) &amp; private sourcing note. Customers only see{" "}
               <strong>LENKA STORES</strong>.
             </p>
           </div>
@@ -1079,21 +1105,21 @@ export function DropshippingHub() {
           )}
         </div>
 
-        {/* Multi-Image Device Uploader */}
+        {/* Unlimited Multi-Image Uploader */}
         <div className="space-y-2.5">
           <div className="flex items-center justify-between">
             <label className={labelCls}>
-              Product Images ({images.length}/6) — First image is Cover / 3D Book Photo
+              Product Images ({images.length}) — Unlimited · First image is Cover / 3D Book Photo
             </label>
-            {approxImagesKb > 0 && (
+            {approxInlineImagesKb > 0 && (
               <span
                 className={`text-[10px] font-bold ${
-                  approxImagesKb > 700
+                  approxInlineImagesKb > 700
                     ? "text-rose-500"
                     : "text-[var(--admin-muted)]"
                 }`}
               >
-                {approxImagesKb} KB / 850 KB
+                Inline: {approxInlineImagesKb} KB / 850 KB
               </span>
             )}
           </div>
@@ -1101,7 +1127,7 @@ export function DropshippingHub() {
           <div className="grid gap-2.5 sm:grid-cols-2">
             <button
               type="button"
-              disabled={uploadingImgs || images.length >= 6}
+              disabled={uploadingImgs}
               onClick={() => fileInputRef.current?.click()}
               className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border-2 border-dashed border-[var(--admin-border-strong)] bg-[var(--admin-surface-2)] px-4 py-4 text-xs font-bold transition hover:border-[var(--admin-accent)] disabled:opacity-45"
             >
@@ -1111,8 +1137,8 @@ export function DropshippingHub() {
                 <Upload className="h-4 w-4 text-[var(--admin-accent)]" />
               )}
               {uploadingImgs
-                ? "Optimizing Images..."
-                : "Upload 1 or More Images from Device"}
+                ? "Uploading Images..."
+                : "Upload Images from Device (No Limit)"}
             </button>
             <input
               ref={fileInputRef}
@@ -1144,7 +1170,7 @@ export function DropshippingHub() {
               {images.map((src, idx) => (
                 <div
                   key={idx}
-                  className={`group relative h-20 w-20 overflow-hidden rounded-xl border-2 ${
+                  className={`group relative h-20 w-20 overflow-hidden rounded-xl border-2 bg-[var(--admin-surface-2)] p-0.5 ${
                     idx === 0
                       ? "border-emerald-500"
                       : "border-[var(--admin-border)]"
@@ -1153,7 +1179,7 @@ export function DropshippingHub() {
                   <img
                     src={src}
                     alt=""
-                    className="h-full w-full object-cover"
+                    className="h-full w-full rounded-lg object-contain"
                   />
                   {idx === 0 ? (
                     <span className="absolute bottom-1 left-1 inline-flex items-center gap-0.5 rounded bg-emerald-500 px-1.5 py-0.5 text-[8px] font-bold text-white">
@@ -1636,17 +1662,19 @@ export function DropshippingHub() {
 
           <button
             type="submit"
-            disabled={saving || modelUploading}
+            disabled={saving || modelUploading || uploadingImgs}
             className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-[var(--admin-accent)] px-6 py-3 text-xs font-bold text-[var(--admin-accent-text)] hover:opacity-90 disabled:opacity-50"
           >
             <Plus className="h-4 w-4" />
             {saving
               ? "Saving..."
-              : modelUploading
-                ? `Uploading 3D (${modelUploadPct}%)...`
-                : editingId
-                  ? "Save Product Changes"
-                  : "Launch Product & Save to Sheet"}
+              : uploadingImgs
+                ? "Uploading Images..."
+                : modelUploading
+                  ? `Uploading 3D (${modelUploadPct}%)...`
+                  : editingId
+                    ? "Save Product Changes"
+                    : "Launch Product & Save to Sheet"}
           </button>
         </div>
       </form>
