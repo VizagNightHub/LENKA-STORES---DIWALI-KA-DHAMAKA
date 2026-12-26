@@ -84,6 +84,18 @@ interface SiteErrorSummary {
   source: string;
 }
 
+interface MailThreadSummary {
+  id: string;
+  orderId?: string | null;
+  customerEmail?: string;
+  customerName?: string;
+  subject?: string;
+  lastEvent?: string;
+  lastMessage?: string;
+  lastSender?: string;
+  unread?: boolean;
+}
+
 const VALID_TABS: AdminTab[] = [
   "overview",
   "live",
@@ -234,7 +246,7 @@ export default function AdminDashboardPage() {
   const [customersCount, setCustomersCount] = useState(0);
   const [feedbackCount, setFeedbackCount] = useState(0);
   const [openSupportCount, setOpenSupportCount] = useState(0);
-  const [unreadMailCount, setUnreadMailCount] = useState(0);
+  const [mailThreads, setMailThreads] = useState<MailThreadSummary[]>([]);
   const [openSiteErrorsCount, setOpenSiteErrorsCount] = useState(0);
   const [siteErrorsList, setSiteErrorsList] = useState<SiteErrorSummary[]>([]);
   const [visits1h, setVisits1h] = useState(0);
@@ -457,13 +469,14 @@ export default function AdminDashboardPage() {
     const unsubMail = onSnapshot(
       collection(adminDb, "mail_threads"),
       (snap) => {
-        const unread = snap.docs.filter((d) => {
-          const data = d.data() as { unread?: boolean };
-          return data.unread === true;
-        }).length;
-        setUnreadMailCount(unread);
+        setMailThreads(
+          snap.docs.map((d) => ({
+            id: d.id,
+            ...(d.data() as Omit<MailThreadSummary, "id">),
+          }))
+        );
       },
-      () => setUnreadMailCount(0)
+      () => setMailThreads([])
     );
 
     const unsubSiteErrors = onSnapshot(
@@ -533,6 +546,135 @@ export default function AdminDashboardPage() {
       unsubSiteVisits();
     };
   }, [user]);
+
+  const unreadMailCount = useMemo(
+    () => mailThreads.filter((t) => t.unread === true).length,
+    [mailThreads]
+  );
+
+  // Live Mail & Pending Email Stats for GANI (exact real numbers)
+  const mailStats = useMemo(() => {
+    const sentThreads = mailThreads.filter(
+      (t) =>
+        String(t.lastSender || "").toUpperCase() === "ADMIN" ||
+        (t.lastEvent &&
+          t.lastEvent.toUpperCase() !== "CUSTOMER_REPLY" &&
+          t.lastEvent.toUpperCase() !== "INBOUND")
+    );
+    const unreadReplies = mailThreads.filter(
+      (t) =>
+        t.unread === true &&
+        (String(t.lastSender || "").toUpperCase() === "CUSTOMER" ||
+          String(t.lastEvent || "").toUpperCase() === "CUSTOMER_REPLY")
+    );
+
+    const lastEventByOrder = new Map<string, string>();
+    mailThreads.forEach((t) => {
+      const oid = String(t.orderId || "").trim().toLowerCase();
+      if (oid && t.lastEvent) {
+        lastEventByOrder.set(oid, String(t.lastEvent).toUpperCase());
+      }
+    });
+
+    const ordersNeedingMail: Array<{
+      orderId: string;
+      customerName: string;
+      email: string;
+      status: string;
+      suggestedEvent: string;
+    }> = [];
+    const rtoNeedingMail: Array<{
+      orderId: string;
+      customerName: string;
+      email: string;
+      refundStatus: string;
+      suggestedEvent: string;
+    }> = [];
+    let ordersMissingEmailCount = 0;
+    let rtoMissingEmailCount = 0;
+
+    for (const o of orders) {
+      const ext = o as OrderRecord & {
+        customerEmail?: string;
+        email?: string;
+      };
+      const mail = String(ext.customerEmail || ext.email || "").trim();
+      const oid = String(ext.orderId || ext.id || "").trim();
+      const oidKey = oid.toLowerCase();
+      const st = String(ext.status || "").toUpperCase();
+      const rs = String(ext.refundStatus || "").toUpperCase();
+      const lastEv = lastEventByOrder.get(oidKey) || "";
+
+      const isRtoOrRefund =
+        st.includes("RTO") ||
+        st.includes("CANCEL") ||
+        rs.includes("APPEAL") ||
+        rs.includes("REFUND");
+
+      if (isRtoOrRefund) {
+        const targetEv =
+          rs === "REFUNDED"
+            ? "REFUNDED"
+            : rs === "REFUND_PENDING"
+              ? "REFUND_PENDING"
+              : "APPEAL_UNDER_PROCESS";
+        if (lastEv !== targetEv) {
+          if (!mail) {
+            rtoMissingEmailCount++;
+          } else {
+            rtoNeedingMail.push({
+              orderId: oid,
+              customerName: String(ext.customerName || "Customer"),
+              email: mail,
+              refundStatus: rs || st,
+              suggestedEvent: targetEv,
+            });
+          }
+        }
+        continue;
+      }
+
+      let targetEv = "";
+      if (st === "CONFIRMED") targetEv = "CONFIRMED";
+      else if (st === "READY_TO_DISPATCH") targetEv = "READY_TO_DISPATCH";
+      else if (st === "DISPATCHED" || st === "IN_TRANSIT") targetEv = "IN_TRANSIT";
+      else if (st === "DELIVERED" || st === "COMPLETED") targetEv = "DELIVERED";
+
+      if (targetEv && lastEv !== targetEv) {
+        if (!mail) {
+          ordersMissingEmailCount++;
+        } else {
+          ordersNeedingMail.push({
+            orderId: oid,
+            customerName: String(ext.customerName || "Customer"),
+            email: mail,
+            status: st,
+            suggestedEvent: targetEv,
+          });
+        }
+      }
+    }
+
+    return {
+      totalThreads: mailThreads.length,
+      totalSent: sentThreads.length,
+      unreadMailsCount: unreadMailCount,
+      unreadRepliesCount: unreadReplies.length,
+      unreadReplies: unreadReplies.slice(0, 10).map((t) => ({
+        orderId: t.orderId || null,
+        customerName: t.customerName || "Customer",
+        email: t.customerEmail || "",
+        subject: t.subject || "",
+        message: (t.lastMessage || "").slice(0, 180),
+      })),
+      ordersNeedingMailCount: ordersNeedingMail.length,
+      ordersMissingEmailCount,
+      ordersNeedingMail: ordersNeedingMail.slice(0, 15),
+      rtoNeedingMailCount: rtoNeedingMail.length,
+      rtoMissingEmailCount,
+      rtoNeedingMail: rtoNeedingMail.slice(0, 15),
+    };
+  }, [mailThreads, orders, unreadMailCount]);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -1272,6 +1414,7 @@ export default function AdminDashboardPage() {
           openSiteErrorsCount,
           visits1h,
           visits24h,
+          mailStats,
         }}
         onNavigateTab={(target) => {
           if (VALID_TABS.includes(target as AdminTab)) {
