@@ -22,6 +22,7 @@ import {
 import { recordRecentlyViewed } from "@/components/product/RecentlyViewedStrip";
 import { LenkaLogo } from "@/components/ui/LenkaLogo";
 import { CATEGORIES } from "@/data/categories";
+import { getSubcategoriesFor } from "@/data/masterCategories";
 import { db } from "@/lib/firebase";
 
 type CatalogMode = "NORMAL" | "DROPSHIP" | "HYBRID";
@@ -39,6 +40,7 @@ interface ShopProduct {
   subtitle?: string;
   description?: string;
   category: string;
+  subcategory?: string | null;
   price: number;
   salePrice?: number;
   mrp?: number;
@@ -84,6 +86,7 @@ export default function ShopPage() {
     Record<string, RawCategoryDoc>
   >({});
   const [selectedCat, setSelectedCat] = useState<string>("all");
+  const [selectedSub, setSelectedSub] = useState<string>("all");
   const [budget, setBudget] = useState<BudgetKey>("all");
   const [sortBy, setSortBy] = useState<SortKey>("featured");
   const [wishlist, setWishlist] = useState<string[]>([]);
@@ -100,7 +103,9 @@ export default function ShopPage() {
     try {
       const params = new URLSearchParams(window.location.search);
       const catParam = params.get("cat");
+      const subParam = params.get("sub");
       if (catParam) setSelectedCat(catParam);
+      if (subParam) setSelectedSub(subParam);
     } catch {
       // Ignore URL parse
     }
@@ -164,8 +169,8 @@ export default function ShopPage() {
             Array.isArray(data.images) && data.images.length > 0
               ? data.images
               : data.image
-                ? [data.image]
-                : [];
+              ? [data.image]
+              : [];
           return {
             ...data,
             id: d.id,
@@ -244,6 +249,12 @@ export default function ShopPage() {
     };
   }, [catalogMode, normalCatItems, extraCatItems]);
 
+  // Subcategories for the currently selected Main Category
+  const activeSubcategories = useMemo(
+    () => (selectedCat === "all" ? [] : getSubcategoriesFor(selectedCat)),
+    [selectedCat]
+  );
+
   // Reset selected category if mode changed and category isn't present
   useEffect(() => {
     if (
@@ -252,43 +263,46 @@ export default function ShopPage() {
       !departments.some((d) => d.slug === selectedCat)
     ) {
       setSelectedCat("all");
+      setSelectedSub("all");
     }
   }, [departments, selectedCat]);
 
   const filteredProducts = useMemo(() => {
     return allProducts
       .filter((p) => {
-        // Respect Admin Hide / Unhide toggle
         if (p.active === false || p.hidden === true) return false;
 
-        // Respect active Storefront Catalog Mode (100% stealth — internal only)
         const isExtended =
           String(p.fulfillmentType || "NORMAL").toUpperCase() === "DROPSHIP";
         if (catalogMode === "NORMAL" && isExtended) return false;
         if (catalogMode === "DROPSHIP" && !isExtended) return false;
 
-        // Respect hidden categories
         if (hiddenSlugs.has(p.category)) return false;
 
         const matchCat = selectedCat === "all" || p.category === selectedCat;
+        const matchSub =
+          selectedSub === "all" ||
+          String(p.subcategory || "").toLowerCase() ===
+            selectedSub.toLowerCase();
         const q = search.trim().toLowerCase();
         const matchSearch =
           !q ||
           p.name.toLowerCase().includes(q) ||
-          (p.tagline || "").toLowerCase().includes(q);
+          (p.tagline || "").toLowerCase().includes(q) ||
+          (p.subcategory || "").toLowerCase().includes(q);
         const price = Number(p.price || 0);
         const matchBudget =
           budget === "all"
             ? true
             : budget === "under499"
-              ? price < 500
-              : budget === "500to1499"
-                ? price >= 500 && price <= 1499
-                : budget === "1500plus"
-                  ? price >= 1500
-                  : wishlist.includes(p.id);
+            ? price < 500
+            : budget === "500to1499"
+            ? price >= 500 && price <= 1499
+            : budget === "1500plus"
+            ? price >= 1500
+            : wishlist.includes(p.id);
 
-        return matchCat && matchSearch && matchBudget;
+        return matchCat && matchSub && matchSearch && matchBudget;
       })
       .sort((a, b) => {
         if (sortBy === "price-asc")
@@ -302,6 +316,7 @@ export default function ShopPage() {
     catalogMode,
     hiddenSlugs,
     selectedCat,
+    selectedSub,
     search,
     budget,
     wishlist,
@@ -355,7 +370,7 @@ export default function ShopPage() {
           </div>
         </div>
 
-        {/* Top Categories Filter Strip */}
+        {/* Main Categories Filter Strip */}
         <div className="space-y-2">
           <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-[#C4B8CC]">
             Categories
@@ -363,7 +378,10 @@ export default function ShopPage() {
           <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
             <button
               type="button"
-              onClick={() => setSelectedCat("all")}
+              onClick={() => {
+                setSelectedCat("all");
+                setSelectedSub("all");
+              }}
               className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-bold transition ${
                 selectedCat === "all"
                   ? "border-[#C4B8CC] bg-[#2B0B3D] text-[#F8F6FA]"
@@ -378,7 +396,10 @@ export default function ShopPage() {
               <button
                 key={dept.slug}
                 type="button"
-                onClick={() => setSelectedCat(dept.slug)}
+                onClick={() => {
+                  setSelectedCat(dept.slug);
+                  setSelectedSub("all");
+                }}
                 className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-bold transition ${
                   selectedCat === dept.slug
                     ? "border-[#C4B8CC] bg-[#2B0B3D] text-[#F8F6FA]"
@@ -390,6 +411,37 @@ export default function ShopPage() {
               </button>
             ))}
           </div>
+
+          {/* Subcategories Strip (shows cleanly when a Main Category is selected) */}
+          {activeSubcategories.length > 0 && (
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-1 pt-0.5 no-scrollbar">
+              <button
+                type="button"
+                onClick={() => setSelectedSub("all")}
+                className={`shrink-0 cursor-pointer rounded-full border px-3 py-1 text-[11px] font-semibold transition ${
+                  selectedSub === "all"
+                    ? "border-[#C4B8CC] bg-[#472847] text-[#F8F6FA]"
+                    : "border-[#472847]/70 bg-[#2E1A2E]/50 text-[#D8CEE0] hover:border-[#C4B8CC]"
+                }`}
+              >
+                All
+              </button>
+              {activeSubcategories.map((sub) => (
+                <button
+                  key={sub.slug}
+                  type="button"
+                  onClick={() => setSelectedSub(sub.slug)}
+                  className={`shrink-0 cursor-pointer rounded-full border px-3 py-1 text-[11px] font-semibold transition ${
+                    selectedSub === sub.slug
+                      ? "border-[#C4B8CC] bg-[#472847] text-[#F8F6FA]"
+                      : "border-[#472847]/70 bg-[#2E1A2E]/50 text-[#D8CEE0] hover:border-[#C4B8CC]"
+                  }`}
+                >
+                  {sub.name}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* Budget Filter Pills & Price Sort */}
@@ -458,7 +510,7 @@ export default function ShopPage() {
           </div>
         </div>
 
-        {/* Bottom All Products Compact Grid */}
+        {/* All Products Grid */}
         {loading ? (
           <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
             {[1, 2, 3, 4, 5, 6].map((n) => (
@@ -487,7 +539,7 @@ export default function ShopPage() {
                   className="card-spotlight group flex flex-col justify-between rounded-xl border border-[#472847] bg-[#2E1A2E] p-2 shadow-sm sm:p-2.5"
                 >
                   <div>
-                    <div className="relative aspect-[4/3] w-full overflow-hidden rounded-lg border border-[#472847]/60 bg-[#101316]">
+                    <div className="relative aspect-[4/3] w-full overflow-hidden rounded-lg border border-[#472847]/60 bg-[#101316] p-1">
                       <Link
                         href={`/product/${p.id}`}
                         className="block h-full w-full"
@@ -497,7 +549,7 @@ export default function ShopPage() {
                           alt={p.name}
                           loading="lazy"
                           decoding="async"
-                          className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                          className="h-full w-full object-contain transition-transform duration-300 group-hover:scale-105"
                         />
                       </Link>
                       {discountPct > 0 && (
@@ -511,9 +563,7 @@ export default function ShopPage() {
                           type="button"
                           onClick={() => handleToggleWishlist(p.id)}
                           aria-label={
-                            saved
-                              ? "Remove from Wishlist"
-                              : "Save to Wishlist"
+                            saved ? "Remove from Wishlist" : "Save to Wishlist"
                           }
                           className={`flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border backdrop-blur-md transition ${
                             saved
