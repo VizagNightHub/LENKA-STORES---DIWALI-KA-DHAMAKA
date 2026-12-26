@@ -137,20 +137,11 @@ export const PrismaHero = () => {
               className="font-medium leading-[0.9] tracking-[-0.06em] text-[10vw] sm:text-[8vw] md:text-[6.2vw] lg:text-[5vw]"
               style={{ color: "#F8F6FA" }}
             >
-              <WordsPullUp text="LENKA STORES" showAsterisk />
+              <WordsPullUp text="LENKA STORES" />
             </h1>
           </div>
 
-          <div className="col-span-12 flex flex-row items-center justify-between gap-3 lg:col-span-4 lg:flex-col lg:items-end">
-            <motion.p
-              initial={{ y: 10, opacity: 0 }}
-              animate={{ y: 0, opacity: 1 }}
-              transition={{ duration: 0.6, delay: 0.2 }}
-              className="text-xs font-medium tracking-wide text-[#D8CEE0] sm:text-sm md:text-base"
-            >
-              Official Store · Lenka Ventures
-            </motion.p>
-
+          <div className="col-span-12 flex items-center justify-end lg:col-span-4">
             <motion.button
               type="button"
               onClick={scrollToCategories}
