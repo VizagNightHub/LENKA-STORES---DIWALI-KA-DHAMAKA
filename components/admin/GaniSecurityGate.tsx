@@ -1,645 +1,492 @@
 "use client";
 
-import { AnimatePresence, motion } from "framer-motion";
-import {
-  AlertTriangle,
-  ArrowRight,
-  Lock,
-  Mic,
-  MicOff,
-  ShieldCheck,
-  Unlock,
-  Volume2,
-  VolumeX,
-} from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { Lock, Mic, MicOff, Send, Volume2, VolumeX } from "lucide-react";
+import { GaniVoiceSphere, type VoiceState } from "@/components/gani/GaniVoiceSphere";
 
-const SESSION_UNLOCK_KEY = "lenka_gani_exec_unlocked_v1";
-const EXPECTED_NAME = "lenka vardhan sai";
+const VERIFIED_STORAGE_KEY = "lenka_gani_verified_v6";
+const AUTH_CHANGE_EVENT = "lenka-gani-auth-change";
+const FULL_NAME_MATCH = "lenka vardhan sai";
 const MAX_ATTEMPTS = 3;
 const COOLDOWN_SECONDS = 30;
 
 export function clearGaniSecurityLock() {
+  if (typeof window === "undefined") return;
   try {
-    if (typeof window !== "undefined") {
-      window.sessionStorage.removeItem(SESSION_UNLOCK_KEY);
-    }
+    window.sessionStorage.removeItem(VERIFIED_STORAGE_KEY);
+    window.dispatchEvent(new Event(AUTH_CHANGE_EVENT));
   } catch {
-    // Ignore storage error
+    // ignore
   }
 }
 
-interface SpeechRecognitionResultLike {
-  readonly [index: number]: { readonly transcript: string };
+function isSessionUnlocked(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    const val = window.sessionStorage.getItem(VERIFIED_STORAGE_KEY);
+    return val === "1" || val === "true";
+  } catch {
+    return false;
+  }
 }
 
-interface SpeechRecognitionEventLike {
-  readonly results: {
-    readonly [index: number]: SpeechRecognitionResultLike;
-  };
-}
-
-interface BrowserSpeechRecognition {
-  lang: string;
-  interimResults: boolean;
-  maxAlternatives: number;
-  onstart: (() => void) | null;
-  onend: (() => void) | null;
-  onerror: (() => void) | null;
-  onresult: ((ev: SpeechRecognitionEventLike) => void) | null;
-  start: () => void;
-  stop: () => void;
-}
-
-type SpeechRecognitionCtor = new () => BrowserSpeechRecognition;
-
-interface WindowWithSpeech extends Window {
-  SpeechRecognition?: SpeechRecognitionCtor;
-  webkitSpeechRecognition?: SpeechRecognitionCtor;
-}
-
-interface GaniSecurityGateProps {
-  children: React.ReactNode;
-  adminEmail?: string;
-}
-
-type GatePhase = "LOCKED" | "VERIFYING" | "DENIED" | "GRANTED";
-
-function getTimeGreeting(): string {
-  const hour = new Date().getHours();
-  if (hour < 12) return "Good morning";
-  if (hour < 17) return "Good afternoon";
+function getGreeting(): string {
+  const h = new Date().getHours();
+  if (h < 12) return "Good morning";
+  if (h < 17) return "Good afternoon";
   return "Good evening";
 }
 
 function normalizeName(raw: string): string {
-  return raw.trim().toLowerCase().replace(/\s+/g, " ");
+  return raw.toLowerCase().replace(/[^a-z\s]/g, " ").replace(/\s+/g, " ").trim();
 }
 
-function formatIstClock(): string {
-  try {
-    return new Intl.DateTimeFormat("en-IN", {
-      timeZone: "Asia/Kolkata",
-      hour: "2-digit",
-      minute: "2-digit",
-      second: "2-digit",
-      hour12: true,
-    })
-      .format(new Date())
-      .toUpperCase();
-  } catch {
-    return "";
-  }
+export interface GaniSecurityGateProps {
+  adminEmail?: string;
+  children: React.ReactNode;
 }
 
 export function GaniSecurityGate({
-  children,
   adminEmail,
+  children,
 }: GaniSecurityGateProps) {
-  const [hydrated, setHydrated] = useState(false);
   const [unlocked, setUnlocked] = useState(false);
-  const [phase, setPhase] = useState<GatePhase>("LOCKED");
-  const [nameInput, setNameInput] = useState("");
-  const [ganiLine, setGaniLine] = useState("");
+  const [checked, setChecked] = useState(false);
+  const [input, setInput] = useState("");
+  const [voiceState, setVoiceState] = useState<VoiceState>("standby");
+  const [statusLine, setStatusLine] = useState(
+    `${getGreeting()}. Executive security check active. Please state or type your full name to unlock LENKA STORES operations.`
+  );
+  const [muted, setMuted] = useState(false);
+  const [isMicOn, setIsMicOn] = useState(false);
   const [attempts, setAttempts] = useState(0);
   const [cooldown, setCooldown] = useState(0);
-  const [voiceEnabled, setVoiceEnabled] = useState(true);
-  const [isSpeaking, setIsSpeaking] = useState(false);
-  const [isListening, setIsListening] = useState(false);
-  const [istClock, setIstClock] = useState("");
-  const [shakeKey, setShakeKey] = useState(0);
+  const [unlocking, setUnlocking] = useState(false);
 
-  const inputRef = useRef<HTMLInputElement | null>(null);
-  const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
+  const audioLevelRef = useRef<number>(0);
+  const frequencyDataRef = useRef<Uint8Array | null>(null);
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const audioRafRef = useRef<number>(0);
+  const activeAudioRef = useRef<HTMLAudioElement | null>(null);
+  const fallbackWaveRef = useRef<number | null>(null);
+  const recognitionRef = useRef<any>(null);
+  const mutedRef = useRef(false);
   const greetedRef = useRef(false);
 
-  const speak = useCallback(
-    (text: string) => {
-      if (!voiceEnabled || typeof window === "undefined") return;
-      if (!("speechSynthesis" in window)) return;
-      try {
-        window.speechSynthesis.cancel();
-        const utter = new SpeechSynthesisUtterance(text);
-        const voices = window.speechSynthesis.getVoices();
-        const preferred =
-          voices.find((v) => v.lang.toLowerCase().startsWith("en-in")) ||
-          voices.find((v) => v.lang.toLowerCase().startsWith("en-gb")) ||
-          voices.find((v) => v.lang.toLowerCase().startsWith("en"));
-        if (preferred) utter.voice = preferred;
-        utter.lang = "en-IN";
-        utter.rate = 0.98;
-        utter.pitch = 1;
-        utter.onstart = () => setIsSpeaking(true);
-        utter.onend = () => setIsSpeaking(false);
-        utter.onerror = () => setIsSpeaking(false);
-        window.speechSynthesis.speak(utter);
-      } catch {
-        setIsSpeaking(false);
-      }
-    },
-    [voiceEnabled]
-  );
-
-  // Hydrate session lock state immediately on client mount
   useEffect(() => {
-    let isSessionUnlocked = false;
-    try {
-      isSessionUnlocked =
-        window.sessionStorage.getItem(SESSION_UNLOCK_KEY) === "true";
-    } catch {
-      isSessionUnlocked = false;
-    }
-    setUnlocked(isSessionUnlocked);
-    setHydrated(true);
-    setIstClock(formatIstClock());
+    mutedRef.current = muted;
+  }, [muted]);
 
-    const timer = window.setInterval(() => {
-      setIstClock(formatIstClock());
-    }, 1000);
-    return () => window.clearInterval(timer);
+  useEffect(() => {
+    const sync = () => {
+      setUnlocked(isSessionUnlocked());
+      setChecked(true);
+    };
+    sync();
+    window.addEventListener(AUTH_CHANGE_EVENT, sync);
+    window.addEventListener("storage", sync);
+    return () => {
+      window.removeEventListener(AUTH_CHANGE_EVENT, sync);
+      window.removeEventListener("storage", sync);
+    };
   }, []);
 
-  // Greet once when locked gate opens
-  useEffect(() => {
-    if (!hydrated || unlocked || greetedRef.current) return;
-    greetedRef.current = true;
-    const greetingText = `${getTimeGreeting()}. Executive security check active. Please state or type your full name to unlock LENKA STORES operations.`;
-    setGaniLine(greetingText);
-    const t = window.setTimeout(() => {
-      inputRef.current?.focus();
-      speak(greetingText);
-    }, 450);
-    return () => window.clearTimeout(t);
-  }, [hydrated, unlocked, speak]);
-
-  // Lock background scrolling & block Escape while locked
-  useEffect(() => {
-    if (!hydrated || unlocked) return;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-
-    const blockEscape = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        e.stopPropagation();
-      }
-    };
-    window.addEventListener("keydown", blockEscape, true);
-
-    return () => {
-      document.body.style.overflow = prevOverflow;
-      window.removeEventListener("keydown", blockEscape, true);
-    };
-  }, [hydrated, unlocked]);
-
-  // Cooldown countdown after repeated failed attempts
   useEffect(() => {
     if (cooldown <= 0) return;
-    const t = window.setTimeout(() => setCooldown((c) => c - 1), 1000);
-    return () => window.clearTimeout(t);
+    const t = window.setInterval(() => {
+      setCooldown((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => window.clearInterval(t);
   }, [cooldown]);
 
-  const stopListening = useCallback(() => {
-    try {
-      recognitionRef.current?.stop();
-    } catch {
-      // Ignore stop error
+  const stopWave = useCallback(() => {
+    if (audioRafRef.current) {
+      window.cancelAnimationFrame(audioRafRef.current);
+      audioRafRef.current = 0;
     }
-    setIsListening(false);
+    if (fallbackWaveRef.current !== null) {
+      window.clearInterval(fallbackWaveRef.current);
+      fallbackWaveRef.current = null;
+    }
+    audioLevelRef.current = 0;
+    frequencyDataRef.current = null;
   }, []);
 
-  const verifyIdentity = useCallback(
-    (candidate: string) => {
-      if (cooldown > 0 || phase === "GRANTED") return;
-      const cleaned = normalizeName(candidate);
-      if (!cleaned) return;
+  const stopSpeech = useCallback(() => {
+    if (activeAudioRef.current) {
+      activeAudioRef.current.pause();
+      activeAudioRef.current = null;
+    }
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+    }
+    stopWave();
+  }, [stopWave]);
 
-      stopListening();
-      setPhase("VERIFYING");
+  const stopMic = useCallback(() => {
+    try {
+      if (recognitionRef.current) {
+        recognitionRef.current.onresult = null;
+        recognitionRef.current.onerror = null;
+        recognitionRef.current.onend = null;
+        recognitionRef.current.stop();
+        recognitionRef.current = null;
+      }
+    } catch {
+      // ignore
+    }
+    setIsMicOn(false);
+  }, []);
 
-      window.setTimeout(() => {
-        if (cleaned === EXPECTED_NAME) {
-          setPhase("GRANTED");
-          const welcome =
-            "Welcome back, Lenka Vardhan Sai. Identity verified. Now you have full access, Boss.";
-          setGaniLine(welcome);
-          speak(welcome);
+  const startFallbackWave = useCallback(() => {
+    if (fallbackWaveRef.current !== null) {
+      window.clearInterval(fallbackWaveRef.current);
+    }
+    let phase = 0;
+    fallbackWaveRef.current = window.setInterval(() => {
+      phase += 0.28;
+      const env = 0.38 + 0.32 * Math.sin(phase) + 0.18 * Math.sin(phase * 2.3);
+      audioLevelRef.current = Math.max(0.15, Math.min(env, 0.95));
+    }, 50);
+  }, []);
 
-          try {
-            window.sessionStorage.setItem(SESSION_UNLOCK_KEY, "true");
-          } catch {
-            // Ignore storage error
+  const ensureAudioCtx = useCallback(() => {
+    const Ctx = window.AudioContext || (window as any).webkitAudioContext;
+    if (!Ctx) return null;
+    if (!audioCtxRef.current || audioCtxRef.current.state === "closed") {
+      audioCtxRef.current = new Ctx();
+    }
+    if (audioCtxRef.current.state === "suspended") {
+      audioCtxRef.current.resume().catch(() => {});
+    }
+    return audioCtxRef.current;
+  }, []);
+
+  const speakHd = useCallback(
+    async (text: string, onDone?: () => void) => {
+      if (mutedRef.current || !text.trim()) {
+        onDone?.();
+        return;
+      }
+      stopSpeech();
+      setVoiceState("speaking");
+
+      const controller = new AbortController();
+      const timeout = window.setTimeout(() => controller.abort(), 12000);
+
+      try {
+        const res = await fetch("/api/gani/speak", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text }),
+          signal: controller.signal,
+        });
+        window.clearTimeout(timeout);
+
+        if (res.ok && res.headers.get("content-type")?.includes("audio")) {
+          const blob = await res.blob();
+          const url = URL.createObjectURL(blob);
+          const audio = new Audio(url);
+          audio.preload = "auto";
+          (audio as HTMLAudioElement & { playsInline?: boolean }).playsInline = true;
+          activeAudioRef.current = audio;
+
+          const finish = () => {
+            URL.revokeObjectURL(url);
+            if (activeAudioRef.current === audio) activeAudioRef.current = null;
+            stopWave();
+            setVoiceState("standby");
+            onDone?.();
+          };
+          audio.onended = finish;
+          audio.onerror = finish;
+
+          let hooked = false;
+          const ctx = ensureAudioCtx();
+          if (ctx) {
+            try {
+              const src = ctx.createMediaElementSource(audio);
+              const analyser = ctx.createAnalyser();
+              analyser.fftSize = 128;
+              analyser.smoothingTimeConstant = 0.8;
+              src.connect(analyser);
+              analyser.connect(ctx.destination);
+              const data = new Uint8Array(analyser.frequencyBinCount);
+              let smooth = 0;
+              const tick = () => {
+                analyser.getByteFrequencyData(data);
+                let sum = 0;
+                const count = Math.min(data.length, 64);
+                for (let i = 0; i < count; i++) sum += data[i];
+                const avg = sum / Math.max(count * 255, 1);
+                smooth += (Math.min(avg * 2.2, 1) - smooth) * 0.25;
+                audioLevelRef.current = smooth;
+                frequencyDataRef.current = data;
+                audioRafRef.current = window.requestAnimationFrame(tick);
+              };
+              audioRafRef.current = window.requestAnimationFrame(tick);
+              hooked = true;
+            } catch {
+              hooked = false;
+            }
           }
-
-          window.setTimeout(() => {
-            setUnlocked(true);
-          }, 2300);
-        } else {
-          const nextAttempts = attempts + 1;
-          setAttempts(nextAttempts);
-          setShakeKey((k) => k + 1);
-          setPhase("DENIED");
-          setNameInput("");
-
-          if (nextAttempts >= MAX_ATTEMPTS) {
-            setCooldown(COOLDOWN_SECONDS);
-            setAttempts(0);
-            const lockMsg = `Identity mismatch. Too many attempts. Console locked for ${COOLDOWN_SECONDS} seconds.`;
-            setGaniLine(lockMsg);
-            speak(lockMsg);
-          } else {
-            const left = MAX_ATTEMPTS - nextAttempts;
-            const denyMsg = `Identity mismatch. Access denied. ${left} attempt${
-              left === 1 ? "" : "s"
-            } remaining.`;
-            setGaniLine(denyMsg);
-            speak(denyMsg);
-          }
-
-          window.setTimeout(() => {
-            setPhase("LOCKED");
-            inputRef.current?.focus();
-          }, 900);
+          if (!hooked) startFallbackWave();
+          await audio.play();
+          return;
         }
-      }, 380);
+      } catch {
+        window.clearTimeout(timeout);
+      }
+
+      stopWave();
+      setVoiceState("standby");
+      onDone?.();
     },
-    [attempts, cooldown, phase, speak, stopListening]
+    [ensureAudioCtx, startFallbackWave, stopSpeech, stopWave]
   );
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    verifyIdentity(nameInput);
-  };
+  useEffect(() => {
+    if (!checked || unlocked || greetedRef.current) return;
+    greetedRef.current = true;
+    speakHd(
+      `${getGreeting()}. Executive security check active. Please tell me your full name to unlock LENKA STORES.`
+    );
+  }, [checked, speakHd, unlocked]);
 
-  const handleToggleMic = () => {
-    if (cooldown > 0 || phase === "GRANTED") return;
-    if (isListening) {
-      stopListening();
+  useEffect(() => {
+    return () => {
+      stopMic();
+      stopSpeech();
+      if (audioCtxRef.current && audioCtxRef.current.state !== "closed") {
+        audioCtxRef.current.close().catch(() => {});
+      }
+    };
+  }, [stopMic, stopSpeech]);
+
+  const verifyName = useCallback(
+    async (raw: string) => {
+      if (cooldown > 0 || unlocking) return;
+      const clean = normalizeName(raw);
+      if (!clean) return;
+      stopMic();
+      setInput("");
+
+      if (clean === FULL_NAME_MATCH) {
+        setUnlocking(true);
+        const welcome = `Welcome back, Boss Lenka Vardhan Sai. ${getGreeting()}. Now you have full access Boss.`;
+        setStatusLine(welcome);
+        setVoiceState("speaking");
+
+        const grantAccess = () => {
+          try {
+            window.sessionStorage.setItem(VERIFIED_STORAGE_KEY, "1");
+            window.dispatchEvent(new Event(AUTH_CHANGE_EVENT));
+          } catch {
+            // ignore
+          }
+          setUnlocked(true);
+          setUnlocking(false);
+          setAttempts(0);
+        };
+
+        await speakHd(welcome, grantAccess);
+        if (!mutedRef.current) {
+          window.setTimeout(grantAccess, 250);
+        }
+        return;
+      }
+
+      const nextAttempts = attempts + 1;
+      setAttempts(nextAttempts);
+      setVoiceState("error");
+      if (nextAttempts >= MAX_ATTEMPTS) {
+        setCooldown(COOLDOWN_SECONDS);
+        setAttempts(0);
+        const msg = `Access denied. Too many failed attempts. Please wait ${COOLDOWN_SECONDS} seconds.`;
+        setStatusLine(msg);
+        speakHd(msg);
+      } else {
+        const left = MAX_ATTEMPTS - nextAttempts;
+        const msg = `Access denied. Exact full name required. ${left} attempt${left === 1 ? "" : "s"} remaining.`;
+        setStatusLine(msg);
+        speakHd(msg);
+      }
+    },
+    [attempts, cooldown, speakHd, stopMic, unlocking]
+  );
+
+  const toggleMic = useCallback(() => {
+    if (cooldown > 0 || unlocking) return;
+    if (isMicOn) {
+      stopMic();
+      setVoiceState("standby");
       return;
     }
-    if (typeof window === "undefined") return;
-    const win = window as WindowWithSpeech;
-    const Ctor = win.SpeechRecognition || win.webkitSpeechRecognition;
-    if (!Ctor) {
-      setGaniLine(
-        "Voice recognition is not supported in this browser. Please type your full name."
-      );
+    const SpeechRec =
+      (window as any).SpeechRecognition ||
+      (window as any).webkitSpeechRecognition;
+    if (!SpeechRec) {
+      setVoiceState("error");
+      setStatusLine("Voice input not supported in this browser. Type your full name below.");
       return;
     }
-
+    stopSpeech();
     try {
-      const rec = new Ctor();
+      const rec = new SpeechRec();
       rec.lang = "en-IN";
       rec.interimResults = false;
-      rec.maxAlternatives = 1;
-      rec.onstart = () => {
-        setIsListening(true);
-        setGaniLine("Listening... please say your full name clearly.");
-      };
-      rec.onend = () => setIsListening(false);
-      rec.onerror = () => {
-        setIsListening(false);
-        setGaniLine("Could not catch that clearly. Please type your full name.");
-      };
-      rec.onresult = (ev) => {
-        const transcript = ev.results?.[0]?.[0]?.transcript || "";
+      rec.continuous = false;
+
+      rec.onresult = (event: any) => {
+        const transcript = event.results?.[0]?.[0]?.transcript || "";
         if (transcript.trim()) {
-          setNameInput(transcript.trim());
-          verifyIdentity(transcript.trim());
+          setInput(transcript);
+          verifyName(transcript);
         }
+      };
+      rec.onerror = () => {
+        setIsMicOn(false);
+        setVoiceState("error");
+        setStatusLine("Microphone blocked or error. Please type your full name below.");
+      };
+      rec.onend = () => {
+        setIsMicOn(false);
       };
       recognitionRef.current = rec;
       rec.start();
+      setIsMicOn(true);
+      setVoiceState("listening");
     } catch {
-      setIsListening(false);
-      setGaniLine("Mic could not start. Please type your full name.");
+      setIsMicOn(false);
+      setVoiceState("error");
+      setStatusLine("Could not start microphone. Type your full name below.");
     }
-  };
+  }, [cooldown, isMicOn, stopMic, stopSpeech, unlocking, verifyName]);
 
-  const handleManualLock = () => {
-    clearGaniSecurityLock();
-    greetedRef.current = false;
-    setUnlocked(false);
-    setPhase("LOCKED");
-    setNameInput("");
-    setAttempts(0);
-    setCooldown(0);
-  };
+  if (!checked) return null;
 
-  // Prevent flashing unlocked dashboard before client hydration
-  if (!hydrated) {
+  if (unlocked) {
     return (
-      <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-[#080A0D]">
-        <div className="h-10 w-10 animate-pulse rounded-full bg-[#FF8C1A]/60 blur-sm" />
-      </div>
+      <>
+        {children}
+        <button
+          type="button"
+          onClick={() => {
+            clearGaniSecurityLock();
+            greetedRef.current = false;
+            setStatusLine(
+              `${getGreeting()}. Session locked. Please state or type your full name to unlock LENKA STORES operations.`
+            );
+          }}
+          title="Lock Executive Console"
+          className="fixed bottom-5 left-5 z-40 inline-flex items-center gap-1.5 rounded-full border border-[#FF8C1A]/40 bg-[#050507]/90 px-3 py-2 text-[11px] font-semibold tracking-wider text-[#FF8C1A] shadow-lg backdrop-blur hover:bg-[#FF8C1A]/15 transition"
+        >
+          <Lock className="h-3.5 w-3.5" />
+          Lock
+        </button>
+      </>
     );
   }
 
   return (
-    <div className="relative min-h-screen w-full">
-      {/* Real Admin Panel underneath — completely inert & blurred while locked */}
-      <div
-        aria-hidden={!unlocked}
-        className={`transition-all duration-700 ${
-          unlocked
-            ? "filter-none opacity-100"
-            : "pointer-events-none select-none blur-xl brightness-50"
-        }`}
-      >
+    <div className="relative min-h-screen w-full overflow-hidden bg-[#050507] text-slate-100">
+      <div className="pointer-events-none select-none opacity-15 blur-xl" aria-hidden="true">
         {children}
       </div>
 
-      {/* Subtle Floating Lock Console Button (visible once unlocked) */}
-      {unlocked && (
-        <button
-          type="button"
-          onClick={handleManualLock}
-          title="Lock Console behind GANI"
-          className="fixed bottom-4 left-4 z-40 inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-white/15 bg-[#0C0F14]/90 px-3 py-1.5 text-[11px] font-semibold text-white/80 shadow-lg backdrop-blur-md transition hover:border-white/35 hover:text-white"
-        >
-          <Lock className="h-3 w-3" />
-          Lock
-        </button>
-      )}
+      <div className="fixed inset-0 z-50 flex flex-col items-center justify-between bg-[#050507]/95 px-4 py-6 sm:py-8">
+        <div className="w-full max-w-xl flex items-center justify-between">
+          <span className="inline-flex items-center gap-2 rounded-full border border-[#FF8C1A]/30 bg-[#FF8C1A]/10 px-3.5 py-1 text-[10px] font-bold uppercase tracking-[0.2em] text-[#FF8C1A]">
+            <Lock className="h-3 w-3" />
+            {unlocking ? "Access Granted" : "System Locked"}
+          </span>
 
-      {/* Full-Screen GANI Executive Security Gate */}
-      <AnimatePresence>
-        {!unlocked && (
-          <motion.div
-            key="gani-security-gate"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{
-              opacity: 0,
-              scale: 1.06,
-              filter: "blur(12px)",
-              transition: { duration: 0.65, ease: [0.22, 1, 0.36, 1] },
+          <button
+            type="button"
+            onClick={() => {
+              if (!muted) stopSpeech();
+              setMuted((m) => !m);
             }}
-            className="fixed inset-0 z-[9999] flex flex-col items-center justify-between overflow-hidden bg-[#080A0D]/90 px-4 py-6 text-[#F8F6FA] backdrop-blur-2xl sm:px-8"
+            aria-label={muted ? "Unmute voice" : "Mute voice"}
+            className="rounded-full border border-white/15 bg-white/5 p-2 text-slate-200 hover:border-[#FF8C1A]/50 hover:text-[#FF8C1A] transition"
           >
-            {/* Subtle Ambient Grid */}
-            <div
-              className="pointer-events-none absolute inset-0 opacity-[0.07]"
-              style={{
-                backgroundImage:
-                  "linear-gradient(to right, rgba(255,255,255,0.25) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.25) 1px, transparent 1px)",
-                backgroundSize: "44px 44px",
-              }}
+            {muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+          </button>
+        </div>
+
+        <div className="w-full max-w-lg flex flex-col items-center text-center">
+          {/* REAL JARVIS ORANGE WAVEFORM SPHERE (ZERO TOY UI, ZERO GREEN) */}
+          <div className="w-full max-w-[340px]">
+            <GaniVoiceSphere
+              state={voiceState}
+              audioLevelRef={audioLevelRef}
+              frequencyDataRef={frequencyDataRef}
             />
+          </div>
 
-            {/* Top Telemetry Bar */}
-            <div className="relative z-10 flex w-full max-w-5xl items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5">
-                <span
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[10px] font-bold uppercase tracking-[0.18em] ${
-                    phase === "GRANTED"
-                      ? "border-emerald-500/50 bg-emerald-500/15 text-emerald-400"
-                      : phase === "DENIED"
-                      ? "border-rose-500/50 bg-rose-500/15 text-rose-400"
-                      : "border-white/15 bg-white/5 text-white/80"
-                  }`}
-                >
-                  {phase === "GRANTED" ? (
-                    <>
-                      <Unlock className="h-3 w-3" /> CLEARANCE: BOSS
-                    </>
-                  ) : (
-                    <>
-                      <Lock className="h-3 w-3" /> SYSTEM LOCKED
-                    </>
-                  )}
-                </span>
-                {adminEmail && (
-                  <span className="hidden truncate text-[11px] font-medium text-white/45 sm:inline">
-                    {adminEmail}
-                  </span>
-                )}
-              </div>
+          <p className="mt-2 text-[11px] font-semibold uppercase tracking-[0.24em] text-[#FF8C1A]/90">
+            GANI · Executive Security
+          </p>
+          <h1 className="mt-2 text-2xl sm:text-3xl font-bold tracking-tight text-white">
+            {unlocking ? "Full Access Unlocked" : "Identity Verification"}
+          </h1>
+          <p className="mt-3 max-w-md text-xs sm:text-sm leading-relaxed text-slate-300">
+            {statusLine}
+          </p>
+          {adminEmail && (
+            <p className="mt-2 text-[11px] text-slate-500">
+              Session: {adminEmail}
+            </p>
+          )}
 
-              <div className="flex items-center gap-2.5">
-                {istClock && (
-                  <span className="hidden font-mono text-[11px] tracking-wider text-white/55 sm:inline">
-                    {istClock} IST
-                  </span>
-                )}
-                <button
-                  type="button"
-                  onClick={() => {
-                    const next = !voiceEnabled;
-                    setVoiceEnabled(next);
-                    if (!next && typeof window !== "undefined") {
-                      window.speechSynthesis?.cancel();
-                      setIsSpeaking(false);
-                    }
-                  }}
-                  title={voiceEnabled ? "Mute GANI Voice" : "Enable GANI Voice"}
-                  className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-white/15 bg-white/5 text-white/75 transition hover:border-white/30 hover:text-white"
-                >
-                  {voiceEnabled ? (
-                    <Volume2 className="h-3.5 w-3.5" />
-                  ) : (
-                    <VolumeX className="h-3.5 w-3.5" />
-                  )}
-                </button>
-              </div>
-            </div>
-
-            {/* Center GANI Orb + Verification Card */}
-            <motion.div
-              key={shakeKey}
-              initial={{ y: 12, opacity: 0 }}
-              animate={
-                phase === "DENIED"
-                  ? { x: [0, -10, 10, -7, 7, 0], y: 0, opacity: 1 }
-                  : { x: 0, y: 0, opacity: 1 }
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              verifyName(input);
+            }}
+            className="mt-6 w-full flex items-center gap-2 rounded-2xl border border-white/15 bg-white/[0.04] p-2 backdrop-blur focus-within:border-[#FF8C1A]/60"
+          >
+            <input
+              type="text"
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              disabled={cooldown > 0 || unlocking}
+              placeholder={
+                cooldown > 0
+                  ? `Locked for ${cooldown}s...`
+                  : "Enter your full name..."
               }
-              transition={{ duration: phase === "DENIED" ? 0.42 : 0.45 }}
-              className="relative z-10 flex w-full max-w-md flex-col items-center text-center"
+              autoFocus
+              className="flex-1 min-w-0 bg-transparent px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:outline-none disabled:opacity-50"
+            />
+            <button
+              type="button"
+              onClick={toggleMic}
+              disabled={cooldown > 0 || unlocking}
+              aria-label="Speak your full name"
+              className={`shrink-0 rounded-xl p-2.5 border transition ${
+                isMicOn
+                  ? "border-[#FF8C1A] bg-[#FF8C1A]/20 text-[#FF8C1A]"
+                  : "border-white/15 bg-white/5 text-slate-200 hover:border-[#FF8C1A]/50"
+              } disabled:opacity-40`}
             >
-              {/* GANI 3D-Style Orange Orb (#FF8C1A strictly inside orb + waveform) */}
-              <div className="relative mb-6 flex h-36 w-36 items-center justify-center">
-                {/* Outer Pulse Ring */}
-                <motion.div
-                  animate={{
-                    scale: phase === "GRANTED" ? [1, 1.45, 1.25] : [1, 1.14, 1],
-                    opacity: phase === "GRANTED" ? [0.65, 0.25, 0.45] : [0.35, 0.12, 0.35],
-                  }}
-                  transition={{
-                    duration: phase === "GRANTED" ? 1.1 : 2.8,
-                    repeat: Infinity,
-                    ease: "easeInOut",
-                  }}
-                  className="absolute inset-0 rounded-full"
-                  style={{
-                    border: `1.5px solid ${
-                      phase === "GRANTED"
-                        ? "#10B981"
-                        : phase === "DENIED"
-                        ? "#F43F5E"
-                        : "#FF8C1A"
-                    }`,
-                  }}
-                />
+              {isMicOn ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
+            </button>
+            <button
+              type="submit"
+              disabled={cooldown > 0 || unlocking || !input.trim()}
+              aria-label="Verify name"
+              className="shrink-0 rounded-xl bg-[#FF8C1A] p-2.5 text-[#050507] hover:bg-[#ff9f3a] disabled:opacity-40 transition"
+            >
+              <Send className="h-4 w-4" />
+            </button>
+          </form>
+        </div>
 
-                {/* Core Glowing Sphere */}
-                <motion.div
-                  animate={{
-                    scale:
-                      isSpeaking || isListening
-                        ? [1, 1.07, 0.97, 1.05, 1]
-                        : [1, 1.03, 1],
-                  }}
-                  transition={{
-                    duration: isSpeaking || isListening ? 1.1 : 3.2,
-                    repeat: Infinity,
-                    ease: "easeInOut",
-                  }}
-                  className="relative flex h-24 w-24 items-center justify-center rounded-full shadow-2xl"
-                  style={{
-                    background:
-                      phase === "GRANTED"
-                        ? "radial-gradient(circle at 32% 28%, #6EE7B7 0%, #10B981 48%, #064E3B 100%)"
-                        : phase === "DENIED"
-                        ? "radial-gradient(circle at 32% 28%, #FDA4AF 0%, #F43F5E 48%, #881337 100%)"
-                        : "radial-gradient(circle at 32% 28%, #FFD29D 0%, #FF8C1A 48%, #6B2A00 100%)",
-                    boxShadow:
-                      phase === "GRANTED"
-                        ? "0 0 42px rgba(16,185,129,0.55)"
-                        : phase === "DENIED"
-                        ? "0 0 42px rgba(244,63,94,0.5)"
-                        : "0 0 42px rgba(255,140,26,0.48)",
-                  }}
-                >
-                  {/* Waveform Bars Inside Orb */}
-                  {phase === "GRANTED" ? (
-                    <ShieldCheck className="h-9 w-9 text-white drop-shadow" />
-                  ) : (
-                    <div className="flex items-center gap-1">
-                      {[14, 24, 32, 22, 16].map((h, i) => (
-                        <motion.span
-                          key={i}
-                          animate={{
-                            height:
-                              isSpeaking || isListening || phase === "VERIFYING"
-                                ? [h * 0.4, h, h * 0.55, h * 0.9, h * 0.4]
-                                : [h * 0.35, h * 0.5, h * 0.35],
-                          }}
-                          transition={{
-                            duration: isSpeaking || isListening ? 0.65 : 2.1,
-                            repeat: Infinity,
-                            delay: i * 0.08,
-                            ease: "easeInOut",
-                          }}
-                          className="w-1.5 rounded-full bg-white/95"
-                        />
-                      ))}
-                    </div>
-                  )}
-                </motion.div>
-              </div>
-
-              <p className="text-[11px] font-bold uppercase tracking-[0.28em] text-white/50">
-                GANI · Executive Security
-              </p>
-
-              <h1 className="mt-2 text-2xl font-bold tracking-tight text-white sm:text-3xl">
-                {phase === "GRANTED"
-                  ? "Access Granted, Boss"
-                  : "Identity Verification"}
-              </h1>
-
-              <p className="mt-3 min-h-[44px] text-sm leading-relaxed text-white/75">
-                {ganiLine}
-              </p>
-
-              {/* Verification Form */}
-              {phase !== "GRANTED" ? (
-                <form
-                  onSubmit={handleSubmit}
-                  className="mt-6 w-full space-y-3"
-                >
-                  <div className="relative flex items-center">
-                    <input
-                      ref={inputRef}
-                      type="text"
-                      autoComplete="off"
-                      autoCorrect="off"
-                      spellCheck={false}
-                      disabled={cooldown > 0 || phase === "VERIFYING"}
-                      value={nameInput}
-                      onChange={(e) => setNameInput(e.target.value)}
-                      placeholder={
-                        cooldown > 0
-                          ? `Locked · Retry in ${cooldown}s`
-                          : "Enter your full name..."
-                      }
-                      className="w-full rounded-2xl border border-white/15 bg-white/[0.06] py-3.5 pl-4 pr-24 text-sm font-medium text-white placeholder-white/35 outline-none backdrop-blur-md transition focus:border-white/45 focus:bg-white/[0.1] disabled:cursor-not-allowed disabled:opacity-50"
-                    />
-
-                    <div className="absolute right-2 flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        disabled={cooldown > 0 || phase === "VERIFYING"}
-                        onClick={handleToggleMic}
-                        title={
-                          isListening
-                            ? "Stop listening"
-                            : "Speak your full name"
-                        }
-                        className={`inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border transition disabled:cursor-not-allowed disabled:opacity-40 ${
-                          isListening
-                            ? "border-rose-500/60 bg-rose-500/20 text-rose-300"
-                            : "border-white/15 bg-white/10 text-white/80 hover:border-white/35 hover:text-white"
-                        }`}
-                      >
-                        {isListening ? (
-                          <MicOff className="h-4 w-4" />
-                        ) : (
-                          <Mic className="h-4 w-4" />
-                        )}
-                      </button>
-
-                      <button
-                        type="submit"
-                        disabled={
-                          cooldown > 0 ||
-                          phase === "VERIFYING" ||
-                          !nameInput.trim()
-                        }
-                        className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl bg-white text-[#080A0D] transition hover:bg-white/90 disabled:cursor-not-allowed disabled:opacity-35"
-                        title="Verify Identity"
-                      >
-                        <ArrowRight className="h-4 w-4" />
-                      </button>
-                    </div>
-                  </div>
-
-                  {cooldown > 0 && (
-                    <div className="inline-flex items-center gap-1.5 rounded-full border border-rose-500/40 bg-rose-500/15 px-3 py-1 text-[11px] font-semibold text-rose-300">
-                      <AlertTriangle className="h-3.5 w-3.5" />
-                      Security cooldown: {cooldown}s remaining
-                    </div>
-                  )}
-                </form>
-              ) : (
-                <motion.div
-                  initial={{ scale: 0.92, opacity: 0 }}
-                  animate={{ scale: 1, opacity: 1 }}
-                  className="mt-6 inline-flex items-center gap-2 rounded-full border border-emerald-500/45 bg-emerald-500/15 px-5 py-2 text-xs font-bold uppercase tracking-wider text-emerald-300"
-                >
-                  <ShieldCheck className="h-4 w-4" />
-                  Unlocking LENKA STORES Operations...
-                </motion.div>
-              )}
-            </motion.div>
-
-            {/* Bottom Note */}
-            <div className="relative z-10 text-center text-[11px] text-white/35">
-              LENKA STORES · Protected Executive Console
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+        <p className="text-[11px] tracking-wide text-slate-500">
+          LENKA STORES · Protected Executive Console
+        </p>
+      </div>
     </div>
   );
 }
