@@ -2,7 +2,10 @@
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Lock, Mic, MicOff, Send, Volume2, VolumeX } from "lucide-react";
-import { GaniVoiceSphere, type VoiceState } from "@/components/gani/GaniVoiceSphere";
+import {
+  GaniVoiceSphere,
+  type VoiceState,
+} from "@/components/gani/GaniVoiceSphere";
 
 const VERIFIED_STORAGE_KEY = "lenka_gani_verified_v6";
 const AUTH_CHANGE_EVENT = "lenka-gani-auth-change";
@@ -38,7 +41,11 @@ function getGreeting(): string {
 }
 
 function normalizeName(raw: string): string {
-  return raw.toLowerCase().replace(/[^a-z\s]/g, " ").replace(/\s+/g, " ").trim();
+  return raw
+    .toLowerCase()
+    .replace(/[^a-z\s]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 export interface GaniSecurityGateProps {
@@ -62,6 +69,8 @@ export function GaniSecurityGate({
   const [attempts, setAttempts] = useState(0);
   const [cooldown, setCooldown] = useState(0);
   const [unlocking, setUnlocking] = useState(false);
+  const [needsTapToPlay, setNeedsTapToPlay] = useState(false);
+  const [audioReady, setAudioReady] = useState(false);
 
   const audioLevelRef = useRef<number>(0);
   const frequencyDataRef = useRef<Uint8Array | null>(null);
@@ -72,6 +81,10 @@ export function GaniSecurityGate({
   const recognitionRef = useRef<any>(null);
   const mutedRef = useRef(false);
   const greetedRef = useRef(false);
+  const preloadedGreetingUrlRef = useRef<string | null>(null);
+  const greetingTextRef = useRef(
+    `${getGreeting()}. Executive security check active. Please tell me your full name to unlock LENKA STORES.`
+  );
 
   useEffect(() => {
     mutedRef.current = muted;
@@ -145,9 +158,10 @@ export function GaniSecurityGate({
     let phase = 0;
     fallbackWaveRef.current = window.setInterval(() => {
       phase += 0.28;
-      const env = 0.38 + 0.32 * Math.sin(phase) + 0.18 * Math.sin(phase * 2.3);
-      audioLevelRef.current = Math.max(0.15, Math.min(env, 0.95));
-    }, 50);
+      const env =
+        0.42 + 0.32 * Math.sin(phase) + 0.2 * Math.sin(phase * 2.3);
+      audioLevelRef.current = Math.max(0.18, Math.min(env, 0.96));
+    }, 45);
   }, []);
 
   const ensureAudioCtx = useCallback(() => {
@@ -162,14 +176,88 @@ export function GaniSecurityGate({
     return audioCtxRef.current;
   }, []);
 
+  const playBlobUrl = useCallback(
+    async (
+      url: string,
+      revokeAfter: boolean,
+      onDone?: () => void
+    ): Promise<"played" | "blocked" | "error"> => {
+      stopSpeech();
+      const audio = new Audio(url);
+      audio.preload = "auto";
+      (audio as HTMLAudioElement & { playsInline?: boolean }).playsInline = true;
+      activeAudioRef.current = audio;
+
+      const finish = () => {
+        if (revokeAfter) URL.revokeObjectURL(url);
+        if (activeAudioRef.current === audio) activeAudioRef.current = null;
+        stopWave();
+        setVoiceState("standby");
+        onDone?.();
+      };
+      audio.onended = finish;
+      audio.onerror = () => {
+        finish();
+      };
+
+      let hooked = false;
+      const ctx = ensureAudioCtx();
+      if (ctx) {
+        try {
+          const src = ctx.createMediaElementSource(audio);
+          const analyser = ctx.createAnalyser();
+          analyser.fftSize = 128;
+          analyser.smoothingTimeConstant = 0.8;
+          src.connect(analyser);
+          analyser.connect(ctx.destination);
+          const data = new Uint8Array(analyser.frequencyBinCount);
+          let smooth = 0;
+          const tick = () => {
+            analyser.getByteFrequencyData(data);
+            let sum = 0;
+            const count = Math.min(data.length, 64);
+            for (let i = 0; i < count; i++) sum += data[i];
+            const avg = sum / Math.max(count * 255, 1);
+            smooth += (Math.min(avg * 2.4, 1) - smooth) * 0.28;
+            audioLevelRef.current = Math.max(smooth, 0.08);
+            frequencyDataRef.current = data;
+            audioRafRef.current = window.requestAnimationFrame(tick);
+          };
+          audioRafRef.current = window.requestAnimationFrame(tick);
+          hooked = true;
+        } catch {
+          hooked = false;
+        }
+      }
+
+      if (!hooked) startFallbackWave();
+      setVoiceState("speaking");
+
+      try {
+        await audio.play();
+        setNeedsTapToPlay(false);
+        return "played";
+      } catch (err: any) {
+        stopWave();
+        setVoiceState("standby");
+        if (activeAudioRef.current === audio) activeAudioRef.current = null;
+        if (err?.name === "NotAllowedError") {
+          setNeedsTapToPlay(true);
+          return "blocked";
+        }
+        if (revokeAfter) URL.revokeObjectURL(url);
+        return "error";
+      }
+    },
+    [ensureAudioCtx, startFallbackWave, stopSpeech, stopWave]
+  );
+
   const speakHd = useCallback(
     async (text: string, onDone?: () => void) => {
       if (mutedRef.current || !text.trim()) {
         onDone?.();
         return;
       }
-      stopSpeech();
-      setVoiceState("speaking");
 
       const controller = new AbortController();
       const timeout = window.setTimeout(() => controller.abort(), 12000);
@@ -186,53 +274,8 @@ export function GaniSecurityGate({
         if (res.ok && res.headers.get("content-type")?.includes("audio")) {
           const blob = await res.blob();
           const url = URL.createObjectURL(blob);
-          const audio = new Audio(url);
-          audio.preload = "auto";
-          (audio as HTMLAudioElement & { playsInline?: boolean }).playsInline = true;
-          activeAudioRef.current = audio;
-
-          const finish = () => {
-            URL.revokeObjectURL(url);
-            if (activeAudioRef.current === audio) activeAudioRef.current = null;
-            stopWave();
-            setVoiceState("standby");
-            onDone?.();
-          };
-          audio.onended = finish;
-          audio.onerror = finish;
-
-          let hooked = false;
-          const ctx = ensureAudioCtx();
-          if (ctx) {
-            try {
-              const src = ctx.createMediaElementSource(audio);
-              const analyser = ctx.createAnalyser();
-              analyser.fftSize = 128;
-              analyser.smoothingTimeConstant = 0.8;
-              src.connect(analyser);
-              analyser.connect(ctx.destination);
-              const data = new Uint8Array(analyser.frequencyBinCount);
-              let smooth = 0;
-              const tick = () => {
-                analyser.getByteFrequencyData(data);
-                let sum = 0;
-                const count = Math.min(data.length, 64);
-                for (let i = 0; i < count; i++) sum += data[i];
-                const avg = sum / Math.max(count * 255, 1);
-                smooth += (Math.min(avg * 2.2, 1) - smooth) * 0.25;
-                audioLevelRef.current = smooth;
-                frequencyDataRef.current = data;
-                audioRafRef.current = window.requestAnimationFrame(tick);
-              };
-              audioRafRef.current = window.requestAnimationFrame(tick);
-              hooked = true;
-            } catch {
-              hooked = false;
-            }
-          }
-          if (!hooked) startFallbackWave();
-          await audio.play();
-          return;
+          const result = await playBlobUrl(url, true, onDone);
+          if (result === "played") return;
         }
       } catch {
         window.clearTimeout(timeout);
@@ -242,40 +285,90 @@ export function GaniSecurityGate({
       setVoiceState("standby");
       onDone?.();
     },
-    [ensureAudioCtx, startFallbackWave, stopSpeech, stopWave]
+    [playBlobUrl, stopWave]
   );
 
+  // Pre-fetch greeting audio immediately on mount so tap playback has 0ms delay
   useEffect(() => {
     if (!checked || unlocked || greetedRef.current) return;
     greetedRef.current = true;
-    speakHd(
-      `${getGreeting()}. Executive security check active. Please tell me your full name to unlock LENKA STORES.`
-    );
-  }, [checked, speakHd, unlocked]);
+    let cancelled = false;
+
+    const preloadAndTryPlay = async () => {
+      try {
+        const res = await fetch("/api/gani/speak", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text: greetingTextRef.current }),
+        });
+        if (!res.ok || !res.headers.get("content-type")?.includes("audio")) {
+          return;
+        }
+        const blob = await res.blob();
+        if (cancelled) return;
+        const url = URL.createObjectURL(blob);
+        preloadedGreetingUrlRef.current = url;
+        setAudioReady(true);
+
+        if (!mutedRef.current) {
+          const result = await playBlobUrl(url, false);
+          if (result === "blocked") {
+            setNeedsTapToPlay(true);
+          }
+        }
+      } catch {
+        // ignore preload failure gracefully
+      }
+    };
+
+    preloadAndTryPlay();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [checked, playBlobUrl, unlocked]);
 
   useEffect(() => {
     return () => {
       stopMic();
       stopSpeech();
+      if (preloadedGreetingUrlRef.current) {
+        URL.revokeObjectURL(preloadedGreetingUrlRef.current);
+        preloadedGreetingUrlRef.current = null;
+      }
       if (audioCtxRef.current && audioCtxRef.current.state !== "closed") {
         audioCtxRef.current.close().catch(() => {});
       }
     };
   }, [stopMic, stopSpeech]);
 
+  const handleActivateVoice = useCallback(async () => {
+    ensureAudioCtx();
+    setMuted(false);
+    mutedRef.current = false;
+    setNeedsTapToPlay(false);
+
+    if (preloadedGreetingUrlRef.current) {
+      await playBlobUrl(preloadedGreetingUrlRef.current, false);
+    } else {
+      await speakHd(greetingTextRef.current);
+    }
+  }, [ensureAudioCtx, playBlobUrl, speakHd]);
+
   const verifyName = useCallback(
     async (raw: string) => {
       if (cooldown > 0 || unlocking) return;
+      ensureAudioCtx();
       const clean = normalizeName(raw);
       if (!clean) return;
       stopMic();
       setInput("");
+      setNeedsTapToPlay(false);
 
       if (clean === FULL_NAME_MATCH) {
         setUnlocking(true);
         const welcome = `Welcome back, Boss Lenka Vardhan Sai. ${getGreeting()}. Now you have full access Boss.`;
         setStatusLine(welcome);
-        setVoiceState("speaking");
 
         const grantAccess = () => {
           try {
@@ -290,9 +383,6 @@ export function GaniSecurityGate({
         };
 
         await speakHd(welcome, grantAccess);
-        if (!mutedRef.current) {
-          window.setTimeout(grantAccess, 250);
-        }
         return;
       }
 
@@ -312,11 +402,13 @@ export function GaniSecurityGate({
         speakHd(msg);
       }
     },
-    [attempts, cooldown, speakHd, stopMic, unlocking]
+    [attempts, cooldown, ensureAudioCtx, speakHd, stopMic, unlocking]
   );
 
   const toggleMic = useCallback(() => {
     if (cooldown > 0 || unlocking) return;
+    ensureAudioCtx();
+    setNeedsTapToPlay(false);
     if (isMicOn) {
       stopMic();
       setVoiceState("standby");
@@ -327,7 +419,9 @@ export function GaniSecurityGate({
       (window as any).webkitSpeechRecognition;
     if (!SpeechRec) {
       setVoiceState("error");
-      setStatusLine("Voice input not supported in this browser. Type your full name below.");
+      setStatusLine(
+        "Voice input not supported in this browser. Type your full name below."
+      );
       return;
     }
     stopSpeech();
@@ -347,7 +441,9 @@ export function GaniSecurityGate({
       rec.onerror = () => {
         setIsMicOn(false);
         setVoiceState("error");
-        setStatusLine("Microphone blocked or error. Please type your full name below.");
+        setStatusLine(
+          "Microphone blocked or error. Please type your full name below."
+        );
       };
       rec.onend = () => {
         setIsMicOn(false);
@@ -361,7 +457,7 @@ export function GaniSecurityGate({
       setVoiceState("error");
       setStatusLine("Could not start microphone. Type your full name below.");
     }
-  }, [cooldown, isMicOn, stopMic, stopSpeech, unlocking, verifyName]);
+  }, [cooldown, ensureAudioCtx, isMicOn, stopMic, stopSpeech, unlocking, verifyName]);
 
   if (!checked) return null;
 
@@ -374,6 +470,7 @@ export function GaniSecurityGate({
           onClick={() => {
             clearGaniSecurityLock();
             greetedRef.current = false;
+            setNeedsTapToPlay(false);
             setStatusLine(
               `${getGreeting()}. Session locked. Please state or type your full name to unlock LENKA STORES operations.`
             );
@@ -390,7 +487,10 @@ export function GaniSecurityGate({
 
   return (
     <div className="relative min-h-screen w-full overflow-hidden bg-[#050507] text-slate-100">
-      <div className="pointer-events-none select-none opacity-15 blur-xl" aria-hidden="true">
+      <div
+        className="pointer-events-none select-none opacity-15 blur-xl"
+        aria-hidden="true"
+      >
         {children}
       </div>
 
@@ -404,27 +504,51 @@ export function GaniSecurityGate({
           <button
             type="button"
             onClick={() => {
-              if (!muted) stopSpeech();
-              setMuted((m) => !m);
+              if (!muted) {
+                stopSpeech();
+                setMuted(true);
+              } else {
+                handleActivateVoice();
+              }
             }}
             aria-label={muted ? "Unmute voice" : "Mute voice"}
             className="rounded-full border border-white/15 bg-white/5 p-2 text-slate-200 hover:border-[#FF8C1A]/50 hover:text-[#FF8C1A] transition"
           >
-            {muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+            {muted ? (
+              <VolumeX className="h-4 w-4" />
+            ) : (
+              <Volume2 className="h-4 w-4" />
+            )}
           </button>
         </div>
 
         <div className="w-full max-w-lg flex flex-col items-center text-center">
           {/* REAL JARVIS ORANGE WAVEFORM SPHERE (ZERO TOY UI, ZERO GREEN) */}
-          <div className="w-full max-w-[340px]">
+          <button
+            type="button"
+            onClick={handleActivateVoice}
+            aria-label="Activate GANI voice"
+            className="w-full max-w-[340px] cursor-pointer focus:outline-none"
+          >
             <GaniVoiceSphere
               state={voiceState}
               audioLevelRef={audioLevelRef}
               frequencyDataRef={frequencyDataRef}
             />
-          </div>
+          </button>
 
-          <p className="mt-2 text-[11px] font-semibold uppercase tracking-[0.24em] text-[#FF8C1A]/90">
+          {needsTapToPlay && (
+            <button
+              type="button"
+              onClick={handleActivateVoice}
+              className="mt-1 inline-flex items-center gap-2 rounded-full border border-[#FF8C1A]/60 bg-[#FF8C1A]/15 px-4 py-1.5 text-[11px] font-bold uppercase tracking-[0.14em] text-[#FF8C1A] hover:bg-[#FF8C1A]/25 transition"
+            >
+              <Volume2 className="h-3.5 w-3.5" />
+              {audioReady ? "Tap to Activate GANI Voice" : "Preparing Voice..."}
+            </button>
+          )}
+
+          <p className="mt-3 text-[11px] font-semibold uppercase tracking-[0.24em] text-[#FF8C1A]/90">
             GANI · Executive Security
           </p>
           <h1 className="mt-2 text-2xl sm:text-3xl font-bold tracking-tight text-white">
@@ -470,7 +594,11 @@ export function GaniSecurityGate({
                   : "border-white/15 bg-white/5 text-slate-200 hover:border-[#FF8C1A]/50"
               } disabled:opacity-40`}
             >
-              {isMicOn ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
+              {isMicOn ? (
+                <MicOff className="h-4 w-4" />
+              ) : (
+                <Mic className="h-4 w-4" />
+              )}
             </button>
             <button
               type="submit"
