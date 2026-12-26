@@ -11,6 +11,7 @@ import {
 } from "firebase/firestore";
 import {
   AlertTriangle,
+  ArrowLeft,
   CheckCircle2,
   Inbox,
   Loader2,
@@ -70,7 +71,8 @@ interface MailMessageDoc {
   createdAt?: unknown;
 }
 
-type FilterTab = "ALL" | "UNREAD" | "SENT" | "RTO" | "ORDERS";
+type FilterTab = "ALL" | "UNREAD" | "SENT" | "RTO" | "ORDERS" | "REPLIES";
+type SentSubCategory = "ALL" | "ORDERS" | "RTO" | "CUSTOM";
 type TemplateEvent =
   | "CONFIRMED"
   | "READY_TO_DISPATCH"
@@ -132,11 +134,71 @@ function isSentThread(t: MailThreadDoc): boolean {
   return Boolean(ev && ev !== "CUSTOMER_REPLY" && ev !== "INBOUND");
 }
 
+function isRtoThread(t: MailThreadDoc): boolean {
+  const hay = `${t.lastEvent || ""} ${t.subject || ""}`.toUpperCase();
+  return (
+    hay.includes("RTO") || hay.includes("APPEAL") || hay.includes("REFUND")
+  );
+}
+
+function isOrderThread(t: MailThreadDoc): boolean {
+  const hay = `${t.lastEvent || ""} ${t.subject || ""}`.toUpperCase();
+  return (
+    hay.includes("CONFIRMED") ||
+    hay.includes("DISPATCH") ||
+    hay.includes("TRANSIT") ||
+    hay.includes("DELIVERED") ||
+    hay.includes("ON THE WAY") ||
+    Boolean(t.orderId)
+  );
+}
+
+function isReplyThread(t: MailThreadDoc): boolean {
+  if (String(t.lastSender || "").toUpperCase() === "CUSTOMER") return true;
+  const ev = String(t.lastEvent || "").toUpperCase();
+  return ev === "CUSTOMER_REPLY" || ev === "INBOUND";
+}
+
+function getSentCategory(t: MailThreadDoc): Exclude<SentSubCategory, "ALL"> {
+  if (isRtoThread(t)) return "RTO";
+  if (isOrderThread(t)) return "ORDERS";
+  return "CUSTOM";
+}
+
+function getCategoryBadge(t: MailThreadDoc): {
+  label: string;
+  className: string;
+} {
+  if (isReplyThread(t)) {
+    return {
+      label: "Reply",
+      className: "bg-amber-500/15 text-amber-400 border-amber-500/30",
+    };
+  }
+  if (isRtoThread(t)) {
+    return {
+      label: "RTO / Refund",
+      className: "bg-rose-500/15 text-rose-400 border-rose-500/30",
+    };
+  }
+  if (isOrderThread(t)) {
+    return {
+      label: "Order",
+      className: "bg-purple-500/15 text-purple-400 border-purple-500/30",
+    };
+  }
+  return {
+    label: "Sent",
+    className: "bg-emerald-500/15 text-emerald-400 border-emerald-500/30",
+  };
+}
+
 export function MailCenter({ orders = [] }: { orders?: MailOrderLike[] }) {
   const [threads, setThreads] = useState<MailThreadDoc[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [messages, setMessages] = useState<MailMessageDoc[]>([]);
   const [filter, setFilter] = useState<FilterTab>("ALL");
+  const [sentSubFilter, setSentSubFilter] = useState<SentSubCategory>("ALL");
   const [replyText, setReplyText] = useState("");
   const [sending, setSending] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -210,50 +272,43 @@ export function MailCenter({ orders = [] }: { orders?: MailOrderLike[] }) {
       },
       (err) => {
         console.error("mail messages listener error:", err);
-        showMsg(
-          err?.message || "Failed to load thread messages.",
-          "error"
-        );
+        showMsg(err?.message || "Failed to load thread messages.", "error");
       }
     );
     return () => unsub();
   }, [selectedId]);
 
-  const unreadCount = useMemo(
-    () => threads.filter((t) => t.unread).length,
-    [threads]
-  );
-
-  const sentCount = useMemo(
-    () => threads.filter((t) => isSentThread(t)).length,
-    [threads]
-  );
+  const counts = useMemo(() => {
+    const sentThreads = threads.filter(isSentThread);
+    return {
+      all: threads.length,
+      unread: threads.filter((t) => !!t.unread).length,
+      sent: sentThreads.length,
+      sentOrders: sentThreads.filter((t) => getSentCategory(t) === "ORDERS")
+        .length,
+      sentRto: sentThreads.filter((t) => getSentCategory(t) === "RTO").length,
+      sentCustom: sentThreads.filter((t) => getSentCategory(t) === "CUSTOM")
+        .length,
+      rto: threads.filter(isRtoThread).length,
+      orders: threads.filter(isOrderThread).length,
+      replies: threads.filter(isReplyThread).length,
+    };
+  }, [threads]);
 
   const filteredThreads = useMemo(() => {
     return threads.filter((t) => {
       if (filter === "UNREAD") return !!t.unread;
-      if (filter === "SENT") return isSentThread(t);
-      if (filter === "RTO") {
-        const hay = `${t.lastEvent || ""} ${t.subject || ""}`.toUpperCase();
-        return (
-          hay.includes("RTO") ||
-          hay.includes("APPEAL") ||
-          hay.includes("REFUND")
-        );
+      if (filter === "SENT") {
+        if (!isSentThread(t)) return false;
+        if (sentSubFilter === "ALL") return true;
+        return getSentCategory(t) === sentSubFilter;
       }
-      if (filter === "ORDERS") {
-        const hay = `${t.lastEvent || ""} ${t.subject || ""}`.toUpperCase();
-        return (
-          hay.includes("CONFIRMED") ||
-          hay.includes("DISPATCH") ||
-          hay.includes("TRANSIT") ||
-          hay.includes("DELIVERED") ||
-          hay.includes("ORDER")
-        );
-      }
+      if (filter === "RTO") return isRtoThread(t);
+      if (filter === "ORDERS") return isOrderThread(t);
+      if (filter === "REPLIES") return isReplyThread(t);
       return true;
     });
-  }, [threads, filter]);
+  }, [threads, filter, sentSubFilter]);
 
   const selectedThread = useMemo(
     () => threads.find((t) => t.id === selectedId) || null,
@@ -373,7 +428,7 @@ export function MailCenter({ orders = [] }: { orders?: MailOrderLike[] }) {
           orderId: selectedThread.orderId || undefined,
           customSubject: selectedThread.subject?.startsWith("Re:")
             ? selectedThread.subject
-            : `Re: ${selectedThread.subject || "LENKA STORES Update"}`,
+            : `Re: ${selectedThread.subject || "Lenka Stores Update"}`,
           customMessage: replyText.trim(),
           threadId: selectedThread.threadId || selectedThread.id,
         }),
@@ -428,6 +483,7 @@ export function MailCenter({ orders = [] }: { orders?: MailOrderLike[] }) {
         setComposeSubject("");
         setComposeBody("");
         setFilter("SENT");
+        setSentSubFilter("ALL");
         showMsg(
           "Email sent via lenkaventures26@gmail.com (arrives in ~5–15 seconds)."
         );
@@ -491,6 +547,22 @@ export function MailCenter({ orders = [] }: { orders?: MailOrderLike[] }) {
     );
   }
 
+  const tabs: [FilterTab, string][] = [
+    ["ALL", `All (${counts.all})`],
+    ["UNREAD", `Unread (${counts.unread})`],
+    ["SENT", `Sent Mails (${counts.sent})`],
+    ["RTO", `RTO & Refunds (${counts.rto})`],
+    ["ORDERS", `Orders (${counts.orders})`],
+    ["REPLIES", `Replies (${counts.replies})`],
+  ];
+
+  const sentSubTabs: [SentSubCategory, string][] = [
+    ["ALL", `All Sent (${counts.sent})`],
+    ["ORDERS", `Orders (${counts.sentOrders})`],
+    ["RTO", `RTO & Refunds (${counts.sentRto})`],
+    ["CUSTOM", `Custom / GANI (${counts.sentCustom})`],
+  ];
+
   return (
     <div className="space-y-4">
       {/* Header */}
@@ -510,9 +582,9 @@ export function MailCenter({ orders = [] }: { orders?: MailOrderLike[] }) {
             >
               Mail Center
             </h2>
-            {unreadCount > 0 && (
+            {counts.unread > 0 && (
               <span className="px-2 py-0.5 text-xs font-bold rounded-full bg-red-500 text-white">
-                {unreadCount} New
+                {counts.unread} New
               </span>
             )}
           </div>
@@ -520,8 +592,8 @@ export function MailCenter({ orders = [] }: { orders?: MailOrderLike[] }) {
             className="text-xs mt-0.5"
             style={{ color: "var(--admin-muted)" }}
           >
-            Two-way sync with <strong>lenkaventures26@gmail.com</strong> — replies
-            appear live here &amp; GANI can explain them. Delivery ETA: ~5–15 seconds.
+            Two-way sync with <strong>lenkaventures26@gmail.com</strong> — inbox
+            ETA ~5–15 seconds.
           </p>
         </div>
 
@@ -579,132 +651,165 @@ export function MailCenter({ orders = [] }: { orders?: MailOrderLike[] }) {
         </div>
       )}
 
-      {/* Main 2-Pane Inbox */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        {/* Thread List */}
+      {/* Main Real-Gmail Style Container (never squishes when GANI is open) */}
+      <div
+        className="rounded-2xl border overflow-hidden"
+        style={{
+          background: "var(--admin-surface)",
+          borderColor: "var(--admin-border)",
+        }}
+      >
+        {/* Primary Folder Tabs */}
         <div
-          className="lg:col-span-5 rounded-2xl border overflow-hidden flex flex-col max-h-[640px]"
-          style={{
-            background: "var(--admin-surface)",
-            borderColor: "var(--admin-border)",
-          }}
+          className="p-3 border-b flex flex-wrap gap-1.5"
+          style={{ borderColor: "var(--admin-border)" }}
         >
+          {tabs.map(([key, label]) => (
+            <button
+              key={key}
+              onClick={() => {
+                setFilter(key);
+                setSelectedId(null);
+              }}
+              className="px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer border transition"
+              style={{
+                background:
+                  filter === key ? "#472847" : "var(--admin-surface-2)",
+                color: filter === key ? "#ffffff" : "var(--admin-text)",
+                borderColor:
+                  filter === key ? "#472847" : "var(--admin-border)",
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        {/* Sent Mails Sub-Categories */}
+        {filter === "SENT" && !selectedThread && (
           <div
-            className="p-3 border-b flex flex-wrap gap-1.5"
-            style={{ borderColor: "var(--admin-border)" }}
+            className="px-3 py-2 border-b flex flex-wrap items-center gap-1.5"
+            style={{
+              background: "var(--admin-surface-2)",
+              borderColor: "var(--admin-border)",
+            }}
           >
-            {(
-              [
-                ["ALL", `All (${threads.length})`],
-                ["UNREAD", `Unread (${unreadCount})`],
-                ["SENT", `Sent Mails (${sentCount})`],
-                ["RTO", "RTO / Refund"],
-                ["ORDERS", "Orders"],
-              ] as [FilterTab, string][]
-            ).map(([key, label]) => (
+            <span
+              className="text-[11px] font-semibold mr-1"
+              style={{ color: "var(--admin-muted)" }}
+            >
+              Category:
+            </span>
+            {sentSubTabs.map(([key, label]) => (
               <button
                 key={key}
-                onClick={() => setFilter(key)}
-                className="px-2.5 py-1 rounded-lg text-[11px] font-semibold cursor-pointer border"
+                onClick={() => setSentSubFilter(key)}
+                className="px-2.5 py-1 rounded-full text-[11px] font-semibold cursor-pointer border transition"
                 style={{
                   background:
-                    filter === key ? "#472847" : "var(--admin-surface-2)",
-                  color: filter === key ? "#ffffff" : "var(--admin-text)",
+                    sentSubFilter === key
+                      ? "rgba(255,140,26,0.16)"
+                      : "var(--admin-surface)",
+                  color:
+                    sentSubFilter === key ? "#FF8C1A" : "var(--admin-text)",
                   borderColor:
-                    filter === key ? "#472847" : "var(--admin-border)",
+                    sentSubFilter === key
+                      ? "rgba(255,140,26,0.5)"
+                      : "var(--admin-border)",
                 }}
               >
                 {label}
               </button>
             ))}
           </div>
+        )}
 
+        {/* List View OR Full-Width Conversation View (clean like real Gmail) */}
+        {!selectedThread ? (
           <div
-            className="overflow-y-auto flex-1 divide-y"
+            className="divide-y max-h-[600px] overflow-y-auto"
             style={{ borderColor: "var(--admin-border)" }}
           >
             {filteredThreads.length === 0 ? (
               <div
-                className="p-8 text-center text-xs"
+                className="p-12 text-center text-xs"
                 style={{ color: "var(--admin-muted)" }}
               >
-                <Inbox className="w-8 h-8 mx-auto mb-2 opacity-40" />
-                No emails in this tab yet.
+                <Inbox className="w-9 h-9 mx-auto mb-2 opacity-40" />
+                No emails in this folder yet.
               </div>
             ) : (
               filteredThreads.map((t) => {
-                const active = selectedId === t.id;
+                const badge = getCategoryBadge(t);
                 return (
                   <div
                     key={t.id}
-                    className="flex items-start justify-between gap-2 p-3.5 transition-colors"
+                    className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-white/[0.03]"
                     style={{
-                      background: active
-                        ? "rgba(71,40,71,0.18)"
-                        : t.unread
+                      background: t.unread
                         ? "rgba(239,68,68,0.06)"
                         : "transparent",
                     }}
                   >
                     <button
                       onClick={() => handleSelectThread(t)}
-                      className="flex-1 min-w-0 text-left cursor-pointer"
+                      className="flex-1 min-w-0 text-left cursor-pointer flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-3"
                     >
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="flex items-center gap-2 min-w-0">
-                          {t.unread ? (
-                            <span className="w-2 h-2 rounded-full bg-red-500 shrink-0" />
-                          ) : (
-                            <MailOpen
-                              className="w-3.5 h-3.5 shrink-0 opacity-50"
-                              style={{ color: "var(--admin-muted)" }}
-                            />
-                          )}
-                          <span
-                            className="text-xs font-bold truncate"
-                            style={{ color: "var(--admin-text)" }}
-                          >
-                            {t.customerName || t.customerEmail || "Customer"}
-                          </span>
-                        </div>
+                      {/* Sender */}
+                      <div className="flex items-center gap-2 sm:w-44 shrink-0 min-w-0">
+                        {t.unread ? (
+                          <span className="w-2 h-2 rounded-full bg-red-500 shrink-0" />
+                        ) : (
+                          <MailOpen
+                            className="w-3.5 h-3.5 shrink-0 opacity-50"
+                            style={{ color: "var(--admin-muted)" }}
+                          />
+                        )}
                         <span
-                          className="text-[10px] shrink-0"
-                          style={{ color: "var(--admin-muted)" }}
+                          className={`text-xs truncate ${
+                            t.unread ? "font-bold" : "font-semibold"
+                          }`}
+                          style={{ color: "var(--admin-text)" }}
                         >
-                          {formatTime(t.lastAt ?? t.updatedAt ?? t.createdAt)}
+                          {t.customerName || t.customerEmail || "Customer"}
                         </span>
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                      {/* Badges + Subject + Preview */}
+                      <div className="flex-1 min-w-0 flex flex-wrap items-center gap-1.5">
+                        <span
+                          className={`px-1.5 py-0.5 rounded border text-[10px] font-bold shrink-0 ${badge.className}`}
+                        >
+                          {badge.label}
+                        </span>
                         {t.orderId && (
-                          <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-purple-500/15 text-purple-400">
+                          <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-purple-500/15 text-purple-400 shrink-0">
                             {t.orderId}
                           </span>
                         )}
-                        {t.lastSender === "CUSTOMER" && (
-                          <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-500/15 text-amber-400">
-                            Reply
-                          </span>
-                        )}
-                        {t.lastSender === "ADMIN" && (
-                          <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-500/15 text-emerald-400">
-                            Sent
-                          </span>
-                        )}
                         <span
-                          className="text-xs font-semibold truncate"
+                          className={`text-xs truncate max-w-full ${
+                            t.unread ? "font-bold" : "font-semibold"
+                          }`}
                           style={{ color: "var(--admin-text)" }}
                         >
                           {t.subject || "(No subject)"}
                         </span>
+                        <span
+                          className="text-xs truncate hidden md:inline"
+                          style={{ color: "var(--admin-muted)" }}
+                        >
+                          — {t.lastMessage || ""}
+                        </span>
                       </div>
 
-                      <p
-                        className="text-[11px] truncate mt-1"
+                      {/* Timestamp */}
+                      <span
+                        className="text-[11px] shrink-0 sm:w-28 sm:text-right"
                         style={{ color: "var(--admin-muted)" }}
                       >
-                        {t.lastMessage || ""}
-                      </p>
+                        {formatTime(t.lastAt ?? t.updatedAt ?? t.createdAt)}
+                      </span>
                     </button>
 
                     <button
@@ -724,40 +829,35 @@ export function MailCenter({ orders = [] }: { orders?: MailOrderLike[] }) {
               })
             )}
           </div>
-        </div>
-
-        {/* Conversation View */}
-        <div
-          className="lg:col-span-7 rounded-2xl border flex flex-col max-h-[640px]"
-          style={{
-            background: "var(--admin-surface)",
-            borderColor: "var(--admin-border)",
-          }}
-        >
-          {!selectedThread ? (
+        ) : (
+          <div className="flex flex-col min-h-[520px] max-h-[680px]">
+            {/* Thread Toolbar */}
             <div
-              className="flex-1 flex flex-col items-center justify-center p-10 text-center text-xs"
-              style={{ color: "var(--admin-muted)" }}
+              className="p-4 border-b flex flex-wrap items-center justify-between gap-3"
+              style={{ borderColor: "var(--admin-border)" }}
             >
-              <Mail className="w-10 h-10 mb-2 opacity-30" />
-              Select any email thread to read full conversation &amp; reply directly
-              from <strong>lenkaventures26@gmail.com</strong>.
-            </div>
-          ) : (
-            <>
-              <div
-                className="p-4 border-b flex items-center justify-between gap-2"
-                style={{ borderColor: "var(--admin-border)" }}
-              >
+              <div className="flex items-start gap-3 min-w-0 flex-1">
+                <button
+                  onClick={() => setSelectedId(null)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold border cursor-pointer shrink-0"
+                  style={{
+                    background: "var(--admin-surface-2)",
+                    borderColor: "var(--admin-border)",
+                    color: "var(--admin-text)",
+                  }}
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  Back
+                </button>
                 <div className="min-w-0">
                   <h3
-                    className="text-sm font-bold truncate"
+                    className="text-sm font-bold break-words"
                     style={{ color: "var(--admin-text)" }}
                   >
                     {selectedThread.subject || "(No subject)"}
                   </h3>
                   <p
-                    className="text-xs mt-0.5 truncate"
+                    className="text-xs mt-0.5 break-all"
                     style={{ color: "var(--admin-muted)" }}
                   >
                     {selectedThread.customerName || "Customer"} •{" "}
@@ -767,98 +867,98 @@ export function MailCenter({ orders = [] }: { orders?: MailOrderLike[] }) {
                       : ""}
                   </p>
                 </div>
+              </div>
+
+              <button
+                onClick={() => handleDeleteThread(selectedThread)}
+                disabled={deletingId === selectedThread.id}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold border border-rose-500/40 bg-rose-500/10 text-rose-400 hover:bg-rose-500/20 cursor-pointer shrink-0 disabled:opacity-50"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                Delete Thread
+              </button>
+            </div>
+
+            {/* Messages */}
+            <div className="flex-1 overflow-y-auto p-4 space-y-3">
+              {messages.map((m) => {
+                const isInbound = m.direction === "INBOUND";
+                return (
+                  <div
+                    key={m.id}
+                    className="rounded-2xl p-4 border text-xs leading-relaxed whitespace-pre-wrap"
+                    style={{
+                      background: isInbound
+                        ? "var(--admin-surface-2)"
+                        : "rgba(71,40,71,0.18)",
+                      borderColor: isInbound
+                        ? "var(--admin-border)"
+                        : "rgba(71,40,71,0.45)",
+                      color: "var(--admin-text)",
+                    }}
+                  >
+                    <div
+                      className="flex items-center justify-between gap-3 text-[11px] font-semibold mb-2 pb-2 border-b"
+                      style={{
+                        borderColor: "var(--admin-border)",
+                        color: "var(--admin-muted)",
+                      }}
+                    >
+                      <span>
+                        {isInbound
+                          ? `From: ${m.senderName || m.sender || "Customer"}`
+                          : "Sent via lenkaventures26@gmail.com"}{" "}
+                        • {formatTime(m.createdAt)}
+                      </span>
+                      <button
+                        onClick={() => handleDeleteMessage(m.id)}
+                        title="Delete message"
+                        className="text-rose-400 opacity-70 hover:opacity-100 cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                    {m.body}
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Reply Box */}
+            <div
+              className="p-4 border-t space-y-2"
+              style={{ borderColor: "var(--admin-border)" }}
+            >
+              <textarea
+                value={replyText}
+                onChange={(e) => setReplyText(e.target.value)}
+                rows={3}
+                placeholder="Write reply — goes in the same Gmail thread from lenkaventures26@gmail.com (~5–15 sec delivery)..."
+                className="w-full rounded-xl border p-3 text-xs outline-none resize-none"
+                style={{
+                  background: "var(--admin-surface-2)",
+                  borderColor: "var(--admin-border)",
+                  color: "var(--admin-text)",
+                }}
+              />
+              <div className="flex justify-end">
                 <button
-                  onClick={() => handleDeleteThread(selectedThread)}
-                  disabled={deletingId === selectedThread.id}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold border border-rose-500/40 bg-rose-500/10 text-rose-400 hover:bg-rose-500/20 cursor-pointer shrink-0 disabled:opacity-50"
+                  onClick={handleSendReply}
+                  disabled={sending || !replyText.trim()}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold text-white cursor-pointer disabled:opacity-50"
+                  style={{ background: "#472847" }}
                 >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  Delete Thread
+                  {sending ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Send className="w-3.5 h-3.5" />
+                  )}
+                  Send Reply
                 </button>
               </div>
-
-              <div className="flex-1 overflow-y-auto p-4 space-y-3">
-                {messages.map((m) => {
-                  const isInbound = m.direction === "INBOUND";
-                  return (
-                    <div
-                      key={m.id}
-                      className={`flex ${
-                        isInbound ? "justify-start" : "justify-end"
-                      }`}
-                    >
-                      <div
-                        className="group max-w-[85%] rounded-2xl px-3.5 py-2.5 border text-xs leading-relaxed whitespace-pre-wrap"
-                        style={{
-                          background: isInbound
-                            ? "var(--admin-surface-2)"
-                            : "rgba(71,40,71,0.22)",
-                          borderColor: isInbound
-                            ? "var(--admin-border)"
-                            : "rgba(71,40,71,0.5)",
-                          color: "var(--admin-text)",
-                        }}
-                      >
-                        <div
-                          className="flex items-center justify-between gap-3 text-[10px] font-semibold mb-1 opacity-75"
-                          style={{ color: "var(--admin-muted)" }}
-                        >
-                          <span>
-                            {isInbound
-                              ? m.senderName || m.sender || "Customer"
-                              : "Sent via lenkaventures26@gmail.com"}{" "}
-                            • {formatTime(m.createdAt)}
-                          </span>
-                          <button
-                            onClick={() => handleDeleteMessage(m.id)}
-                            title="Delete message"
-                            className="text-rose-400 opacity-60 hover:opacity-100 cursor-pointer"
-                          >
-                            <Trash2 className="w-3 h-3" />
-                          </button>
-                        </div>
-                        {m.body}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-
-              <div
-                className="p-3 border-t space-y-2"
-                style={{ borderColor: "var(--admin-border)" }}
-              >
-                <textarea
-                  value={replyText}
-                  onChange={(e) => setReplyText(e.target.value)}
-                  rows={3}
-                  placeholder="Write reply — goes in the same Gmail thread from lenkaventures26@gmail.com (~5–15 sec delivery)..."
-                  className="w-full rounded-xl border p-2.5 text-xs outline-none resize-none"
-                  style={{
-                    background: "var(--admin-surface-2)",
-                    borderColor: "var(--admin-border)",
-                    color: "var(--admin-text)",
-                  }}
-                />
-                <div className="flex justify-end">
-                  <button
-                    onClick={handleSendReply}
-                    disabled={sending || !replyText.trim()}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold text-white cursor-pointer disabled:opacity-50"
-                    style={{ background: "#472847" }}
-                  >
-                    {sending ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    ) : (
-                      <Send className="w-3.5 h-3.5" />
-                    )}
-                    Send Reply
-                  </button>
-                </div>
-              </div>
-            </>
-          )}
-        </div>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Compose Modal */}
