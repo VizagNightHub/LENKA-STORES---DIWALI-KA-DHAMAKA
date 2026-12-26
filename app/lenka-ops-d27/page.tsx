@@ -9,6 +9,10 @@ import { CustomerCareDesk } from "@/components/admin/CustomerCareDesk";
 import { DataBackupCenter } from "@/components/admin/DataBackupCenter";
 import { DropshippingHub } from "@/components/admin/DropshippingHub";
 import { DropshippingOrders } from "@/components/admin/DropshippingOrders";
+import {
+  clearGaniSecurityLock,
+  GaniSecurityGate,
+} from "@/components/admin/GaniSecurityGate";
 import { MailCenter } from "@/components/admin/MailCenter";
 import { ShippingLabelsCenter } from "@/components/admin/ShippingLabelsCenter";
 import { AdminCommandPalette } from "@/components/admin/AdminCommandPalette";
@@ -209,6 +213,7 @@ export default function AdminDashboardPage() {
   const [user, setUser] = useState<User | null>(null);
   const [darkMode, setDarkMode] = useState(false);
   const [authLoading, setAuthLoading] = useState(true);
+  const [signingIn, setSigningIn] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [authError, setAuthError] = useState("");
@@ -280,7 +285,10 @@ export default function AdminDashboardPage() {
     setDarkMode((prev) => {
       const next = !prev;
       try {
-        window.localStorage.setItem("lenka_admin_theme", next ? "dark" : "light");
+        window.localStorage.setItem(
+          "lenka_admin_theme",
+          next ? "dark" : "light"
+        );
       } catch {
         // Ignore storage errors
       }
@@ -678,15 +686,19 @@ export default function AdminDashboardPage() {
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (signingIn) return;
     setAuthError("");
     if (email.trim().toLowerCase().endsWith("@users.lenkastore.in")) {
       setAuthError("Customer accounts cannot access Admin.");
       return;
     }
+    setSigningIn(true);
     try {
       await signInWithEmailAndPassword(adminAuth, email.trim(), password);
     } catch {
       setAuthError("Invalid admin credentials.");
+    } finally {
+      setSigningIn(false);
     }
   };
 
@@ -704,7 +716,6 @@ export default function AdminDashboardPage() {
         doc(adminDb, "stats", "categories"),
         {
           items: {
-            ...categoriesMap,
             [key]: {
               ...entry,
               name: entry.name || key,
@@ -715,6 +726,11 @@ export default function AdminDashboardPage() {
         },
         { merge: true }
       );
+      try {
+        window.sessionStorage.removeItem("lenka_categories_config");
+      } catch {
+        // Ignore storage error
+      }
     } finally {
       setTogglingCat(null);
     }
@@ -1105,9 +1121,10 @@ export default function AdminDashboardPage() {
           />
           <button
             type="submit"
-            className="w-full cursor-pointer rounded-xl bg-[var(--admin-accent)] py-3 text-sm font-semibold text-[var(--admin-accent-text)] transition hover:opacity-90"
+            disabled={signingIn}
+            className="w-full cursor-pointer rounded-xl bg-[var(--admin-accent)] py-3 text-sm font-semibold text-[var(--admin-accent-text)] transition hover:opacity-90 disabled:opacity-60"
           >
-            Sign In
+            {signingIn ? "Signing In..." : "Sign In"}
           </button>
         </form>
       </div>
@@ -1125,303 +1142,307 @@ export default function AdminDashboardPage() {
           } catch {
             // Ignore storage errors
           }
-          setGaniOpen(true);
         }}
       />
     );
   }
 
   return (
-    <div
-      className={`lenka-admin min-h-screen transition-colors duration-200 ${
-        darkMode ? "lenka-admin-dark" : "lenka-admin-light"
-      }`}
-    >
-      <AdminSidebar
-        activeTab={tab}
-        onSelectTab={selectTab}
-        userEmail={user.email}
-        onSignOut={() => {
-          setEnteredDashboard(false);
-          try {
-            window.sessionStorage.removeItem("lenka_admin_entered");
-            window.sessionStorage.removeItem("lenka_admin_tab");
-          } catch {
-            // Ignore storage errors
-          }
-          signOut(adminAuth);
-        }}
-        mobileOpen={mobileMenuOpen}
-        onCloseMobile={() => setMobileMenuOpen(false)}
-        counts={{
-          orders: orders.length,
-          readyLabels: confirmedCount + transitCount,
-          pendingUtr: pendingOrders.length,
-          products: productsStats.total,
-          dropshipping: dropshipCount,
-          unreadMail: unreadMailCount > 0 ? unreadMailCount : undefined,
-          ads: adsCount.active,
-          coupons: couponsCount.active,
-          customers: customersCount,
-          openSupport: openSupportCount > 0 ? openSupportCount : undefined,
-          feedback: feedbackCount,
-          siteErrors: openSiteErrorsCount,
-        }}
-      />
-
+    <GaniSecurityGate adminEmail={user.email || undefined}>
       <div
-        className={`lg:pl-[264px] transition-[padding] duration-300 ease-out ${
-          ganiOpen ? "lg:pr-[480px]" : ""
+        className={`lenka-admin min-h-screen transition-colors duration-200 ${
+          darkMode ? "lenka-admin-dark" : "lenka-admin-light"
         }`}
       >
-        <header className="sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-[var(--admin-border)] bg-[var(--admin-surface)]/95 px-4 py-3.5 backdrop-blur-md sm:px-8">
-          <div className="flex min-w-0 items-center gap-3">
-            <button
-              type="button"
-              onClick={() => setMobileMenuOpen(true)}
-              aria-label="Open menu"
-              className="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface-2)] text-[var(--admin-text)] lg:hidden"
-            >
-              <Menu className="h-4 w-4" />
-            </button>
-            <div className="min-w-0">
-              <h2 className="truncate text-base font-bold tracking-tight text-[var(--admin-text)] sm:text-lg">
-                {currentHeader.title}
-              </h2>
-              <p className="hidden truncate text-xs text-[var(--admin-muted)] sm:block">
-                {currentHeader.subtitle}
-              </p>
+        <AdminSidebar
+          activeTab={tab}
+          onSelectTab={selectTab}
+          userEmail={user.email}
+          onSignOut={() => {
+            clearGaniSecurityLock();
+            setEnteredDashboard(false);
+            try {
+              window.sessionStorage.removeItem("lenka_admin_entered");
+              window.sessionStorage.removeItem("lenka_admin_tab");
+            } catch {
+              // Ignore storage errors
+            }
+            signOut(adminAuth);
+          }}
+          mobileOpen={mobileMenuOpen}
+          onCloseMobile={() => setMobileMenuOpen(false)}
+          counts={{
+            orders: orders.length,
+            readyLabels: confirmedCount + transitCount,
+            pendingUtr: pendingOrders.length,
+            products: productsStats.total,
+            dropshipping: dropshipCount,
+            unreadMail: unreadMailCount > 0 ? unreadMailCount : undefined,
+            ads: adsCount.active,
+            coupons: couponsCount.active,
+            customers: customersCount,
+            openSupport: openSupportCount > 0 ? openSupportCount : undefined,
+            feedback: feedbackCount,
+            siteErrors: openSiteErrorsCount,
+          }}
+        />
+
+        <div
+          className={`min-w-0 overflow-x-hidden lg:pl-[264px] transition-[padding] duration-300 ease-out ${
+            ganiOpen ? "lg:pr-[480px]" : ""
+          }`}
+        >
+          <header className="sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-[var(--admin-border)] bg-[var(--admin-surface)]/95 px-4 py-3.5 backdrop-blur-md sm:px-8">
+            <div className="flex min-w-0 items-center gap-3">
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen(true)}
+                aria-label="Open menu"
+                className="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface-2)] text-[var(--admin-text)] lg:hidden"
+              >
+                <Menu className="h-4 w-4" />
+              </button>
+              <div className="min-w-0">
+                <h2 className="truncate text-base font-bold tracking-tight text-[var(--admin-text)] sm:text-lg">
+                  {currentHeader.title}
+                </h2>
+                <p className="hidden truncate text-xs text-[var(--admin-muted)] sm:block">
+                  {currentHeader.subtitle}
+                </p>
+              </div>
             </div>
-          </div>
 
-          <div className="flex shrink-0 items-center gap-2">
-            <button
-              type="button"
-              onClick={() => selectTab("overview")}
-              title="Click to switch Normal / Dropship / Hybrid Mode on Overview"
-              className={`hidden cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider transition hover:opacity-85 sm:inline-flex ${
-                storePaused
-                  ? "border-rose-500/50 bg-rose-500/15 text-rose-400"
-                  : catalogMode === "DROPSHIP"
-                    ? "border-sky-500/50 bg-sky-500/15 text-sky-400"
-                    : catalogMode === "HYBRID"
-                      ? "border-purple-500/50 bg-purple-500/15 text-purple-400"
-                      : "border-[var(--admin-border)] bg-[var(--admin-surface-2)] text-[var(--admin-text)]"
-              }`}
-            >
-              ● {storePaused ? "PAUSED" : `${catalogMode} MODE`}
-            </button>
-            <AdminCommandPalette
-              orders={orders as never[]}
-              onNavigateTab={(target) => selectTab(target)}
-            />
-            <button
-              type="button"
-              onClick={toggleTheme}
-              className="flex cursor-pointer items-center gap-1.5 rounded-full border border-[var(--admin-border)] bg-[var(--admin-surface-2)] px-3 py-1.5 text-[11px] font-semibold text-[var(--admin-text)] transition hover:opacity-85"
-            >
-              {darkMode ? <Sun size={13} /> : <Moon size={13} />}
-              {darkMode ? "Light" : "Dark"}
-            </button>
-            <span className="shrink-0 rounded-full border border-[var(--admin-success-border)] bg-[var(--admin-success-bg)] px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-[var(--admin-success-text)]">
-              ● Live Sync
-            </span>
-          </div>
-        </header>
+            <div className="flex shrink-0 items-center gap-2">
+              <button
+                type="button"
+                onClick={() => selectTab("overview")}
+                title="Click to switch Normal / Dropship / Hybrid Mode on Overview"
+                className={`hidden cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider transition hover:opacity-85 sm:inline-flex ${
+                  storePaused
+                    ? "border-rose-500/50 bg-rose-500/15 text-rose-400"
+                    : catalogMode === "DROPSHIP"
+                      ? "border-sky-500/50 bg-sky-500/15 text-sky-400"
+                      : catalogMode === "HYBRID"
+                        ? "border-purple-500/50 bg-purple-500/15 text-purple-400"
+                        : "border-[var(--admin-border)] bg-[var(--admin-surface-2)] text-[var(--admin-text)]"
+                }`}
+              >
+                ● {storePaused ? "PAUSED" : `${catalogMode} MODE`}
+              </button>
+              <AdminCommandPalette
+                orders={orders as never[]}
+                onNavigateTab={(target) => selectTab(target)}
+              />
+              <button
+                type="button"
+                onClick={toggleTheme}
+                className="flex cursor-pointer items-center gap-1.5 rounded-full border border-[var(--admin-border)] bg-[var(--admin-surface-2)] px-3 py-1.5 text-[11px] font-semibold text-[var(--admin-text)] transition hover:opacity-85"
+              >
+                {darkMode ? <Sun size={13} /> : <Moon size={13} />}
+                {darkMode ? "Light" : "Dark"}
+              </button>
+              <span className="shrink-0 rounded-full border border-[var(--admin-success-border)] bg-[var(--admin-success-bg)] px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-[var(--admin-success-text)]">
+                ● Live Sync
+              </span>
+            </div>
+          </header>
 
-        <main className="w-full space-y-6 px-4 py-6 sm:px-6 lg:px-8">
-          <section className="space-y-6 pb-12">
-            {tab === "overview" && (
-              <div className="space-y-6">
-                <CatalogModeSwitch />
-                <OverviewActionBar
-                  pendingUtrCount={pendingOrders.length}
-                  outOfStockCount={productsStats.outOfStock}
-                  activeAdsCount={adsCount.active}
-                  dateRange={dateRange}
-                  onDateRangeChange={setDateRange}
-                  filteredRevenue={filteredPeriodStats.revenue}
-                  filteredOrdersCount={filteredPeriodStats.count}
-                  onOpenSheets={() => selectTab("sheets")}
-                  onOpenRadar={() => {
-                    setProductsSubTab("radar");
-                    selectTab("products");
-                  }}
-                  onOpenAds={() => {
-                    setAdsSubTab("manager");
-                    selectTab("ads");
-                  }}
-                />
-                <MagicBento
-                  items={bentoItems}
-                  columns={4}
-                  rowHeight={195}
-                  gap={12}
-                  radius={16}
-                  enableBorderGlow={false}
-                  enableSpotlight={false}
-                  spotlightRadius={300}
-                  clickEffect
-                  enableStars={false}
-                  particleCount={12}
-                  enableTilt={false}
-                  enableMagnetism={false}
-                  textAutoHide
-                  intro
-                />
-                <AdminStats
-                  showOrderStats={true}
-                  totalOrders={orders.length}
-                  paidCount={paidOrders.length}
-                  completedCount={completedOrders.length}
-                  collectedCash={collectedCash}
-                  pendingCash={pendingCash}
-                />
-              </div>
-            )}
-
-            {tab === "live" && (
-              <div className="space-y-6">
-                <LiveSiteMonitor />
-                <OverviewOpsSuite
-                  orders={orders as unknown as Array<Record<string, unknown>>}
-                  products={
-                    productsList as unknown as Array<Record<string, unknown>>
-                  }
-                  onOpenOrders={() => selectTab("orders")}
-                  onOpenProducts={() => selectTab("products")}
-                />
-              </div>
-            )}
-
-            {tab === "orders" && (
-              <div className="space-y-5">
-                <AdminSubTabs
-                  items={[
-                    { id: "list", label: "All Orders", badge: orders.length },
-                    { id: "profit", label: "Profit & Packing Slip" },
-                    { id: "dropship", label: "Dropshipping Orders" },
-                  ]}
-                  active={ordersSubTab}
-                  onChange={setOrdersSubTab}
-                />
-                {ordersSubTab === "list" && <OrdersManager orders={orders} />}
-                {ordersSubTab === "profit" && (
-                  <ProfitAndPackingSlip orders={orders as never[]} />
-                )}
-                {ordersSubTab === "dropship" && (
-                  <DropshippingOrders orders={orders} />
-                )}
-              </div>
-            )}
-
-            {tab === "labels" && <ShippingLabelsCenter orders={orders} />}
-
-            {tab === "sheets" && (
-              <div className="space-y-5">
-                <PaymentSheets orders={orders as never[]} />
-              </div>
-            )}
-
-            {tab === "bank" && <BankAutoVerifyCenter orders={orders} />}
-
-            {tab === "products" && (
-              <div className="space-y-5">
-                <AdminSubTabs
-                  items={[
-                    {
-                      id: "catalog",
-                      label: "Catalog & 3D",
-                      badge: productsStats.total,
-                    },
-                    {
-                      id: "radar",
-                      label: "Stock Radar",
-                      badge: productsStats.outOfStock,
-                    },
-                  ]}
-                  active={productsSubTab}
-                  onChange={setProductsSubTab}
-                />
-                {productsSubTab === "catalog" && <CatalogManager />}
-                {productsSubTab === "radar" && (
-                  <MissedSalesRadar onOpenCoupons={() => selectTab("coupons")} />
-                )}
-              </div>
-            )}
-
-            {tab === "dropshipping" && <DropshippingHub />}
-
-            {tab === "support" && (
-              <CustomerCareDesk orders={orders} adminEmail={user.email} />
-            )}
-
-            {tab === "mail" && <MailCenter orders={orders as never[]} />}
-
-            {tab === "ads" && (
-              <div className="space-y-5">
-                <AdminSubTabs
-                  items={[
-                    {
-                      id: "manager",
-                      label: "Banners & Popups",
-                      badge: adsCount.active,
-                    },
-                    { id: "festival", label: "Festival Campaign Kit" },
-                  ]}
-                  active={adsSubTab}
-                  onChange={setAdsSubTab}
-                />
-                {adsSubTab === "manager" && <AdsManager />}
-                {adsSubTab === "festival" && (
-                  <FestivalCampaignKit
-                    onOpenAds={() => setAdsSubTab("manager")}
-                    onOpenCoupons={() => selectTab("coupons")}
+          <main className="w-full space-y-6 px-4 py-6 sm:px-6 lg:px-8">
+            <section className="space-y-6 pb-12">
+              {tab === "overview" && (
+                <div className="space-y-6">
+                  <CatalogModeSwitch />
+                  <OverviewActionBar
+                    pendingUtrCount={pendingOrders.length}
+                    outOfStockCount={productsStats.outOfStock}
+                    activeAdsCount={adsCount.active}
+                    dateRange={dateRange}
+                    onDateRangeChange={setDateRange}
+                    filteredRevenue={filteredPeriodStats.revenue}
+                    filteredOrdersCount={filteredPeriodStats.count}
+                    onOpenSheets={() => selectTab("sheets")}
+                    onOpenRadar={() => {
+                      setProductsSubTab("radar");
+                      selectTab("products");
+                    }}
+                    onOpenAds={() => {
+                      setAdsSubTab("manager");
+                      selectTab("ads");
+                    }}
                   />
-                )}
-              </div>
-            )}
+                  <MagicBento
+                    items={bentoItems}
+                    columns={4}
+                    rowHeight={195}
+                    gap={12}
+                    radius={16}
+                    enableBorderGlow={false}
+                    enableSpotlight={false}
+                    spotlightRadius={300}
+                    clickEffect
+                    enableStars={false}
+                    particleCount={12}
+                    enableTilt={false}
+                    enableMagnetism={false}
+                    textAutoHide
+                    intro
+                  />
+                  <AdminStats
+                    showOrderStats={true}
+                    totalOrders={orders.length}
+                    paidCount={paidOrders.length}
+                    completedCount={completedOrders.length}
+                    collectedCash={collectedCash}
+                    pendingCash={pendingCash}
+                  />
+                </div>
+              )}
 
-            {tab === "coupons" && <CouponsAndCharges />}
-            {tab === "customers" && <CustomersManager />}
-            {tab === "feedback" && <FeedbackManager />}
-            {tab === "backup" && <DataBackupCenter />}
-          </section>
-        </main>
+              {tab === "live" && (
+                <div className="space-y-6">
+                  <LiveSiteMonitor />
+                  <OverviewOpsSuite
+                    orders={orders as unknown as Array<Record<string, unknown>>}
+                    products={
+                      productsList as unknown as Array<Record<string, unknown>>
+                    }
+                    onOpenOrders={() => selectTab("orders")}
+                    onOpenProducts={() => selectTab("products")}
+                  />
+                </div>
+              )}
+
+              {tab === "orders" && (
+                <div className="space-y-5">
+                  <AdminSubTabs
+                    items={[
+                      { id: "list", label: "All Orders", badge: orders.length },
+                      { id: "profit", label: "Profit & Packing Slip" },
+                      { id: "dropship", label: "Dropshipping Orders" },
+                    ]}
+                    active={ordersSubTab}
+                    onChange={setOrdersSubTab}
+                  />
+                  {ordersSubTab === "list" && <OrdersManager orders={orders} />}
+                  {ordersSubTab === "profit" && (
+                    <ProfitAndPackingSlip orders={orders as never[]} />
+                  )}
+                  {ordersSubTab === "dropship" && (
+                    <DropshippingOrders orders={orders} />
+                  )}
+                </div>
+              )}
+
+              {tab === "labels" && <ShippingLabelsCenter orders={orders} />}
+
+              {tab === "sheets" && (
+                <div className="space-y-5">
+                  <PaymentSheets orders={orders as never[]} />
+                </div>
+              )}
+
+              {tab === "bank" && <BankAutoVerifyCenter orders={orders} />}
+
+              {tab === "products" && (
+                <div className="space-y-5">
+                  <AdminSubTabs
+                    items={[
+                      {
+                        id: "catalog",
+                        label: "Catalog & 3D",
+                        badge: productsStats.total,
+                      },
+                      {
+                        id: "radar",
+                        label: "Stock Radar",
+                        badge: productsStats.outOfStock,
+                      },
+                    ]}
+                    active={productsSubTab}
+                    onChange={setProductsSubTab}
+                  />
+                  {productsSubTab === "catalog" && <CatalogManager />}
+                  {productsSubTab === "radar" && (
+                    <MissedSalesRadar
+                      onOpenCoupons={() => selectTab("coupons")}
+                    />
+                  )}
+                </div>
+              )}
+
+              {tab === "dropshipping" && <DropshippingHub />}
+
+              {tab === "support" && (
+                <CustomerCareDesk orders={orders} adminEmail={user.email} />
+              )}
+
+              {tab === "mail" && <MailCenter orders={orders as never[]} />}
+
+              {tab === "ads" && (
+                <div className="space-y-5">
+                  <AdminSubTabs
+                    items={[
+                      {
+                        id: "manager",
+                        label: "Banners & Popups",
+                        badge: adsCount.active,
+                      },
+                      { id: "festival", label: "Festival Campaign Kit" },
+                    ]}
+                    active={adsSubTab}
+                    onChange={setAdsSubTab}
+                  />
+                  {adsSubTab === "manager" && <AdsManager />}
+                  {adsSubTab === "festival" && (
+                    <FestivalCampaignKit
+                      onOpenAds={() => setAdsSubTab("manager")}
+                      onOpenCoupons={() => selectTab("coupons")}
+                    />
+                  )}
+                </div>
+              )}
+
+              {tab === "coupons" && <CouponsAndCharges />}
+              {tab === "customers" && <CustomersManager />}
+              {tab === "feedback" && <FeedbackManager />}
+              {tab === "backup" && <DataBackupCenter />}
+            </section>
+          </main>
+        </div>
+
+        <GaniAssistant
+          isOpen={ganiOpen}
+          onOpenChange={setGaniOpen}
+          storeSnapshot={{
+            totalRevenue: collectedCash,
+            totalOrders: orders.length,
+            pendingUtr: pendingOrders.length,
+            confirmedOrdersCount: confirmedCount,
+            lowStockCount: productsStats.outOfStock,
+            hiddenProductsCount: productsStats.hidden,
+            customersCount,
+            feedbackCount,
+            currentTab: tab,
+            productsList,
+            couponsList,
+            adsList,
+            categoriesList: Object.entries(categoriesMap).map(([key, c]) => ({
+              name: c.name || key,
+              active: c.active !== false,
+            })),
+            siteErrorsList,
+            openSiteErrorsCount,
+            visits1h,
+            visits24h,
+            mailStats,
+          }}
+          onNavigateTab={(target) => {
+            if (VALID_TABS.includes(target as AdminTab)) {
+              selectTab(target as AdminTab);
+            }
+          }}
+        />
       </div>
-
-      <GaniAssistant
-        isOpen={ganiOpen}
-        onOpenChange={setGaniOpen}
-        storeSnapshot={{
-          totalRevenue: collectedCash,
-          totalOrders: orders.length,
-          pendingUtr: pendingOrders.length,
-          confirmedOrdersCount: confirmedCount,
-          lowStockCount: productsStats.outOfStock,
-          hiddenProductsCount: productsStats.hidden,
-          customersCount,
-          feedbackCount,
-          currentTab: tab,
-          productsList,
-          couponsList,
-          adsList,
-          categoriesList: Object.entries(categoriesMap).map(([key, c]) => ({
-            name: c.name || key,
-            active: c.active !== false,
-          })),
-          siteErrorsList,
-          openSiteErrorsCount,
-          visits1h,
-          visits24h,
-          mailStats,
-        }}
-        onNavigateTab={(target) => {
-          if (VALID_TABS.includes(target as AdminTab)) {
-            selectTab(target as AdminTab);
-          }
-        }}
-      />
-    </div>
+    </GaniSecurityGate>
   );
 }
