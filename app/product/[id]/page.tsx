@@ -306,10 +306,7 @@ export default function ProductDetailPage() {
       ? product.images
       : ["/images/new-launch.png"];
   const galleryImages = preferredImage
-    ? [
-        preferredImage,
-        ...baseImages.filter((img) => img !== preferredImage),
-      ]
+    ? [preferredImage, ...baseImages.filter((img) => img !== preferredImage)]
     : baseImages;
 
   const avgRating =
@@ -325,7 +322,6 @@ export default function ProductDetailPage() {
     const matching = variants.filter(
       (v) => getVariantColor(v).toLowerCase() === color.toLowerCase()
     );
-    // Keep same size if available in the new colour, else pick first in-stock size
     const sameSize = selectedSize
       ? matching.find(
           (v) => getVariantSize(v).toLowerCase() === selectedSize.toLowerCase()
@@ -359,22 +355,24 @@ export default function ProductDetailPage() {
   };
 
   return (
-    <main className="min-h-screen bg-[#101316] pb-24 text-[#F8F6FA] md:pb-12">
-      <div className="mx-auto max-w-6xl px-4 py-6 sm:px-8 sm:py-8">
+    <main className="min-h-screen w-full overflow-x-hidden bg-[#101316] pb-28 text-[#F8F6FA] md:pb-12">
+      <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-8 sm:py-8">
         {/* Top Navigation */}
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
+          <div className="flex min-w-0 items-center gap-3">
             <LenkaLogo compact />
             <Link
               href={`/shop?cat=${product.category}`}
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#C4B8CC] hover:text-[#F8F6FA] sm:text-sm"
+              className="inline-flex min-w-0 items-center gap-1.5 truncate text-xs font-semibold text-[#C4B8CC] hover:text-[#F8F6FA] sm:text-sm"
             >
-              <ArrowLeft className="h-4 w-4" />
-              Back to {product.category.replace(/-/g, " ")}
+              <ArrowLeft className="h-4 w-4 shrink-0" />
+              <span className="truncate">
+                Back to {product.category.replace(/-/g, " ")}
+              </span>
             </Link>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex shrink-0 items-center gap-2.5">
             <FavoriteButton productId={product.id} />
             <ShareProductButton
               productId={product.id}
@@ -385,11 +383,11 @@ export default function ProductDetailPage() {
           </div>
         </div>
 
-        {/* Main 2-Column Product Layout */}
-        <div className="grid gap-8 rounded-3xl border-2 border-[#472847] bg-[#2E1A2E] p-4 shadow-[0_12px_32px_rgba(43,11,61,0.3)] sm:p-8 lg:grid-cols-12">
+        {/* Main 2-Column Product Layout (Strict min-w-0 overflow-hidden prevents mobile breakout) */}
+        <div className="grid w-full min-w-0 gap-6 overflow-hidden rounded-3xl border-2 border-[#472847] bg-[#2E1A2E] p-4 shadow-[0_12px_32px_rgba(43,11,61,0.3)] sm:gap-8 sm:p-8 lg:grid-cols-12">
           {/* Left: Interactive Gallery */}
-          <div className="lg:col-span-5">
-            <div className="relative overflow-hidden rounded-2xl border border-[#472847] bg-[#101316]">
+          <div className="w-full min-w-0 lg:col-span-5">
+            <div className="relative w-full overflow-hidden rounded-2xl border border-[#472847] bg-[#101316]">
               <ProductViewer3D
                 key={preferredImage || "default"}
                 images={galleryImages}
@@ -414,8 +412,8 @@ export default function ProductDetailPage() {
           </div>
 
           {/* Right: Details, Colour/Size Matrix Selector, Buy Actions */}
-          <div className="flex flex-col justify-between lg:col-span-7">
-            <div>
+          <div className="flex w-full min-w-0 flex-col justify-between lg:col-span-7">
+            <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="rounded-full border border-[#472847] bg-[#101316] px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-[#C4B8CC]">
                   {product.category.replace(/-/g, " ")}
@@ -435,12 +433,12 @@ export default function ProductDetailPage() {
                 )}
               </div>
 
-              <h1 className="mt-3 text-2xl font-bold tracking-tight text-[#F8F6FA] sm:text-3xl">
+              <h1 className="mt-3 break-words text-2xl font-bold tracking-tight text-[#F8F6FA] sm:text-3xl">
                 {product.name}
               </h1>
 
               {(product.tagline || product.description) && (
-                <p className="mt-2 text-sm leading-relaxed text-[#C4B8CC]">
+                <p className="mt-2 break-words text-sm leading-relaxed text-[#C4B8CC]">
                   {product.description || product.tagline}
                 </p>
               )}
@@ -470,7 +468,7 @@ export default function ProductDetailPage() {
                 )}
               </div>
 
-              {/* Row 1: Colour Selector (Meesho / Myntra Style Pills) */}
+              {/* Row 1: Colour Selector */}
               {hasColors && (
                 <div className="mt-5">
                   <p className="mb-2.5 text-xs font-semibold text-[#C4B8CC]">
@@ -521,7 +519,7 @@ export default function ProductDetailPage() {
                 </div>
               )}
 
-              {/* Row 2: Size / Option Selector (Filtered cleanly for Selected Colour) */}
+              {/* Row 2: Size / Option Selector */}
               {displayedSizeVariants.length > 0 && (
                 <div className="mt-5">
                   <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
@@ -579,18 +577,21 @@ export default function ProductDetailPage() {
                 </div>
               )}
 
-              {/* Highlights / Box Contents */}
+              {/* Highlights */}
               {Array.isArray(product.highlights) &&
                 product.highlights.length > 0 && (
-                  <div className="mt-5 rounded-2xl border border-[#472847] bg-[#101316] p-4">
+                  <div className="mt-5 w-full min-w-0 overflow-hidden rounded-2xl border border-[#472847] bg-[#101316] p-4">
                     <p className="mb-2 text-xs font-bold uppercase tracking-wider text-[#C4B8CC]">
                       Highlights
                     </p>
-                    <ul className="grid gap-1.5 text-xs text-[#C4B8CC] sm:grid-cols-2">
+                    <ul className="grid grid-cols-1 gap-2 text-xs text-[#C4B8CC] sm:grid-cols-2">
                       {product.highlights.map((item, idx) => (
-                        <li key={idx} className="flex items-start gap-1.5">
+                        <li
+                          key={idx}
+                          className="flex min-w-0 items-start gap-1.5"
+                        >
                           <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-400" />
-                          <span>{item}</span>
+                          <span className="min-w-0 break-words">{item}</span>
                         </li>
                       ))}
                     </ul>
@@ -598,15 +599,18 @@ export default function ProductDetailPage() {
                 )}
 
               {Array.isArray(product.items) && product.items.length > 0 && (
-                <div className="mt-4 rounded-2xl border border-[#472847] bg-[#101316] p-4">
+                <div className="mt-4 w-full min-w-0 overflow-hidden rounded-2xl border border-[#472847] bg-[#101316] p-4">
                   <p className="mb-2 text-xs font-bold uppercase tracking-wider text-[#C4B8CC]">
                     What&apos;s Included
                   </p>
-                  <ul className="grid gap-1.5 text-xs text-[#C4B8CC] sm:grid-cols-2">
+                  <ul className="grid grid-cols-1 gap-2 text-xs text-[#C4B8CC] sm:grid-cols-2">
                     {product.items.map((item, idx) => (
-                      <li key={idx} className="flex items-start gap-1.5">
+                      <li
+                        key={idx}
+                        className="flex min-w-0 items-start gap-1.5"
+                      >
                         <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-400" />
-                        <span>{item}</span>
+                        <span className="min-w-0 break-words">{item}</span>
                       </li>
                     ))}
                   </ul>
@@ -615,40 +619,46 @@ export default function ProductDetailPage() {
             </div>
 
             {/* Action Buttons & Trust Strip */}
-            <div className="mt-6 space-y-4">
-              <div className="flex flex-col gap-2.5 sm:flex-row">
+            <div className="mt-6 w-full min-w-0 space-y-4">
+              <div className="flex w-full flex-col gap-2.5 sm:flex-row">
                 <button
                   type="button"
                   disabled={isOutOfStock}
                   onClick={() => handleAdd(false)}
-                  className="btn-shimmer inline-flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-full border-2 border-[#472847] bg-[#101316] py-3 text-sm font-bold text-[#F8F6FA] transition hover:border-[#C4B8CC] disabled:cursor-not-allowed disabled:opacity-40"
+                  className="btn-shimmer inline-flex w-full flex-1 cursor-pointer items-center justify-center gap-2 rounded-full border-2 border-[#472847] bg-[#101316] px-4 py-3 text-sm font-bold text-[#F8F6FA] transition hover:border-[#C4B8CC] disabled:cursor-not-allowed disabled:opacity-40"
                 >
-                  <ShoppingBag className="h-4 w-4" />
-                  {isOutOfStock
-                    ? "Out of Stock"
-                    : `Add to Cart · ₹${price.toLocaleString("en-IN")}`}
+                  <ShoppingBag className="h-4 w-4 shrink-0" />
+                  <span className="truncate">
+                    {isOutOfStock
+                      ? "Out of Stock"
+                      : `Add to Cart · ₹${price.toLocaleString("en-IN")}`}
+                  </span>
                 </button>
                 <button
                   type="button"
                   disabled={isOutOfStock}
                   onClick={() => handleAdd(true)}
-                  className="btn-shimmer inline-flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-full border border-[#472847] bg-[#2B0B3D] py-3 text-sm font-bold text-[#F8F6FA] transition hover:bg-[#3B1254] disabled:cursor-not-allowed disabled:opacity-40"
+                  className="btn-shimmer inline-flex w-full flex-1 cursor-pointer items-center justify-center gap-2 rounded-full border border-[#472847] bg-[#2B0B3D] px-4 py-3 text-sm font-bold text-[#F8F6FA] transition hover:bg-[#3B1254] disabled:cursor-not-allowed disabled:opacity-40"
                 >
-                  <Zap className="h-4 w-4" />
-                  Buy Now
+                  <Zap className="h-4 w-4 shrink-0" />
+                  <span>Buy Now</span>
                 </button>
               </div>
 
-              <div className="grid grid-cols-2 gap-2 rounded-2xl border border-[#472847] bg-[#101316] p-3 text-[11px] font-semibold text-[#C4B8CC]">
-                <span className="flex items-center gap-1.5">
+              <div className="grid w-full grid-cols-1 gap-2 rounded-2xl border border-[#472847] bg-[#101316] p-3 text-[11px] font-semibold text-[#C4B8CC] sm:grid-cols-2">
+                <span className="flex min-w-0 items-center gap-2">
                   <Truck className="h-4 w-4 shrink-0 text-[#F8F6FA]" />
-                  {product.category === "diwali-ka-dhamaka"
-                    ? "AP & Telangana Priority Delivery"
-                    : "Fast Pan-India Delivery"}
+                  <span className="min-w-0 break-words">
+                    {product.category === "diwali-ka-dhamaka"
+                      ? "AP & Telangana Priority Delivery"
+                      : "Fast Pan-India Delivery"}
+                  </span>
                 </span>
-                <span className="flex items-center gap-1.5">
+                <span className="flex min-w-0 items-center gap-2">
                   <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-400" />
-                  Verified UPI Prepaid Checkout
+                  <span className="min-w-0 break-words">
+                    Verified UPI Prepaid Checkout
+                  </span>
                 </span>
               </div>
             </div>
@@ -656,9 +666,9 @@ export default function ProductDetailPage() {
         </div>
 
         {/* Customer Reviews Section */}
-        <section className="mt-8 rounded-3xl border-2 border-[#472847] bg-[#2E1A2E] p-6 shadow-sm">
+        <section className="mt-8 w-full overflow-hidden rounded-3xl border-2 border-[#472847] bg-[#2E1A2E] p-5 shadow-sm sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#472847] pb-4">
-            <div>
+            <div className="min-w-0">
               <h2 className="text-lg font-bold text-[#F8F6FA]">
                 Customer Reviews ({reviews.length})
               </h2>
@@ -684,19 +694,19 @@ export default function ProductDetailPage() {
               {reviews.map((r) => (
                 <div
                   key={r.id}
-                  className="rounded-2xl border border-[#472847] bg-[#101316] p-4 text-xs"
+                  className="min-w-0 rounded-2xl border border-[#472847] bg-[#101316] p-4 text-xs"
                 >
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-[#F8F6FA]">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="truncate font-bold text-[#F8F6FA]">
                       {r.userName || "Customer"}
                     </span>
-                    <span className="inline-flex items-center gap-0.5 font-bold text-[#F8F6FA]">
+                    <span className="inline-flex shrink-0 items-center gap-0.5 font-bold text-[#F8F6FA]">
                       <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
                       {r.rating}/5
                     </span>
                   </div>
                   {r.comment && (
-                    <p className="mt-1.5 leading-relaxed text-[#C4B8CC]">
+                    <p className="mt-1.5 break-words leading-relaxed text-[#C4B8CC]">
                       {r.comment}
                     </p>
                   )}
@@ -718,11 +728,11 @@ export default function ProductDetailPage() {
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between gap-3 border-b border-[#472847] pb-3">
-              <div>
+              <div className="min-w-0">
                 <p className="text-[11px] font-bold uppercase tracking-wider text-[#C4B8CC]">
                   Interactive 3D View
                 </p>
-                <h3 className="text-base font-bold text-[#F8F6FA] sm:text-lg">
+                <h3 className="truncate text-base font-bold text-[#F8F6FA] sm:text-lg">
                   {product.name}
                 </h3>
               </div>
@@ -730,7 +740,7 @@ export default function ProductDetailPage() {
                 type="button"
                 onClick={() => setShow3DModal(false)}
                 aria-label="Close 3D Viewer"
-                className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border border-[#472847] bg-[#2E1A2E] text-[#F8F6FA] hover:bg-[#3B1254]"
+                className="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[#472847] bg-[#2E1A2E] text-[#F8F6FA] hover:bg-[#3B1254]"
               >
                 <X className="h-4 w-4" />
               </button>
