@@ -9,7 +9,6 @@ const ALLOWED_PREFIXES = [
   "/checkout",
   "/about",
   "/contact",
-  "/track-order",
   "/terms",
   "/privacy",
 ];
