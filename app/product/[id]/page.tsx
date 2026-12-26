@@ -1,7 +1,14 @@
 "use client";
 
 import { NewtonsCradleLoader } from "@/components/ui/NewtonsCradleLoader";
-import { collection, doc, getDoc, getDocs, orderBy, query } from "firebase/firestore";
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  orderBy,
+  query,
+} from "firebase/firestore";
 import {
   ArrowLeft,
   Box,
@@ -38,6 +45,10 @@ const ModelViewer = dynamic(() => import("@/components/ui/ModelViewer"), {
 interface VariantOption {
   label: string;
   stock: number;
+  price?: number;
+  mrp?: number;
+  color?: string;
+  image?: string;
 }
 
 interface ProductDetail {
@@ -48,11 +59,15 @@ interface ProductDetail {
   category: string;
   subcategory?: string;
   price: number;
+  salePrice?: number;
   mrp?: number;
+  comparePrice?: number;
   badge?: string;
   images?: string[];
   model3dUrl?: string;
   items?: string[];
+  highlights?: string[];
+  inTheBox?: string;
   variants?: VariantOption[];
 }
 
@@ -72,6 +87,7 @@ export default function ProductDetailPage() {
   const [product, setProduct] = useState<ProductDetail | null>(null);
   const [reviews, setReviews] = useState<ReviewItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [selectedColor, setSelectedColor] = useState<string>("");
   const [selectedVariant, setSelectedVariant] = useState<string>("");
   const [showReviewsModal, setShowReviewsModal] = useState(false);
   const [show3DModal, setShow3DModal] = useState(false);
@@ -114,14 +130,20 @@ export default function ProductDetailPage() {
         };
         if (active) {
           setProduct(data);
-          if (Array.isArray(data.variants)) {
-            const firstAvailable = data.variants.find((v) => v.stock > 0);
-            if (firstAvailable) setSelectedVariant(firstAvailable.label);
+          if (Array.isArray(data.variants) && data.variants.length > 0) {
+            const firstAvailable =
+              data.variants.find((v) => v.stock > 0) || data.variants[0];
+            if (firstAvailable) {
+              setSelectedVariant(firstAvailable.label);
+              if (firstAvailable.color) {
+                setSelectedColor(firstAvailable.color.trim());
+              }
+            }
           }
           recordRecentlyViewed({
             id: data.id,
             name: data.name,
-            price: Number(data.price) || 0,
+            price: Number(data.salePrice ?? data.price ?? 0),
             category: data.category,
             image: data.images?.[0],
           });
@@ -165,12 +187,61 @@ export default function ProductDetailPage() {
   }
 
   const variants = Array.isArray(product.variants) ? product.variants : [];
+  const uniqueColors = Array.from(
+    new Set(
+      variants
+        .map((v) => (v.color || "").trim())
+        .filter(Boolean)
+    )
+  );
+  const hasColors = uniqueColors.length > 0;
+
+  const displayedVariants = hasColors && selectedColor
+    ? variants.filter(
+        (v) => (v.color || "").trim().toLowerCase() === selectedColor.toLowerCase()
+      )
+    : variants;
+
   const availableVariants = variants.filter((v) => v.stock > 0);
-  const isOutOfStock = variants.length > 0 && availableVariants.length === 0;
-  const price = Number(product.price || 0);
-  const mrp = Number(product.mrp || 0);
+  const activeVariant =
+    variants.find((v) => v.label === selectedVariant) ||
+    displayedVariants.find((v) => v.stock > 0) ||
+    displayedVariants[0] ||
+    availableVariants[0] ||
+    null;
+
+  const isOutOfStock =
+    variants.length > 0 &&
+    (activeVariant ? activeVariant.stock <= 0 : availableVariants.length === 0);
+
+  const basePrice = Number(product.salePrice ?? product.price ?? 0);
+  const baseMrp = Number(product.comparePrice ?? product.mrp ?? 0);
+
+  // Live variant price & MRP override when set in Admin
+  const price =
+    activeVariant && Number(activeVariant.price) > 0
+      ? Number(activeVariant.price)
+      : basePrice;
+  const mrp =
+    activeVariant && Number(activeVariant.mrp) > 0
+      ? Number(activeVariant.mrp)
+      : baseMrp;
   const discountPct =
     mrp > price ? Math.round(((mrp - price) / mrp) * 100) : 0;
+
+  // Automatically show the selected variant's image first in the gallery
+  const baseImages =
+    Array.isArray(product.images) && product.images.length > 0
+      ? product.images
+      : ["/images/new-launch.png"];
+  const galleryImages =
+    activeVariant?.image && activeVariant.image.trim()
+      ? [
+          activeVariant.image.trim(),
+          ...baseImages.filter((img) => img !== activeVariant.image?.trim()),
+        ]
+      : baseImages;
+
   const avgRating =
     reviews.length > 0
       ? (
@@ -179,12 +250,27 @@ export default function ProductDetailPage() {
         ).toFixed(1)
       : null;
 
+  const handleSelectColor = (color: string) => {
+    setSelectedColor(color);
+    const matching = variants.filter(
+      (v) => (v.color || "").trim().toLowerCase() === color.toLowerCase()
+    );
+    const next = matching.find((v) => v.stock > 0) || matching[0];
+    if (next) {
+      setSelectedVariant(next.label);
+    }
+  };
+
   const handleAdd = (goToCheckout = false) => {
+    const finalLabel = activeVariant
+      ? activeVariant.label
+      : selectedVariant || availableVariants[0]?.label;
+
     addItem({
       id: product.id,
       name: product.name,
       price,
-      variant: selectedVariant || availableVariants[0]?.label,
+      variant: finalLabel,
       category: product.category,
     });
     if (goToCheckout) {
@@ -200,7 +286,7 @@ export default function ProductDetailPage() {
           <div className="flex items-center gap-3">
             <LenkaLogo compact />
             <Link
-              href={`/${product.category}`}
+              href={`/shop?cat=${product.category}`}
               className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#C4B8CC] hover:text-[#F8F6FA] sm:text-sm"
             >
               <ArrowLeft className="h-4 w-4" />
@@ -225,11 +311,8 @@ export default function ProductDetailPage() {
           <div className="lg:col-span-5">
             <div className="relative overflow-hidden rounded-2xl border border-[#472847] bg-[#101316]">
               <ProductViewer3D
-                images={
-                  product.images?.length
-                    ? product.images
-                    : ["/images/new-launch.png"]
-                }
+                key={activeVariant?.image || "default"}
+                images={galleryImages}
                 alt={product.name}
               />
               {product.badge && (
@@ -250,12 +333,15 @@ export default function ProductDetailPage() {
             </div>
           </div>
 
-          {/* Right: Details, Variants, Buy Actions */}
+          {/* Right: Details, Colour/Size Variants, Buy Actions */}
           <div className="flex flex-col justify-between lg:col-span-7">
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <span className="rounded-full border border-[#472847] bg-[#101316] px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-[#C4B8CC]">
                   {product.category.replace(/-/g, " ")}
+                  {product.subcategory
+                    ? ` · ${product.subcategory.replace(/-/g, " ")}`
+                    : ""}
                 </span>
                 {avgRating && (
                   <button
@@ -279,6 +365,7 @@ export default function ProductDetailPage() {
                 </p>
               )}
 
+              {/* Live Price Display (Updates instantly when variant changes) */}
               <div className="mt-4 flex flex-wrap items-baseline gap-3 border-y border-[#472847] py-4">
                 <span className="text-3xl font-bold text-[#F8F6FA]">
                   ₹{price.toLocaleString("en-IN")}
@@ -293,33 +380,44 @@ export default function ProductDetailPage() {
                     Save {discountPct}%
                   </span>
                 )}
+                {activeVariant && (
+                  <span className="text-xs font-medium text-[#C4B8CC]">
+                    Selected: <strong className="text-[#F8F6FA]">{activeVariant.label}</strong>
+                  </span>
+                )}
               </div>
 
-              {/* Variants */}
-              {variants.length > 0 && (
+              {/* Colour Selector (shows automatically if variants include colors) */}
+              {hasColors && (
                 <div className="mt-5">
                   <p className="mb-2 text-xs font-bold uppercase tracking-wider text-[#C4B8CC]">
-                    Select Option
+                    Colour: <span className="text-[#F8F6FA]">{selectedColor}</span>
                   </p>
                   <div className="flex flex-wrap gap-2">
-                    {variants.map((v) => {
-                      const out = v.stock <= 0;
-                      const selected = selectedVariant === v.label;
+                    {uniqueColors.map((col) => {
+                      const sample = variants.find(
+                        (v) => (v.color || "").trim().toLowerCase() === col.toLowerCase()
+                      );
+                      const isSel = selectedColor.toLowerCase() === col.toLowerCase();
                       return (
                         <button
-                          key={v.label}
+                          key={col}
                           type="button"
-                          disabled={out}
-                          onClick={() => setSelectedVariant(v.label)}
-                          className={`rounded-xl border px-3.5 py-2 text-xs font-semibold transition ${
-                            out
-                              ? "cursor-not-allowed border-[#472847]/40 bg-[#101316]/50 text-[#C4B8CC]/40 line-through"
-                              : selected
-                              ? "cursor-pointer border-[#C4B8CC] bg-[#2B0B3D] text-[#F8F6FA]"
-                              : "cursor-pointer border-[#472847] bg-[#101316] text-[#C4B8CC] hover:border-[#C4B8CC] hover:text-[#F8F6FA]"
+                          onClick={() => handleSelectColor(col)}
+                          className={`inline-flex cursor-pointer items-center gap-2 rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition ${
+                            isSel
+                              ? "border-[#C4B8CC] bg-[#2B0B3D] text-[#F8F6FA] ring-1 ring-[#C4B8CC]/40"
+                              : "border-[#472847] bg-[#101316] text-[#C4B8CC] hover:border-[#C4B8CC] hover:text-[#F8F6FA]"
                           }`}
                         >
-                          {v.label} ({v.stock} left)
+                          {sample?.image && (
+                            <img
+                              src={sample.image}
+                              alt={col}
+                              className="h-7 w-7 rounded-md border border-[#472847] bg-white/5 object-contain"
+                            />
+                          )}
+                          <span>{col}</span>
                         </button>
                       );
                     })}
@@ -327,9 +425,69 @@ export default function ProductDetailPage() {
                 </div>
               )}
 
-              {/* Box Contents / Highlights */}
+              {/* Size / Option Selector */}
+              {displayedVariants.length > 0 && (
+                <div className="mt-5">
+                  <p className="mb-2 text-xs font-bold uppercase tracking-wider text-[#C4B8CC]">
+                    Select Option
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {displayedVariants.map((v) => {
+                      const out = v.stock <= 0;
+                      const selected = activeVariant?.label === v.label;
+                      const vPrice = Number(v.price) > 0 ? Number(v.price) : null;
+                      return (
+                        <button
+                          key={v.label}
+                          type="button"
+                          disabled={out}
+                          onClick={() => setSelectedVariant(v.label)}
+                          className={`rounded-xl border px-3.5 py-2 text-left text-xs font-semibold transition ${
+                            out
+                              ? "cursor-not-allowed border-[#472847]/40 bg-[#101316]/50 text-[#C4B8CC]/40 line-through"
+                              : selected
+                              ? "cursor-pointer border-[#C4B8CC] bg-[#2B0B3D] text-[#F8F6FA] shadow-[0_0_12px_rgba(196,184,204,0.2)]"
+                              : "cursor-pointer border-[#472847] bg-[#101316] text-[#C4B8CC] hover:border-[#C4B8CC] hover:text-[#F8F6FA]"
+                          }`}
+                        >
+                          <div className="flex items-center gap-1.5">
+                            <span>{v.label}</span>
+                            {vPrice !== null && (
+                              <span className="text-[11px] font-bold text-emerald-400">
+                                ₹{vPrice.toLocaleString("en-IN")}
+                              </span>
+                            )}
+                          </div>
+                          <div className="mt-0.5 text-[10px] font-normal opacity-75">
+                            {out ? "Out of stock" : `${v.stock} left`}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* Highlights / Box Contents */}
+              {Array.isArray(product.highlights) &&
+                product.highlights.length > 0 && (
+                  <div className="mt-5 rounded-2xl border border-[#472847] bg-[#101316] p-4">
+                    <p className="mb-2 text-xs font-bold uppercase tracking-wider text-[#C4B8CC]">
+                      Highlights
+                    </p>
+                    <ul className="grid gap-1.5 text-xs text-[#C4B8CC] sm:grid-cols-2">
+                      {product.highlights.map((item, idx) => (
+                        <li key={idx} className="flex items-start gap-1.5">
+                          <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                          <span>{item}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
               {Array.isArray(product.items) && product.items.length > 0 && (
-                <div className="mt-5 rounded-2xl border border-[#472847] bg-[#101316] p-4">
+                <div className="mt-4 rounded-2xl border border-[#472847] bg-[#101316] p-4">
                   <p className="mb-2 text-xs font-bold uppercase tracking-wider text-[#C4B8CC]">
                     What&apos;s Included
                   </p>
@@ -355,7 +513,9 @@ export default function ProductDetailPage() {
                   className="btn-shimmer inline-flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-full border-2 border-[#472847] bg-[#101316] py-3 text-sm font-bold text-[#F8F6FA] transition hover:border-[#C4B8CC] disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   <ShoppingBag className="h-4 w-4" />
-                  {isOutOfStock ? "Out of Stock" : "Add to Cart"}
+                  {isOutOfStock
+                    ? "Out of Stock"
+                    : `Add to Cart · ₹${price.toLocaleString("en-IN")}`}
                 </button>
                 <button
                   type="button"
