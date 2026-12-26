@@ -3,7 +3,6 @@
 import { collection, doc, onSnapshot } from "firebase/firestore";
 import { AnimatePresence, motion } from "framer-motion";
 import {
-  BookOpen,
   ChevronLeft,
   ChevronRight,
   ExternalLink,
@@ -187,18 +186,9 @@ export const ProductShelf3D = () => {
     <section className="w-full bg-[#101316] px-3 pb-4 pt-6 text-[#F8F6FA] sm:px-8 sm:pt-8">
       <div className="mx-auto max-w-7xl">
         <div className="mb-4 flex items-end justify-between gap-2">
-          <div>
-            <p className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.22em] text-[#D8CEE0] sm:text-xs">
-              <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
-              Interactive Lookbook
-            </p>
-            <h2 className="mt-0.5 text-xl font-bold tracking-tight text-[#F8F6FA] sm:text-3xl">
-              Featured Editions Shelf
-            </h2>
-          </div>
-          <span className="text-[11px] font-medium text-[#D8CEE0] sm:text-xs">
-            Tap any book to flip pages →
-          </span>
+          <h2 className="text-xl font-bold tracking-tight text-[#F8F6FA] sm:text-3xl">
+            New Launch Items
+          </h2>
         </div>
 
         {/* 3D Bookshelf Container */}
