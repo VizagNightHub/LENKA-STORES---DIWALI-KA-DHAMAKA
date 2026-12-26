@@ -104,7 +104,7 @@ export const ProductShelf3D = () => {
     );
 
     const unsubProducts = onSnapshot(
-      collection(adminOrClientDb()),
+      collection(db, "products"),
       (snap) => {
         const list = snap.docs.map((d) => {
           const data = d.data() as Omit<ShelfProduct, "id">;
