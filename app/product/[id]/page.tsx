@@ -17,7 +17,6 @@ import {
   ShieldCheck,
   ShoppingBag,
   Star,
-  ThumbsUp,
   Truck,
   X,
   Zap,
@@ -82,7 +81,6 @@ interface ReviewItem {
   comment?: string;
   variantLabel?: string | null;
   verified?: boolean;
-  helpfulCount?: number;
   photos?: string[];
   createdAt?: { seconds?: number; toMillis?: () => number } | number | null;
 }
@@ -163,7 +161,9 @@ export default function ProductDetailPage() {
   const [loading, setLoading] = useState(true);
   const [selectedColor, setSelectedColor] = useState<string>("");
   const [selectedSize, setSelectedSize] = useState<string>("");
-  const [showReviewsModal, setShowReviewsModal] = useState(false);
+  const [reviewsModalMode, setReviewsModalMode] = useState<
+    "browse" | "write" | null
+  >(null);
   const [show3DModal, setShow3DModal] = useState(false);
 
   const loadReviews = async (pid: string) => {
@@ -480,7 +480,7 @@ export default function ProductDetailPage() {
                 {avgRating && (
                   <button
                     type="button"
-                    onClick={() => setShowReviewsModal(true)}
+                    onClick={() => setReviewsModalMode("browse")}
                     className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-[#472847] bg-[#101316] px-2.5 py-1 text-xs font-bold text-[#F8F6FA]"
                   >
                     <Star className="h-3.5 w-3.5 fill-[#F5B731] text-[#F5B731]" />
@@ -734,7 +734,7 @@ export default function ProductDetailPage() {
             </div>
             <button
               type="button"
-              onClick={() => setShowReviewsModal(true)}
+              onClick={() => setReviewsModalMode("write")}
               className="shrink-0 cursor-pointer rounded-lg border border-[#472847] bg-transparent px-4 py-2 text-xs font-medium text-[#F8F6FA] transition hover:border-[#C4B8CC]/60 hover:bg-[#3B1254]/40"
             >
               Write a Review
@@ -784,7 +784,7 @@ export default function ProductDetailPage() {
                   <button
                     key={star}
                     type="button"
-                    onClick={() => setShowReviewsModal(true)}
+                    onClick={() => setReviewsModalMode("browse")}
                     className="group flex w-full cursor-pointer items-center gap-3 text-xs opacity-90 transition hover:opacity-100"
                   >
                     <span className="flex w-7 shrink-0 items-center justify-end gap-0.5 text-[#C4B8CC] group-hover:text-[#F8F6FA]">
@@ -815,7 +815,7 @@ export default function ProductDetailPage() {
                   <button
                     key={idx}
                     type="button"
-                    onClick={() => setShowReviewsModal(true)}
+                    onClick={() => setReviewsModalMode("browse")}
                     className="relative aspect-square w-full cursor-pointer overflow-hidden rounded-xl border border-[#472847]/70 bg-[#101316]"
                   >
                     <img
@@ -895,7 +895,7 @@ export default function ProductDetailPage() {
                           <button
                             key={i}
                             type="button"
-                            onClick={() => setShowReviewsModal(true)}
+                            onClick={() => setReviewsModalMode("browse")}
                             className="h-14 w-14 cursor-pointer overflow-hidden rounded-lg border border-[#472847] bg-[#101316]"
                           >
                             <img
@@ -907,11 +907,6 @@ export default function ProductDetailPage() {
                         ))}
                       </div>
                     )}
-
-                    <div className="mt-3 flex items-center gap-1.5 text-xs text-[#C4B8CC]">
-                      <ThumbsUp className="h-3.5 w-3.5" />
-                      <span>Helpful · {r.helpfulCount || 0}</span>
-                    </div>
                   </article>
                 );
               })}
@@ -922,7 +917,7 @@ export default function ProductDetailPage() {
           {reviews.length > 3 && (
             <button
               type="button"
-              onClick={() => setShowReviewsModal(true)}
+              onClick={() => setReviewsModalMode("browse")}
               className="mt-5 w-full cursor-pointer rounded-xl border border-[#472847] bg-[#3B1254] py-3 text-sm font-medium text-[#F8F6FA] transition hover:bg-[#4d1a6d]"
             >
               View All {reviews.length} Reviews
@@ -993,12 +988,13 @@ export default function ProductDetailPage() {
         </div>
       )}
 
-      {showReviewsModal && (
+      {reviewsModalMode && (
         <ProductReviewsModal
           productId={product.id}
           productName={product.name}
+          initialMode={reviewsModalMode}
           onClose={() => {
-            setShowReviewsModal(false);
+            setReviewsModalMode(null);
             loadReviews(product.id);
           }}
         />
