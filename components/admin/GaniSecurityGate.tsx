@@ -13,6 +13,10 @@ const FULL_NAME_MATCH = "lenka vardhan sai";
 const MAX_ATTEMPTS = 3;
 const COOLDOWN_SECONDS = 30;
 
+const GREETING_TEXT =
+  "Hi, I am GANI, AI Executive Officer of LENKA STORES. Please verify your name.";
+const UNLOCK_TEXT = "Welcome back, Boss. Now you have full access.";
+
 export function clearGaniSecurityLock() {
   if (typeof window === "undefined") return;
   try {
@@ -31,13 +35,6 @@ function isSessionUnlocked(): boolean {
   } catch {
     return false;
   }
-}
-
-function getGreeting(): string {
-  const h = new Date().getHours();
-  if (h < 12) return "Good morning";
-  if (h < 17) return "Good afternoon";
-  return "Good evening";
 }
 
 function normalizeName(raw: string): string {
@@ -61,9 +58,7 @@ export function GaniSecurityGate({
   const [checked, setChecked] = useState(false);
   const [input, setInput] = useState("");
   const [voiceState, setVoiceState] = useState<VoiceState>("standby");
-  const [statusLine, setStatusLine] = useState(
-    `${getGreeting()}. Executive security check active. Please state or type your full name to unlock LENKA STORES operations.`
-  );
+  const [statusLine, setStatusLine] = useState(GREETING_TEXT);
   const [muted, setMuted] = useState(false);
   const [isMicOn, setIsMicOn] = useState(false);
   const [attempts, setAttempts] = useState(0);
@@ -82,9 +77,6 @@ export function GaniSecurityGate({
   const mutedRef = useRef(false);
   const greetedRef = useRef(false);
   const preloadedGreetingUrlRef = useRef<string | null>(null);
-  const greetingTextRef = useRef(
-    `${getGreeting()}. Executive security check active. Please tell me your full name to unlock LENKA STORES.`
-  );
 
   useEffect(() => {
     mutedRef.current = muted;
@@ -196,9 +188,7 @@ export function GaniSecurityGate({
         onDone?.();
       };
       audio.onended = finish;
-      audio.onerror = () => {
-        finish();
-      };
+      audio.onerror = finish;
 
       let hooked = false;
       const ctx = ensureAudioCtx();
@@ -288,7 +278,6 @@ export function GaniSecurityGate({
     [playBlobUrl, stopWave]
   );
 
-  // Pre-fetch greeting audio immediately on mount so tap playback has 0ms delay
   useEffect(() => {
     if (!checked || unlocked || greetedRef.current) return;
     greetedRef.current = true;
@@ -299,7 +288,7 @@ export function GaniSecurityGate({
         const res = await fetch("/api/gani/speak", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ text: greetingTextRef.current }),
+          body: JSON.stringify({ text: GREETING_TEXT }),
         });
         if (!res.ok || !res.headers.get("content-type")?.includes("audio")) {
           return;
@@ -317,7 +306,7 @@ export function GaniSecurityGate({
           }
         }
       } catch {
-        // ignore preload failure gracefully
+        // ignore preload error
       }
     };
 
@@ -351,7 +340,7 @@ export function GaniSecurityGate({
     if (preloadedGreetingUrlRef.current) {
       await playBlobUrl(preloadedGreetingUrlRef.current, false);
     } else {
-      await speakHd(greetingTextRef.current);
+      await speakHd(GREETING_TEXT);
     }
   }, [ensureAudioCtx, playBlobUrl, speakHd]);
 
@@ -367,8 +356,7 @@ export function GaniSecurityGate({
 
       if (clean === FULL_NAME_MATCH) {
         setUnlocking(true);
-        const welcome = `Welcome back, Boss Lenka Vardhan Sai. ${getGreeting()}. Now you have full access Boss.`;
-        setStatusLine(welcome);
+        setStatusLine(UNLOCK_TEXT);
 
         const grantAccess = () => {
           try {
@@ -382,7 +370,7 @@ export function GaniSecurityGate({
           setAttempts(0);
         };
 
-        await speakHd(welcome, grantAccess);
+        await speakHd(UNLOCK_TEXT, grantAccess);
         return;
       }
 
@@ -471,9 +459,7 @@ export function GaniSecurityGate({
             clearGaniSecurityLock();
             greetedRef.current = false;
             setNeedsTapToPlay(false);
-            setStatusLine(
-              `${getGreeting()}. Session locked. Please state or type your full name to unlock LENKA STORES operations.`
-            );
+            setStatusLine(GREETING_TEXT);
           }}
           title="Lock Executive Console"
           className="fixed bottom-5 left-5 z-40 inline-flex items-center gap-1.5 rounded-full border border-[#FF8C1A]/40 bg-[#050507]/90 px-3 py-2 text-[11px] font-semibold tracking-wider text-[#FF8C1A] shadow-lg backdrop-blur hover:bg-[#FF8C1A]/15 transition"
@@ -494,8 +480,8 @@ export function GaniSecurityGate({
         {children}
       </div>
 
-      <div className="fixed inset-0 z-50 flex flex-col items-center justify-between bg-[#050507]/95 px-4 py-6 sm:py-8">
-        <div className="w-full max-w-xl flex items-center justify-between">
+      <div className="fixed inset-0 z-50 flex flex-col items-center justify-between gap-3 overflow-y-auto bg-[#050507]/95 px-4 py-4 sm:py-5">
+        <div className="w-full max-w-xl shrink-0 flex items-center justify-between">
           <span className="inline-flex items-center gap-2 rounded-full border border-[#FF8C1A]/30 bg-[#FF8C1A]/10 px-3.5 py-1 text-[10px] font-bold uppercase tracking-[0.2em] text-[#FF8C1A]">
             <Lock className="h-3 w-3" />
             {unlocking ? "Access Granted" : "System Locked"}
@@ -522,18 +508,18 @@ export function GaniSecurityGate({
           </button>
         </div>
 
-        <div className="w-full max-w-lg flex flex-col items-center text-center">
-          {/* REAL JARVIS ORANGE WAVEFORM SPHERE (ZERO TOY UI, ZERO GREEN) */}
+        <div className="w-full max-w-lg shrink-0 flex flex-col items-center text-center my-auto">
           <button
             type="button"
             onClick={handleActivateVoice}
             aria-label="Activate GANI voice"
-            className="w-full max-w-[340px] cursor-pointer focus:outline-none"
+            className="w-full max-w-[300px] sm:max-w-[340px] shrink-0 cursor-pointer focus:outline-none"
           >
             <GaniVoiceSphere
               state={voiceState}
               audioLevelRef={audioLevelRef}
               frequencyDataRef={frequencyDataRef}
+              compact
             />
           </button>
 
@@ -548,17 +534,17 @@ export function GaniSecurityGate({
             </button>
           )}
 
-          <p className="mt-3 text-[11px] font-semibold uppercase tracking-[0.24em] text-[#FF8C1A]/90">
+          <p className="mt-2 text-[11px] font-semibold uppercase tracking-[0.24em] text-[#FF8C1A]/90">
             GANI · Executive Security
           </p>
-          <h1 className="mt-2 text-2xl sm:text-3xl font-bold tracking-tight text-white">
+          <h1 className="mt-1 text-xl sm:text-2xl font-bold tracking-tight text-white">
             {unlocking ? "Full Access Unlocked" : "Identity Verification"}
           </h1>
-          <p className="mt-3 max-w-md text-xs sm:text-sm leading-relaxed text-slate-300">
+          <p className="mt-1.5 max-w-md text-xs sm:text-sm leading-relaxed text-slate-300">
             {statusLine}
           </p>
           {adminEmail && (
-            <p className="mt-2 text-[11px] text-slate-500">
+            <p className="mt-1 text-[11px] text-slate-500">
               Session: {adminEmail}
             </p>
           )}
@@ -568,7 +554,7 @@ export function GaniSecurityGate({
               e.preventDefault();
               verifyName(input);
             }}
-            className="mt-6 w-full flex items-center gap-2 rounded-2xl border border-white/15 bg-white/[0.04] p-2 backdrop-blur focus-within:border-[#FF8C1A]/60"
+            className="mt-4 w-full shrink-0 flex items-center gap-2 rounded-2xl border border-white/15 bg-white/[0.04] p-2 backdrop-blur focus-within:border-[#FF8C1A]/60"
           >
             <input
               type="text"
@@ -611,7 +597,7 @@ export function GaniSecurityGate({
           </form>
         </div>
 
-        <p className="text-[11px] tracking-wide text-slate-500">
+        <p className="shrink-0 text-[11px] tracking-wide text-slate-500">
           LENKA STORES · Protected Executive Console
         </p>
       </div>
