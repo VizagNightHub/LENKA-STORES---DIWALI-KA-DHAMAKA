@@ -13,9 +13,11 @@ import {
   ArrowLeft,
   Box,
   Check,
+  CheckCircle2,
   ShieldCheck,
   ShoppingBag,
   Star,
+  ThumbsUp,
   Truck,
   X,
   Zap,
@@ -23,7 +25,7 @@ import {
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useCart } from "@/components/cart/CartProvider";
 import { ProductReviewsModal } from "@/components/product/ProductReviewsModal";
 import { ProductViewer3D } from "@/components/product/ProductViewer3D";
@@ -74,9 +76,45 @@ interface ProductDetail {
 
 interface ReviewItem {
   id: string;
+  authorName?: string;
   userName?: string;
   rating: number;
   comment?: string;
+  variantLabel?: string | null;
+  verified?: boolean;
+  helpfulCount?: number;
+  photos?: string[];
+  createdAt?: { seconds?: number; toMillis?: () => number } | number | null;
+}
+
+function getReviewTimestampMs(createdAt: ReviewItem["createdAt"]): number {
+  if (!createdAt) return 0;
+  if (typeof createdAt === "number") return createdAt;
+  if (typeof createdAt.toMillis === "function") return createdAt.toMillis();
+  if (typeof createdAt.seconds === "number") return createdAt.seconds * 1000;
+  return 0;
+}
+
+function formatRelativeDate(createdAt: ReviewItem["createdAt"]): string {
+  const ms = getReviewTimestampMs(createdAt);
+  if (!ms) return "Recently";
+  const diffSec = Math.max(0, Math.floor((Date.now() - ms) / 1000));
+  if (diffSec < 60) return "Just now";
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin}m ago`;
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return `${diffHr}h ago`;
+  const diffDays = Math.floor(diffHr / 24);
+  if (diffDays === 1) return "1 day ago";
+  if (diffDays < 30) return `${diffDays} days ago`;
+  const diffMonths = Math.floor(diffDays / 30);
+  if (diffMonths === 1) return "1 month ago";
+  if (diffMonths < 12) return `${diffMonths} months ago`;
+  return new Date(ms).toLocaleDateString("en-IN", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
 }
 
 const getVariantColor = (v: VariantOption): string => (v.color || "").trim();
@@ -195,6 +233,27 @@ export default function ProductDetailPage() {
     };
   }, [productId]);
 
+  const reviewStats = useMemo(() => {
+    const total = reviews.length;
+    const counts: Record<number, number> = { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 };
+    let sum = 0;
+    const allPhotos: string[] = [];
+
+    for (const r of reviews) {
+      const st = Math.min(5, Math.max(1, Math.round(Number(r.rating || 5))));
+      counts[st] += 1;
+      sum += st;
+      if (Array.isArray(r.photos)) {
+        for (const p of r.photos) {
+          if (p) allPhotos.push(p);
+        }
+      }
+    }
+
+    const avg = total > 0 ? (sum / total).toFixed(1) : null;
+    return { total, counts, avg, allPhotos };
+  }, [reviews]);
+
   if (loading) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-[#101316]">
@@ -309,13 +368,10 @@ export default function ProductDetailPage() {
     ? [preferredImage, ...baseImages.filter((img) => img !== preferredImage)]
     : baseImages;
 
-  const avgRating =
-    reviews.length > 0
-      ? (
-          reviews.reduce((sum, r) => sum + Number(r.rating || 5), 0) /
-          reviews.length
-        ).toFixed(1)
-      : null;
+  const avgRating = reviewStats.avg;
+  const topReviews = reviews.slice(0, 3);
+  const previewPhotos = reviewStats.allPhotos.slice(0, 4);
+  const extraPhotoCount = Math.max(0, reviewStats.allPhotos.length - 4);
 
   const handleSelectColor = (color: string) => {
     setSelectedColor(color);
@@ -427,7 +483,7 @@ export default function ProductDetailPage() {
                     onClick={() => setShowReviewsModal(true)}
                     className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-[#472847] bg-[#101316] px-2.5 py-1 text-xs font-bold text-[#F8F6FA]"
                   >
-                    <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
+                    <Star className="h-3.5 w-3.5 fill-[#F5B731] text-[#F5B731]" />
                     {avgRating} ({reviews.length})
                   </button>
                 )}
@@ -665,54 +721,212 @@ export default function ProductDetailPage() {
           </div>
         </div>
 
-        {/* Customer Reviews Section */}
-        <section className="mt-8 w-full overflow-hidden rounded-3xl border-2 border-[#472847] bg-[#2E1A2E] p-5 shadow-sm sm:p-6">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#472847] pb-4">
+        {/* Classic + Modern Customer Reviews Section (Top 3 Preview + View All Modal) */}
+        <section className="mt-8 w-full overflow-hidden rounded-3xl border border-[#472847] bg-[#241624] p-5 text-[#F8F6FA] shadow-sm sm:p-7">
+          <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0">
-              <h2 className="text-lg font-bold text-[#F8F6FA]">
-                Customer Reviews ({reviews.length})
+              <h2 className="text-xl font-medium tracking-tight text-[#F8F6FA] sm:text-2xl">
+                Customer Reviews
               </h2>
-              <p className="text-xs text-[#C4B8CC]">
+              <p className="mt-0.5 text-xs text-[#C4B8CC]">
                 Verified feedback from LENKA STORES shoppers.
               </p>
             </div>
             <button
               type="button"
               onClick={() => setShowReviewsModal(true)}
-              className="cursor-pointer rounded-full border border-[#472847] bg-[#2B0B3D] px-4 py-2 text-xs font-bold text-[#F8F6FA] hover:bg-[#3B1254]"
+              className="shrink-0 cursor-pointer rounded-lg border border-[#472847] bg-transparent px-4 py-2 text-xs font-medium text-[#F8F6FA] transition hover:border-[#C4B8CC]/60 hover:bg-[#3B1254]/40"
             >
               Write a Review
             </button>
           </div>
 
+          {/* Rating Summary */}
+          <div className="mt-6 grid grid-cols-1 gap-6 sm:grid-cols-[auto_1fr] sm:items-center">
+            <div className="flex flex-col items-start">
+              <div className="text-5xl font-light leading-none tracking-tight text-[#F8F6FA]">
+                {reviewStats.avg ?? "—"}
+              </div>
+              <div className="mt-2.5 flex items-center gap-1">
+                {[1, 2, 3, 4, 5].map((st) => {
+                  const filled =
+                    reviewStats.avg !== null &&
+                    st <= Math.round(Number(reviewStats.avg));
+                  return (
+                    <Star
+                      key={st}
+                      className={`h-4 w-4 ${
+                        filled
+                          ? "fill-[#F5B731] text-[#F5B731]"
+                          : "text-[#472847]"
+                      }`}
+                    />
+                  );
+                })}
+              </div>
+              <p className="mt-2 text-xs text-[#C4B8CC]">
+                {reviewStats.total === 0
+                  ? "No reviews yet"
+                  : `Based on ${reviewStats.total} ${
+                      reviewStats.total === 1 ? "review" : "reviews"
+                    }`}
+              </p>
+            </div>
+
+            <div className="space-y-2">
+              {[5, 4, 3, 2, 1].map((star) => {
+                const count = reviewStats.counts[star] || 0;
+                const pct =
+                  reviewStats.total > 0
+                    ? Math.round((count / reviewStats.total) * 100)
+                    : 0;
+                return (
+                  <button
+                    key={star}
+                    type="button"
+                    onClick={() => setShowReviewsModal(true)}
+                    className="group flex w-full cursor-pointer items-center gap-3 text-xs opacity-90 transition hover:opacity-100"
+                  >
+                    <span className="flex w-7 shrink-0 items-center justify-end gap-0.5 text-[#C4B8CC] group-hover:text-[#F8F6FA]">
+                      {star}
+                      <Star className="h-3 w-3 fill-[#C4B8CC] text-[#C4B8CC]" />
+                    </span>
+                    <div className="h-1 flex-1 overflow-hidden rounded-full bg-[#472847]/70">
+                      <div
+                        className="h-full rounded-full bg-[#F5B731] transition-all duration-300"
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                    <span className="w-9 shrink-0 text-right tabular-nums text-[#C4B8CC]">
+                      {pct}%
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Customer Photos Preview Strip */}
+          {previewPhotos.length > 0 && (
+            <div className="mt-6 grid grid-cols-4 gap-2.5 sm:max-w-md">
+              {previewPhotos.map((src, idx) => {
+                const showOverlay = idx === 3 && extraPhotoCount > 0;
+                return (
+                  <button
+                    key={idx}
+                    type="button"
+                    onClick={() => setShowReviewsModal(true)}
+                    className="relative aspect-square w-full cursor-pointer overflow-hidden rounded-xl border border-[#472847]/70 bg-[#101316]"
+                  >
+                    <img
+                      src={src}
+                      alt="Customer review photo"
+                      className="h-full w-full object-cover transition hover:scale-105"
+                    />
+                    {showOverlay && (
+                      <div className="absolute inset-0 flex items-center justify-center bg-black/60 text-sm font-medium text-[#F8F6FA]">
+                        +{extraPhotoCount}
+                      </div>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Top 3 Reviews Preview (Hairline Dividers, Zero Nested Boxes) */}
           {reviews.length === 0 ? (
-            <p className="mt-4 text-xs text-[#C4B8CC]">
+            <p className="mt-6 border-t border-[#472847]/60 pt-5 text-xs text-[#C4B8CC]">
               No reviews yet. Be the first to review this product!
             </p>
           ) : (
-            <div className="mt-4 grid gap-3 sm:grid-cols-2">
-              {reviews.map((r) => (
-                <div
-                  key={r.id}
-                  className="min-w-0 rounded-2xl border border-[#472847] bg-[#101316] p-4 text-xs"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="truncate font-bold text-[#F8F6FA]">
-                      {r.userName || "Customer"}
-                    </span>
-                    <span className="inline-flex shrink-0 items-center gap-0.5 font-bold text-[#F8F6FA]">
-                      <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
-                      {r.rating}/5
-                    </span>
-                  </div>
-                  {r.comment && (
-                    <p className="mt-1.5 break-words leading-relaxed text-[#C4B8CC]">
-                      {r.comment}
-                    </p>
-                  )}
-                </div>
-              ))}
+            <div className="mt-6 divide-y divide-[#472847]/60 border-t border-[#472847]/60">
+              {topReviews.map((r) => {
+                const displayName =
+                  r.authorName?.trim() || r.userName?.trim() || "Verified Customer";
+                return (
+                  <article key={r.id} className="py-5 last:pb-1">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                        <span className="truncate text-sm font-semibold text-[#F8F6FA]">
+                          {displayName}
+                        </span>
+                        {r.verified !== false && (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#10B981]">
+                            <CheckCircle2 className="h-3.5 w-3.5" />
+                            Verified
+                          </span>
+                        )}
+                      </div>
+                      <span className="shrink-0 text-[11px] text-[#C4B8CC]/80">
+                        {formatRelativeDate(r.createdAt)}
+                      </span>
+                    </div>
+
+                    <div className="mt-1.5 flex flex-wrap items-center gap-2.5">
+                      <div className="flex items-center gap-0.5">
+                        {[1, 2, 3, 4, 5].map((st) => (
+                          <Star
+                            key={st}
+                            className={`h-3.5 w-3.5 ${
+                              st <= Number(r.rating || 5)
+                                ? "fill-[#F5B731] text-[#F5B731]"
+                                : "text-[#472847]"
+                            }`}
+                          />
+                        ))}
+                      </div>
+                      {r.variantLabel && (
+                        <span className="text-xs text-[#C4B8CC]/80">
+                          {r.variantLabel}
+                        </span>
+                      )}
+                    </div>
+
+                    {r.comment && (
+                      <p className="mt-2.5 break-words text-sm leading-relaxed text-[#F8F6FA]/90">
+                        {r.comment}
+                      </p>
+                    )}
+
+                    {Array.isArray(r.photos) && r.photos.length > 0 && (
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        {r.photos.slice(0, 3).map((src, i) => (
+                          <button
+                            key={i}
+                            type="button"
+                            onClick={() => setShowReviewsModal(true)}
+                            className="h-14 w-14 cursor-pointer overflow-hidden rounded-lg border border-[#472847] bg-[#101316]"
+                          >
+                            <img
+                              src={src}
+                              alt="Customer photo"
+                              className="h-full w-full object-cover"
+                            />
+                          </button>
+                        ))}
+                      </div>
+                    )}
+
+                    <div className="mt-3 flex items-center gap-1.5 text-xs text-[#C4B8CC]">
+                      <ThumbsUp className="h-3.5 w-3.5" />
+                      <span>Helpful · {r.helpfulCount || 0}</span>
+                    </div>
+                  </article>
+                );
+              })}
             </div>
+          )}
+
+          {/* View All Reviews CTA when more than 3 exist */}
+          {reviews.length > 3 && (
+            <button
+              type="button"
+              onClick={() => setShowReviewsModal(true)}
+              className="mt-5 w-full cursor-pointer rounded-xl border border-[#472847] bg-[#3B1254] py-3 text-sm font-medium text-[#F8F6FA] transition hover:bg-[#4d1a6d]"
+            >
+              View All {reviews.length} Reviews
+            </button>
           )}
         </section>
       </div>
