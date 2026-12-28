@@ -395,14 +395,14 @@ export default function TermsPage() {
                   </p>
                 </Link>
                 <a
-                  href="mailto:vardhansai8116@gmail.com"
+                  href="mailto:lenkaventures26@gmail.com"
                   className="rounded-xl border border-[#472847] bg-[#101316]/50 p-3.5 transition hover:border-[#C4B8CC]"
                 >
                   <p className="text-[10px] uppercase tracking-wider text-[#C4B8CC]">
                     Email Desk
                   </p>
                   <p className="mt-1 truncate font-semibold text-[#F8F6FA]">
-                    vardhansai8116@gmail.com
+                    lenkaventures26@gmail.com
                   </p>
                 </a>
               </div>
