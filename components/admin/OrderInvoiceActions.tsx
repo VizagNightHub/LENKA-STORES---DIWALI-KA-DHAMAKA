@@ -117,7 +117,7 @@ function openGstInvoicePrint(order: Record<string, unknown>) {
       <div>
         <div class="brand">LENKA STORES</div>
         <div class="muted">Operated by Lenka Ventures • Hyderabad, Telangana</div>
-        <div class="muted">Contact: vardhansai8116@gmail.com</div>
+        <div class="muted">Contact: lenkaventures26@gmail.com</div>
       </div>
       <div style="text-align:right;">
         <div style="font-weight:700;font-size:15px;">TAX INVOICE</div>
