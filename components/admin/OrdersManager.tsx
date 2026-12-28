@@ -19,6 +19,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { exportStyledExcel } from "@/lib/exportStyledExcel";
 import { adminDb as db } from "@/lib/firebase";
 import { printOrderInvoice } from "@/lib/printInvoice";
 
@@ -184,18 +185,6 @@ function needsRefundQueue(order: OrderRecord): boolean {
   if (st !== "CANCELLED" && st !== "RTO") return false;
   const rf = String(order.refundStatus || "").toUpperCase();
   return rf === "REFUND_PENDING";
-}
-
-function downloadCsv(filename: string, rows: string[][]) {
-  const esc = (v: string) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-  const csv = rows.map((r) => r.map(esc).join(",")).join("\n");
-  const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  a.click();
-  URL.revokeObjectURL(url);
 }
 
 async function adjustOrderStock(
@@ -616,43 +605,89 @@ export const OrdersManager = ({ orders }: { orders: OrderRecord[] }) => {
               : orders;
 
   const exportRtoCsv = () => {
-    const header = [
-      "Order ID",
-      "Customer",
-      "Phone",
-      "Order Amount (INR)",
-      "Eligible Refund %",
-      "Refund Amount (INR)",
-      "UTR",
-      "Reason",
-      "Parcel Received",
-      "Restocked",
-      "Appeal / Refund Status",
-      "Refund UTR",
-      "Date",
-    ];
+    let totalOrderAmt = 0;
+    let totalRefundAmt = 0;
+
     const rows = filteredRtoOrders.map((o) => {
       const tier = getAutoRefundTier(o);
       const pct = o.refundPercent ?? tier.pct;
-      const amt =
-        o.refundAmount ?? Math.round((Number(o.totalAmount || 0) * pct) / 100);
+      const orderAmt = Number(o.totalAmount || 0);
+      const amt = o.refundAmount ?? Math.round((orderAmt * pct) / 100);
+      totalOrderAmt += orderAmt;
+      totalRefundAmt += amt;
+
       return [
         o.orderId || o.id,
-        o.customerName || "",
-        o.phone || "",
-        String(Number(o.totalAmount || 0)),
+        o.customerName || "-",
+        o.phone || "-",
+        orderAmt,
         `${pct}%`,
-        String(amt),
-        o.utr || "",
-        o.rtoReason || o.cancelReason || "",
+        amt,
+        o.utr || "-",
+        o.rtoReason || o.cancelReason || "-",
         o.rtoReceived ? "YES" : "NO",
         o.restocked ? "YES" : "NO",
         o.refundStatus || "APPEAL_REVIEW",
-        o.refundUtr || "",
+        o.refundUtr || "-",
         formatDate(o.rtoAt || o.cancelledAt || o.createdAt),
       ];
     });
-    downloadCsv(`lenka-rto-${rtoPeriod.toLowerCase()}.csv`, [header, ...rows]);
+
+    exportStyledExcel({
+      filename: `lenka-rto-${rtoPeriod.toLowerCase()}`,
+      sheetName: `RTO ${rtoPeriod}`,
+      title: `LENKA STORES — RTO & Cancellation Appeals (${rtoPeriod})`,
+      subtitle: `Generated: ${new Date().toLocaleString("en-IN")} IST  |  Records: ${filteredRtoOrders.length}  |  Restocked: ${rtoStats.restocked}`,
+      columns: [
+        { header: "Order ID", align: "left", minWidth: 96, maxWidth: 140 },
+        { header: "Customer", align: "left", minWidth: 118, maxWidth: 185 },
+        { header: "Phone", align: "center", minWidth: 95, maxWidth: 125 },
+        {
+          header: "Order Amount (INR)",
+          align: "right",
+          type: "currency",
+          minWidth: 110,
+          maxWidth: 140,
+        },
+        { header: "Eligible Refund %", align: "center", minWidth: 98, maxWidth: 125 },
+        {
+          header: "Refund Amount (INR)",
+          align: "right",
+          type: "currency",
+          minWidth: 115,
+          maxWidth: 145,
+        },
+        { header: "UTR", align: "center", minWidth: 115, maxWidth: 160 },
+        { header: "Reason", align: "left", minWidth: 150, maxWidth: 250 },
+        { header: "Parcel Received", align: "center", minWidth: 92, maxWidth: 120 },
+        { header: "Restocked", align: "center", minWidth: 82, maxWidth: 110 },
+        {
+          header: "Appeal / Refund Status",
+          align: "center",
+          minWidth: 125,
+          maxWidth: 170,
+        },
+        { header: "Refund UTR", align: "center", minWidth: 110, maxWidth: 155 },
+        { header: "Date", align: "center", minWidth: 130, maxWidth: 165 },
+      ],
+      rows,
+      statusColumnIndexes: [8, 9, 10],
+      summaryRow: [
+        "TOTAL",
+        `${filteredRtoOrders.length} Orders`,
+        "",
+        totalOrderAmt,
+        "",
+        totalRefundAmt,
+        "",
+        "",
+        "",
+        `${rtoStats.restocked} Restocked`,
+        "",
+        "",
+        "",
+      ],
+    });
   };
 
   const statusBadgeClass = (s?: string) => {
@@ -749,7 +784,7 @@ export const OrdersManager = ({ orders }: { orders: OrderRecord[] }) => {
               disabled={filteredRtoOrders.length === 0}
               className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[var(--admin-accent)] px-3 py-1.5 text-xs font-semibold text-[var(--admin-accent-text)] disabled:opacity-50"
             >
-              <Download className="h-3.5 w-3.5" /> Export RTO CSV
+              <Download className="h-3.5 w-3.5" /> Export RTO Excel
             </button>
           </div>
           <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
@@ -901,14 +936,14 @@ export const OrdersManager = ({ orders }: { orders: OrderRecord[] }) => {
                     <span className="font-mono font-semibold text-[var(--admin-text)]">
                       {order.utr || "N/A"}
                     </span>{" "}
-                    • Total:{" "}
+                    · Total:{" "}
                     <span className="font-bold text-emerald-600 dark:text-emerald-400">
                       ₹{Number(order.totalAmount || 0).toLocaleString("en-IN")}
                     </span>
                     {order.refundUtr ? (
                       <>
                         {" "}
-                        • Refund UTR:{" "}
+                        · Refund UTR:{" "}
                         <span className="font-mono font-semibold text-emerald-600 dark:text-emerald-400">
                           {order.refundUtr}
                         </span>
