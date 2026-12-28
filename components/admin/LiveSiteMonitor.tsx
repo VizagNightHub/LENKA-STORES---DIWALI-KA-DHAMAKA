@@ -32,7 +32,7 @@ import {
   serverTimestamp,
   updateDoc,
 } from "firebase/firestore";
-import { db } from "@/lib/firebase";
+import { adminDb as db } from "@/lib/firebase";
 
 type DeviceMode = "desktop" | "tablet" | "mobile";
 type CheckStatus = "pass" | "warn" | "fail";
@@ -611,9 +611,10 @@ export function LiveSiteMonitor() {
               style={{ width: scaledWidth, height: scaledHeight }}
             >
               <iframe
-                key={`${device}-${previewPath}-${refreshKey}`}
+                key={`${previewPath}-${refreshKey}`}
                 src={iframeSrc}
                 title={`Preview ${previewPath}`}
+                sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox"
                 className="origin-top-left border-0"
                 style={{
                   width: vp.width,
@@ -804,6 +805,7 @@ export function LiveSiteMonitor() {
           <iframe
             src={iframeSrc}
             title="Live Fullscreen"
+            sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox"
             className="flex-1 w-full border-0 bg-[#101316]"
           />
         </div>

@@ -2,7 +2,8 @@ import { getApp, getApps, initializeApp } from "firebase/app";
 import {
   browserLocalPersistence,
   getAuth,
-  setPersistence,
+  inMemoryPersistence,
+  initializeAuth,
 } from "firebase/auth";
 import { getFirestore } from "firebase/firestore";
 import { getStorage } from "firebase/storage";
@@ -31,12 +32,35 @@ const adminApp = getApps().some((a) => a.name === "lenka-admin-ops")
   ? getApp("lenka-admin-ops")
   : initializeApp(firebaseConfig, "lenka-admin-ops");
 
-export const adminDb = getFirestore(adminApp);
-export const adminAuth = getAuth(adminApp);
+const isBrowser = typeof window !== "undefined";
+const isTopLevelAdmin =
+  isBrowser &&
+  (() => {
+    try {
+      return (
+        window.self === window.top &&
+        window.location.pathname.startsWith("/lenka-ops-d27")
+      );
+    } catch {
+      return false;
+    }
+  })();
 
-// Force persistent login until manual Sign Out
-if (typeof window !== "undefined") {
-  setPersistence(adminAuth, browserLocalPersistence).catch(() => {
-    // Ignore persistence errors in restricted browser modes
-  });
+// Use persistent localStorage ONLY in the top-level /lenka-ops-d27 window.
+// Storefront routes and preview iframes use inMemoryPersistence so they never
+// read, write, migrate, or fire cross-window storage events on the admin session.
+function createAdminAuth() {
+  if (!isBrowser) return getAuth(adminApp);
+  try {
+    return initializeAuth(adminApp, {
+      persistence: isTopLevelAdmin
+        ? [browserLocalPersistence, inMemoryPersistence]
+        : inMemoryPersistence,
+    });
+  } catch {
+    return getAuth(adminApp);
+  }
 }
+
+export const adminDb = getFirestore(adminApp);
+export const adminAuth = createAdminAuth();
