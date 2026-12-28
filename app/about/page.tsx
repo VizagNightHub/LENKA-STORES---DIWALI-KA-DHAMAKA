@@ -477,10 +477,10 @@ export default function AboutPage() {
               <p>
                 <strong className="text-[#F8F6FA]">Email:</strong>{" "}
                 <a
-                  href="mailto:vardhansai8116@gmail.com"
+                  href="mailto:lenkaventures26@gmail.com"
                   className="text-[#F8F6FA] underline-offset-4 hover:underline"
                 >
-                  vardhansai8116@gmail.com
+                  lenkaventures26@gmail.com
                 </a>
               </p>
             </div>
