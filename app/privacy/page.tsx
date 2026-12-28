@@ -99,7 +99,7 @@ const PRIVACY_SECTIONS: PrivacySection[] = [
     ],
     bullets: [
       "Profile & address updates can be edited directly inside your My Account page.",
-      "For account deletion or personal data removal requests, email vardhansai8116@gmail.com or message +91 89776 27028 from your registered email/phone.",
+      "For account deletion or personal data removal requests, email lenkaventures26@gmail.com or message +91 89776 27028 from your registered email/phone.",
       "Verified deletion requests are reviewed and actioned promptly, subject to mandatory order/tax recordkeeping requirements.",
     ],
   },
@@ -192,7 +192,7 @@ export default function PrivacyPage() {
             We never sell or share your personal data with third-party marketers.
             Payment proofs are used strictly for manual verification by our
             operations team. For data removal requests, email{" "}
-            <strong className="text-[#F8F6FA]">vardhansai8116@gmail.com</strong>{" "}
+            <strong className="text-[#F8F6FA]">lenkaventures26@gmail.com</strong>{" "}
             or message{" "}
             <strong className="text-[#F8F6FA]">+91 89776 27028</strong>.
           </p>
@@ -266,14 +266,14 @@ export default function PrivacyPage() {
               </p>
               <div className="mt-5 grid gap-3 text-sm text-[#C4B8CC] sm:grid-cols-2">
                 <a
-                  href="mailto:vardhansai8116@gmail.com"
+                  href="mailto:lenkaventures26@gmail.com"
                   className="rounded-xl border border-[#472847] bg-[#101316]/50 p-3.5 transition hover:border-[#C4B8CC]"
                 >
                   <p className="text-[10px] uppercase tracking-wider text-[#C4B8CC]">
                     Data Removal Email
                   </p>
                   <p className="mt-1 truncate font-semibold text-[#F8F6FA]">
-                    vardhansai8116@gmail.com
+                    lenkaventures26@gmail.com
                   </p>
                 </a>
                 <a
