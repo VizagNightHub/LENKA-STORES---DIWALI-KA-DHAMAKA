@@ -68,9 +68,14 @@ function getStatusStyleSuffix(raw: string): "Ok" | "Warn" | "Bad" | "Rto" | null
     v.includes("refunded") ||
     v.includes("deliver") ||
     v.includes("complet") ||
-    v.includes("active")
+    v.includes("active") ||
+    v === "live" ||
+    v === "yes"
   ) {
     return "Ok";
+  }
+  if (v === "hidden" || v === "no") {
+    return "Bad";
   }
   return null;
 }
@@ -122,7 +127,7 @@ function estimateRowHeight(
   return Math.max(minHeight, maxLines * 14 + 10);
 }
 
-function alignCap(align?: "left" | "center" | "right"): string {
+function alignCap(align?: "left" | "center" | "right"): "Left" | "Center" | "Right" {
   if (align === "center") return "Center";
   if (align === "right") return "Right";
   return "Left";
@@ -227,7 +232,7 @@ export function exportStyledExcel({
     );
     styles.push(
       buildCellStyle(`${tone}CurR`, bg, "#111827", true, "Right", {
-        numFmt: "₹#,##0",
+        numFmt: '"₹"#,##0',
       })
     );
   }
@@ -254,7 +259,7 @@ export function exportStyledExcel({
     }),
     buildCellStyle("TotalCurR", "#EFE9F5", "#1A0A24", true, "Right", {
       size: 10,
-      numFmt: "₹#,##0",
+      numFmt: '"₹"#,##0',
       topBorder: { weight: 2, color: "#2B0B3D" },
       bottomBorder: { weight: 2, color: "#2B0B3D" },
     })
@@ -277,7 +282,8 @@ export function exportStyledExcel({
   const headerRowXml = `<Row ss:Height="28">${columns
     .map((c) => {
       const a = alignCap(c.align);
-      const styleId = a === "Center" ? "HeaderC" : a === "Right" ? "HeaderR" : "HeaderL";
+      const styleId =
+        a === "Center" ? "HeaderC" : a === "Right" ? "HeaderR" : "HeaderL";
       return `<Cell ss:StyleID="${styleId}"><Data ss:Type="String">${escapeXml(
         c.header
       )}</Data></Cell>`;
@@ -366,7 +372,7 @@ export function exportStyledExcel({
     ${styles.join("\n    ")}
   </Styles>
   <Worksheet ss:Name="${escapeXml(safeSheet)}">
-    <Table ss:ExpandedColumnCount="${colCount}" ss:ExpandedRowCount="${lastRowNum}" x:FullColumns="1" x:FullRows="1">
+    <Table ss:ExpandedColumnCount="${colCount}" ss:ExpandedRowCount="${lastRowNum}">
       ${colXml}
       ${titleRowXml}
       ${subtitleRowXml}
@@ -379,25 +385,19 @@ export function exportStyledExcel({
         <Layout x:Orientation="Landscape"/>
         <PageMargins x:Bottom="0.4" x:Left="0.3" x:Right="0.3" x:Top="0.4"/>
       </PageSetup>
-      <FitToPage/>
-      <Print>
-        <FitWidth>1</FitWidth>
-        <FitHeight>0</FitHeight>
-      </Print>
       <Selected/>
       <FreezePanes/>
       <FrozenNoSplit/>
       <SplitHorizontal>${headerRowNum}</SplitHorizontal>
       <TopRowBottomPane>${headerRowNum}</TopRowBottomPane>
       <ActivePane>2</ActivePane>
-      <DoNotDisplayGridlines>false</DoNotDisplayGridlines>
     </WorksheetOptions>
     <AutoFilter x:Range="R${headerRowNum}C1:R${headerRowNum}C${colCount}" xmlns="urn:schemas-microsoft-com:office:excel"/>
   </Worksheet>
 </Workbook>`;
 
   const cleanName = filename.replace(/\.(csv|xls|xlsx)$/i, "") + ".xls";
-  const blob = new Blob(["\uFEFF", xml], {
+  const blob = new Blob([xml], {
     type: "application/vnd.ms-excel;charset=utf-8;",
   });
   const url = URL.createObjectURL(blob);
