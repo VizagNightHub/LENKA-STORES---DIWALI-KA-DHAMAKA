@@ -188,7 +188,7 @@ export function PushpinTearFooter({
   sheetInk = "#F8F6FA",
   paper = "#2E1A2E",
   paperInk = "#F8F6FA",
-  email = "vardhansai8116@gmail.com",
+  email = "lenkaventures26@gmail.com",
   seed = 23,
   mark = "LENKA STORES",
   timeZone = "Asia/Kolkata",
