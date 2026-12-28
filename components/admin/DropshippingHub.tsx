@@ -42,6 +42,7 @@ import {
   getSubcategoriesFor,
   slugifyCategory,
 } from "@/data/masterCategories";
+import { exportStyledExcel } from "@/lib/exportStyledExcel";
 import { adminDb } from "@/lib/firebase";
 
 const CLOUDINARY_CLOUD_NAME = "vn9omrij";
@@ -172,11 +173,6 @@ function daysAgo(iso?: string): number | null {
   const ms = Date.now() - new Date(iso).getTime();
   if (Number.isNaN(ms)) return null;
   return Math.max(0, Math.floor(ms / 86400000));
-}
-
-function csvCell(val: unknown): string {
-  if (val === null || val === undefined) return "";
-  return `"${String(val).replace(/"/g, '""')}"`;
 }
 
 function getVariantColor(v: ProductVariant): string {
@@ -1153,63 +1149,133 @@ export function DropshippingHub() {
   };
 
   const exportSourcingCsv = () => {
-    const headers = [
-      "S.No",
-      "SKU",
-      "Product Name",
-      "Type",
-      "Main Category",
-      "Subcategory",
-      "Platform (Order From)",
-      "Platform Price (INR)",
-      "Our Selling Price (INR)",
-      "MRP (INR)",
-      "GST (%)",
-      "Net Profit (INR)",
-      "Margin (%)",
-      "Stock",
-      "Product Link",
-      "Status",
-      "Last Checked",
-    ];
+    let totalCost = 0;
+    let totalSell = 0;
+    let totalProfit = 0;
+    let totalStock = 0;
+
     const rows = filteredDropship.map((p, i) => {
       const sell = Number(p.salePrice ?? p.price ?? 0);
       const cost = Number(p.supplierCost ?? 0);
+      const mrp = Number(p.comparePrice ?? 0);
       const profit = sell - cost;
       const margin = sell > 0 ? Math.round((profit / sell) * 100) : 0;
+      const stock = Number(p.stock ?? 0);
+
+      totalCost += cost;
+      totalSell += sell;
+      totalProfit += profit;
+      totalStock += stock;
+
       return [
         p.serialCode || `DS${String(i + 1).padStart(2, "0")}`,
-        p.sku || "",
-        p.name || p.title || "",
+        p.sku || "-",
+        p.name || p.title || "-",
         p.productType || "Physical",
-        categories[p.category || ""]?.name || p.category || "",
-        p.subcategory || "",
+        categories[p.category || ""]?.name || p.category || "-",
+        p.subcategory || "-",
         p.supplierPlatform || "Manual",
         cost,
         sell,
-        Number(p.comparePrice ?? 0),
+        mrp,
         Number(p.gstPercent ?? 0),
         profit,
         `${margin}%`,
-        Number(p.stock ?? 0),
-        p.supplierUrl || "",
+        stock,
+        p.supplierUrl || "-",
         p.active === false ? "HIDDEN" : "LIVE",
         p.lastCheckedAt ? p.lastCheckedAt.slice(0, 10) : "Never",
-      ]
-        .map(csvCell)
-        .join(",");
+      ];
     });
-    const csv = [headers.join(","), ...rows].join("\n");
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `lenka-sourcing-sheet-${new Date()
-      .toISOString()
-      .slice(0, 10)}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
-    showToast("Excel Sourcing Sheet exported!");
+
+    exportStyledExcel({
+      filename: `lenka-sourcing-sheet-${new Date().toISOString().slice(0, 10)}`,
+      sheetName: "Dropship Sourcing",
+      title: "LENKA STORES — Dropshipping Sourcing Sheet (Private)",
+      subtitle: `Generated: ${new Date().toLocaleString("en-IN")} IST  |  Products: ${filteredDropship.length}  |  Live: ${summary.live}  |  Avg Profit: ₹${summary.avgProfit}`,
+      columns: [
+        { header: "S.No", align: "center", minWidth: 56, maxWidth: 80 },
+        { header: "SKU", align: "center", minWidth: 82, maxWidth: 115 },
+        { header: "Product Name", align: "left", minWidth: 170, maxWidth: 260 },
+        { header: "Type", align: "center", minWidth: 82, maxWidth: 115 },
+        { header: "Main Category", align: "left", minWidth: 115, maxWidth: 165 },
+        { header: "Subcategory", align: "left", minWidth: 100, maxWidth: 150 },
+        {
+          header: "Platform (Order From)",
+          align: "center",
+          minWidth: 115,
+          maxWidth: 155,
+        },
+        {
+          header: "Platform Price (INR)",
+          align: "right",
+          type: "currency",
+          minWidth: 105,
+          maxWidth: 135,
+        },
+        {
+          header: "Our Selling Price (INR)",
+          align: "right",
+          type: "currency",
+          minWidth: 115,
+          maxWidth: 140,
+        },
+        {
+          header: "MRP (INR)",
+          align: "right",
+          type: "currency",
+          minWidth: 88,
+          maxWidth: 115,
+        },
+        {
+          header: "GST (%)",
+          align: "center",
+          type: "number",
+          minWidth: 66,
+          maxWidth: 85,
+        },
+        {
+          header: "Net Profit (INR)",
+          align: "right",
+          type: "currency",
+          minWidth: 98,
+          maxWidth: 128,
+        },
+        { header: "Margin (%)", align: "center", minWidth: 78, maxWidth: 98 },
+        {
+          header: "Stock",
+          align: "right",
+          type: "number",
+          minWidth: 65,
+          maxWidth: 85,
+        },
+        { header: "Product Link", align: "left", minWidth: 150, maxWidth: 250 },
+        { header: "Status", align: "center", minWidth: 78, maxWidth: 105 },
+        { header: "Last Checked", align: "center", minWidth: 92, maxWidth: 120 },
+      ],
+      rows,
+      statusColumnIndexes: [15],
+      summaryRow: [
+        "TOTAL",
+        "",
+        `${filteredDropship.length} Products`,
+        "",
+        "",
+        "",
+        "",
+        totalCost,
+        totalSell,
+        "",
+        "",
+        totalProfit,
+        totalSell > 0 ? `${Math.round((totalProfit / totalSell) * 100)}%` : "0%",
+        `${totalStock}`,
+        "",
+        `${summary.live} Live`,
+        "",
+      ],
+    });
+    showToast("Styled Excel Sourcing Sheet downloaded!");
   };
 
   const toggleSelect = (id: string) => {
@@ -2348,7 +2414,7 @@ export function DropshippingHub() {
             className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-emerald-500 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-400"
           >
             <Download className="h-3.5 w-3.5" />
-            Download Excel (CSV)
+            Download Excel
           </button>
         </div>
 
