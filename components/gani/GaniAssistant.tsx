@@ -86,18 +86,9 @@ export interface GaniAssistantProps {
 }
 
 const CHAT_STORAGE_KEY = "lenka_gani_chat_v7";
-const VERIFIED_STORAGE_KEY = "lenka_gani_verified_v6";
-const AUTH_CHANGE_EVENT = "lenka-gani-auth-change";
 
 const INITIAL_GREETING =
-  "Hey! I am GANI, your AI Executive Officer for LENKA STORES. Please tell me your name for the security check.";
-
-const BOSS_ALIASES = [
-  "lenka vardhan sai",
-  "vardhan sai",
-  "lenka vardhan",
-  "vardhan",
-];
+  "Welcome back, Boss! I am GANI, your AI Executive Officer for LENKA STORES. How can I help you today?";
 
 const QUICK_CHIPS = [
   "Today Summary",
@@ -115,16 +106,6 @@ const EMAIL_CONFIRM_PATTERN =
 
 const PRESENTATION_TRIGGER =
   /\b(presentation|pragentation|present|project|slides?|report|show.*image|product.*image|screen.*play|play.*screen)\b/i;
-
-function isGaniSessionVerified(): boolean {
-  if (typeof window === "undefined") return false;
-  try {
-    const val = window.sessionStorage.getItem(VERIFIED_STORAGE_KEY);
-    return val === "1" || val === "true";
-  } catch {
-    return false;
-  }
-}
 
 function cleanTextForSpeech(raw: string): string {
   return String(raw || "")
@@ -447,7 +428,6 @@ export function GaniAssistant({
 
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
-  const [verified, setVerified] = useState(false);
   const [messages, setMessages] = useState<ChatMsg[]>([
     { role: "assistant", content: INITIAL_GREETING },
   ]);
@@ -477,7 +457,6 @@ export function GaniAssistant({
   const speakingRef = useRef<boolean>(false);
   const restartTimerRef = useRef<number | null>(null);
   const startListeningLoopRef = useRef<() => void>(() => {});
-  const firestoreChatsLoadedRef = useRef<boolean>(false);
   const greetedRef = useRef<boolean>(false);
 
   useEffect(() => {
@@ -518,86 +497,81 @@ export function GaniAssistant({
     return () => unsub();
   }, []);
 
-  // Sync shared verification state with GaniSecurityGate (never re-ask after login unlock)
+  // Load localStorage cache instantly before live Firestore snapshot arrives
   useEffect(() => {
-    const syncVerified = () => {
-      setVerified(isGaniSessionVerified());
-    };
-
-    syncVerified();
-    window.addEventListener(AUTH_CHANGE_EVENT, syncVerified);
-    window.addEventListener("storage", syncVerified);
-
     try {
       const savedChat = window.localStorage.getItem(CHAT_STORAGE_KEY);
       if (savedChat) {
         const parsed = JSON.parse(savedChat) as ChatMsg[];
         if (Array.isArray(parsed) && parsed.length > 0) {
           setMessages(parsed);
-          const lastBot = parsed[parsed.length - 1];
-          if (lastBot?.role === "assistant") setLiveBotCaption(lastBot.content);
+          const lastBot = [...parsed]
+            .reverse()
+            .find((m) => m.role === "assistant");
+          if (lastBot) setLiveBotCaption(lastBot.content);
         }
       }
     } catch {
       // ignore
     }
-
-    return () => {
-      window.removeEventListener(AUTH_CHANGE_EVENT, syncVerified);
-      window.removeEventListener("storage", syncVerified);
-    };
   }, []);
 
-  // Load recent chat history from Firestore `gani_chats` once
+  // Real-time live sync across all admin devices (Hyderabad <-> Vizag)
   useEffect(() => {
-    if (firestoreChatsLoadedRef.current) return;
-    firestoreChatsLoadedRef.current = true;
-    const loadChats = async () => {
-      try {
-        const q = query(
-          collection(db, "gani_chats"),
-          orderBy("createdAt", "asc"),
-          limit(40)
-        );
-        const snap = await getDocs(q);
-        if (!snap.empty) {
-          const loaded: ChatMsg[] = snap.docs
-            .map((d) => {
-              const data = d.data() as {
-                role?: string;
-                content?: string;
-                visuals?: VisualCardItem[];
-              };
-              return {
-                role:
-                  data.role === "user"
-                    ? ("user" as const)
-                    : ("assistant" as const),
-                content: String(data.content || ""),
-                visuals: Array.isArray(data.visuals) ? data.visuals : undefined,
-              };
-            })
-            .filter((m) => m.content.trim().length > 0);
-          if (loaded.length > 0) {
-            setMessages(loaded);
-            const lastBot = loaded[loaded.length - 1];
-            if (lastBot?.role === "assistant") {
-              setLiveBotCaption(lastBot.content);
-            }
+    const q = query(
+      collection(db, "gani_chats"),
+      orderBy("createdAt", "desc"),
+      limit(60)
+    );
+    const unsub = onSnapshot(
+      q,
+      (snap) => {
+        if (snap.empty) {
+          setMessages([{ role: "assistant", content: INITIAL_GREETING }]);
+          setLiveBotCaption(INITIAL_GREETING);
+          return;
+        }
+        const loaded: ChatMsg[] = snap.docs
+          .map((d) => {
+            const data = d.data() as {
+              role?: string;
+              content?: string;
+              visuals?: VisualCardItem[];
+            };
+            return {
+              role:
+                data.role === "user"
+                  ? ("user" as const)
+                  : ("assistant" as const),
+              content: String(data.content || ""),
+              visuals: Array.isArray(data.visuals) ? data.visuals : undefined,
+            };
+          })
+          .filter((m) => m.content.trim().length > 0)
+          .reverse();
+
+        if (loaded.length > 0) {
+          setMessages(loaded);
+          const lastBot = [...loaded]
+            .reverse()
+            .find((m) => m.role === "assistant");
+          if (lastBot) {
+            setLiveBotCaption(lastBot.content);
           }
         }
-      } catch {
+      },
+      () => {
         // Fallback silently to localStorage cache
       }
-    };
-    loadChats();
+    );
+    return () => unsub();
   }, []);
 
   useEffect(() => {
     try {
       window.localStorage.setItem(
         CHAT_STORAGE_KEY,
-        JSON.stringify(messages.slice(-40))
+        JSON.stringify(messages.slice(-60))
       );
     } catch {
       // ignore
@@ -976,17 +950,14 @@ export function GaniAssistant({
     [persistChatMessage, speakText]
   );
 
-  // Auto-speak exact greeting (Security Check when locked, Briefing when verified)
+  // Auto-speak morning briefing directly on open (zero name check!)
   useEffect(() => {
     if (!panelOpen || greetedRef.current || mutedRef.current) return;
     greetedRef.current = true;
-    const isNowVerified = verified || isGaniSessionVerified();
-    const line = isNowVerified
-      ? buildMorningBriefing(storeSnapshot)
-      : INITIAL_GREETING;
+    const line = buildMorningBriefing(storeSnapshot);
     setLiveBotCaption(line);
     speakText(line);
-  }, [panelOpen, speakText, storeSnapshot, verified]);
+  }, [panelOpen, speakText, storeSnapshot]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -1051,10 +1022,8 @@ export function GaniAssistant({
       const text = rawText.trim();
       if (!text || loading || sendingEmail) return;
 
-      const isCurrentlyVerified = verified || isGaniSessionVerified();
-
       // If Boss says "ok send it" while a real drafted email is waiting, send it directly!
-      if (isCurrentlyVerified && pendingEmail && EMAIL_CONFIRM_PATTERN.test(text)) {
+      if (pendingEmail && EMAIL_CONFIRM_PATTERN.test(text)) {
         const userMsg: ChatMsg = { role: "user", content: text };
         setMessages((prev) => [...prev, userMsg]);
         persistChatMessage(userMsg);
@@ -1063,7 +1032,7 @@ export function GaniAssistant({
         return;
       }
 
-      if (isCurrentlyVerified && !skipConfirm && DESTRUCTIVE_PATTERN.test(text)) {
+      if (!skipConfirm && DESTRUCTIVE_PATTERN.test(text)) {
         setPendingConfirm(text);
         setVoiceState("standby");
         return;
@@ -1079,37 +1048,6 @@ export function GaniAssistant({
       const userMsg: ChatMsg = { role: "user", content: text };
       setMessages((prev) => [...prev, userMsg]);
       persistChatMessage(userMsg);
-
-      if (!isCurrentlyVerified) {
-        const lower = text.toLowerCase();
-        const isBoss = BOSS_ALIASES.some((alias) => lower.includes(alias));
-        if (isBoss) {
-          setVerified(true);
-          try {
-            window.sessionStorage.setItem(VERIFIED_STORAGE_KEY, "1");
-            window.dispatchEvent(new Event(AUTH_CHANGE_EVENT));
-          } catch {
-            // ignore
-          }
-          const briefing = buildMorningBriefing(storeSnapshot);
-          const botMsg: ChatMsg = { role: "assistant", content: briefing };
-          setMessages((prev) => [...prev, botMsg]);
-          persistChatMessage(botMsg);
-          setLiveBotCaption(briefing);
-          speakText(briefing);
-        } else {
-          const denied =
-            "Access denied. Security check failed. Please state your full name, Boss.";
-          const botMsg: ChatMsg = { role: "assistant", content: denied };
-          setMessages((prev) => [...prev, botMsg]);
-          persistChatMessage(botMsg);
-          setLiveBotCaption(denied);
-          setVoiceState("error");
-          setErrorMsg("Security check failed. Say your full name.");
-          speakText(denied);
-        }
-        return;
-      }
 
       setLoading(true);
       setVoiceState("thinking");
@@ -1219,7 +1157,6 @@ export function GaniAssistant({
       sendingEmail,
       speakText,
       storeSnapshot,
-      verified,
     ]
   );
 
@@ -1363,13 +1300,11 @@ export function GaniAssistant({
     await startRecognitionLoop();
   }, [handsFree, startRecognitionLoop, stopMicrophone, stopSpeech]);
 
-  // Clear Chat ONLY deletes `gani_chats` — `gani_memory` & verified session stay 100% intact!
+  // Clear Chat ONLY deletes `gani_chats` — `gani_memory` stays 100% intact!
   const clearChat = async () => {
     stopSpeech();
-    const isNowVerified = verified || isGaniSessionVerified();
-    const resetText = isNowVerified
-      ? "Chat cleared. Your Memory Vault is safe. How can I help you, Boss?"
-      : INITIAL_GREETING;
+    const resetText =
+      "Chat cleared. Your Memory Vault is safe. How can I help you, Boss?";
     setMessages([{ role: "assistant", content: resetText }]);
     setLiveBotCaption(resetText);
     setLiveUserCaption("");
@@ -1486,9 +1421,7 @@ export function GaniAssistant({
                 </span>
               </div>
               <div className="text-[11px] text-[var(--admin-muted)] truncate">
-                {verified
-                  ? "Boss Verified · Lenka Vardhan Sai"
-                  : "Security Check Required"}
+                AI Executive Officer · Live Sync
               </div>
             </div>
           </div>
@@ -1872,11 +1805,7 @@ export function GaniAssistant({
             type="text"
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            placeholder={
-              verified
-                ? "Ask GANI anything (store or world)..."
-                : "Enter full name to verify..."
-            }
+            placeholder="Ask GANI anything (store or world)..."
             className="flex-1 min-w-0 rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface-2)] px-3.5 py-2.5 text-xs text-[var(--admin-text)] placeholder:text-[var(--admin-muted)] focus:border-[var(--admin-border-strong)] focus:outline-none"
           />
 
