@@ -21,6 +21,11 @@ import {
   ShieldCheck,
   Upload,
 } from "lucide-react";
+import {
+  exportStyledExcel,
+  type ExcelCellValue,
+  type ExcelColumn,
+} from "@/lib/exportStyledExcel";
 import { db } from "@/lib/firebase";
 
 const BACKUP_COLLECTIONS = [
@@ -60,6 +65,15 @@ interface BackupMetaRecord {
   includeScreenshots?: boolean;
 }
 
+const EXPORT_LABELS: Record<string, string> = {
+  orders: "Orders Sheet",
+  customers: "Customers List",
+  bank_credits: "Bank Credits / UTRs",
+  products: "Products Catalog",
+  coupons: "Coupons & Offers",
+  support_chats: "Support Tickets",
+};
+
 function stripLargeImages(obj: unknown): unknown {
   if (typeof obj === "string") {
     if (obj.startsWith("data:image/") && obj.length > 5000) {
@@ -83,14 +97,149 @@ function stripLargeImages(obj: unknown): unknown {
   return obj;
 }
 
-function toCsvValue(val: unknown): string {
-  if (val === null || val === undefined) return "";
-  if (typeof val === "object") return `"${JSON.stringify(val).replace(/"/g, '""')}"`;
-  const str = String(val);
-  if (str.startsWith("data:image/") || str.startsWith("data:video/")) {
-    return '"[MEDIA_DATA]"';
+function formatHeaderLabel(key: string): string {
+  return key
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .replace(/[_-]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/\b\w/g, (ch) => ch.toUpperCase());
+}
+
+function formatExcelCell(val: unknown): ExcelCellValue {
+  if (val === null || val === undefined || val === "") return "-";
+  if (typeof val === "boolean") return val ? "YES" : "NO";
+  if (typeof val === "number") return Number.isFinite(val) ? val : "-";
+  if (typeof val === "string") {
+    if (val.startsWith("data:image/") || val.startsWith("data:video/")) {
+      return "[MEDIA_DATA]";
+    }
+    return val;
   }
-  return `"${str.replace(/"/g, '""')}"`;
+  if (Array.isArray(val)) {
+    if (val.length === 0) return "-";
+    // Pretty-format order items arrays cleanly
+    if (
+      val.every(
+        (x) =>
+          x &&
+          typeof x === "object" &&
+          ("name" in (x as Record<string, unknown>) ||
+            "label" in (x as Record<string, unknown>))
+      )
+    ) {
+      return val
+        .map((x) => {
+          const obj = x as Record<string, unknown>;
+          const label = String(obj.name || obj.label || "");
+          const qty = obj.quantity ?? obj.qty;
+          const variant = obj.variant ? ` (${String(obj.variant)})` : "";
+          return qty ? `${label}${variant} x${String(qty)}` : `${label}${variant}`;
+        })
+        .join(", ");
+    }
+    const joined = val
+      .map((x) => {
+        if (typeof x === "string" && x.startsWith("data:image/")) {
+          return "[IMAGE]";
+        }
+        return typeof x === "object" ? JSON.stringify(x) : String(x);
+      })
+      .join(", ");
+    return joined.length > 260 ? `${joined.slice(0, 257)}...` : joined;
+  }
+  if (typeof val === "object") {
+    const ts = val as { seconds?: number; toDate?: () => Date };
+    if (typeof ts.toDate === "function") {
+      return ts.toDate().toLocaleString("en-IN");
+    }
+    if (typeof ts.seconds === "number") {
+      return new Date(ts.seconds * 1000).toLocaleString("en-IN");
+    }
+    const str = JSON.stringify(val);
+    return str.length > 260 ? `${str.slice(0, 257)}...` : str;
+  }
+  return String(val);
+}
+
+function buildColumnConfig(key: string): {
+  column: ExcelColumn;
+  isStatus: boolean;
+} {
+  const lower = key.toLowerCase();
+  const isCurrency =
+    lower === "amount" ||
+    lower === "totalamount" ||
+    lower === "refundamount" ||
+    lower === "price" ||
+    lower === "saleprice" ||
+    lower === "mrp" ||
+    lower === "compareprice" ||
+    lower === "suppliercost" ||
+    lower === "minorder";
+  const isNumber =
+    lower === "stock" ||
+    lower === "qty" ||
+    lower === "quantity" ||
+    lower === "gstpercent";
+  const isStatus =
+    lower.includes("status") ||
+    lower === "active" ||
+    lower === "matched" ||
+    lower === "restocked";
+
+  if (isCurrency) {
+    return {
+      column: {
+        header: `${formatHeaderLabel(key)} (INR)`,
+        align: "right",
+        type: "currency",
+        minWidth: 100,
+        maxWidth: 140,
+      },
+      isStatus: false,
+    };
+  }
+  if (isNumber) {
+    return {
+      column: {
+        header: formatHeaderLabel(key),
+        align: "right",
+        type: "number",
+        minWidth: 72,
+        maxWidth: 105,
+      },
+      isStatus: false,
+    };
+  }
+  const centered =
+    isStatus ||
+    lower.includes("phone") ||
+    lower.includes("utr") ||
+    lower.includes("pincode") ||
+    lower.includes("date") ||
+    lower.endsWith("at") ||
+    lower === "sku" ||
+    lower === "code";
+
+  return {
+    column: {
+      header: formatHeaderLabel(key),
+      align: centered ? "center" : "left",
+      minWidth: lower === "id" || lower === "orderid" ? 95 : 88,
+      maxWidth:
+        lower.includes("address") ||
+        lower.includes("description") ||
+        lower.includes("items") ||
+        lower.includes("url") ||
+        lower.includes("link") ||
+        lower.includes("comment") ||
+        lower.includes("message")
+          ? 250
+          : 190,
+    },
+    isStatus,
+  };
 }
 
 function triggerDownload(filename: string, content: string, mime: string) {
@@ -209,7 +358,7 @@ export function DataBackupCenter() {
   async function handleCsvExport(colName: string) {
     setBusy(true);
     setErrorMsg("");
-    setStatusMsg(`Exporting ${colName} CSV...`);
+    setStatusMsg(`Generating formatted Excel for ${colName}...`);
     try {
       const snap = await getDocs(collection(db, colName));
       if (snap.empty) {
@@ -217,26 +366,61 @@ export function DataBackupCenter() {
         return;
       }
 
-      const rows: Record<string, unknown>[] = [];
+      const docsList: Record<string, unknown>[] = [];
       const keysSet = new Set<string>(["id"]);
       snap.forEach((d) => {
         const record = { id: d.id, ...(d.data() as Record<string, unknown>) };
-        Object.keys(record).forEach((k) => keysSet.add(k));
-        rows.push(record);
+        Object.keys(record).forEach((k) => {
+          const lower = k.toLowerCase();
+          if (lower === "screenshot" || lower === "paymentscreenshot") return;
+          keysSet.add(k);
+        });
+        docsList.push(record);
       });
 
-      const headers = Array.from(keysSet);
-      const csvLines = [
-        headers.join(","),
-        ...rows.map((r) => headers.map((h) => toCsvValue(r[h])).join(",")),
-      ];
+      const keys = Array.from(keysSet);
+      const columns: ExcelColumn[] = [];
+      const statusColumnIndexes: number[] = [];
+
+      keys.forEach((key, idx) => {
+        const { column, isStatus } = buildColumnConfig(key);
+        columns.push(column);
+        if (isStatus) statusColumnIndexes.push(idx);
+      });
+
+      const rows: ExcelCellValue[][] = docsList.map((r) =>
+        keys.map((k) => formatExcelCell(r[k]))
+      );
+
+      const summaryRow: ExcelCellValue[] = keys.map((key, idx) => {
+        if (idx === 0) return "TOTAL";
+        if (idx === 1) return `${docsList.length} Records`;
+        if (columns[idx].type === "currency") {
+          return docsList.reduce((sum, r) => {
+            const n = Number(r[key]);
+            return sum + (Number.isFinite(n) ? n : 0);
+          }, 0);
+        }
+        return "";
+      });
 
       const dateTag = new Date().toISOString().slice(0, 10);
-      const filename = `lenka-${colName}-${dateTag}.csv`;
-      triggerDownload(filename, csvLines.join("\n"), "text/csv;charset=utf-8;");
-      setStatusMsg(`CSV exported: ${filename} (${rows.length} rows).`);
+      const label = EXPORT_LABELS[colName] || formatHeaderLabel(colName);
+
+      exportStyledExcel({
+        filename: `lenka-${colName}-${dateTag}`,
+        sheetName: label,
+        title: `LENKA STORES — ${label}`,
+        subtitle: `Exported: ${new Date().toLocaleString("en-IN")} IST  |  Total Records: ${docsList.length}  |  Columns: ${keys.length}`,
+        columns,
+        rows,
+        statusColumnIndexes,
+        summaryRow,
+      });
+
+      setStatusMsg(`Formatted Excel downloaded: lenka-${colName}-${dateTag}.xls (${docsList.length} rows).`);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "CSV export failed.");
+      setErrorMsg(err instanceof Error ? err.message : "Excel export failed.");
     } finally {
       setBusy(false);
     }
@@ -315,8 +499,8 @@ export function DataBackupCenter() {
           <div>
             <h2 className="text-lg font-bold">Data Vault &amp; Backup Center</h2>
             <p className="text-xs opacity-75 mt-0.5">
-              Download 1-click JSON snapshots to restore your store anytime, plus Excel-ready CSVs
-              for accounting and offline packing.
+              Download 1-click JSON snapshots to restore your store anytime, plus formatted Excel
+              sheets with borders &amp; auto-fit columns for accounting and offline packing.
             </p>
             {backupMeta?.lastBackupAt ? (
               <p className="text-xs mt-2 flex flex-wrap items-center gap-2">
@@ -325,7 +509,7 @@ export function DataBackupCenter() {
                   Last backup: {new Date(backupMeta.lastBackupAt).toLocaleString()}
                 </span>
                 <span className="opacity-70">
-                  • {backupMeta.lastTotalDocs ?? 0} records • ~{backupMeta.lastSizeKb ?? 0} KB
+                  · {backupMeta.lastTotalDocs ?? 0} records • ~{backupMeta.lastSizeKb ?? 0} KB
                 </span>
               </p>
             ) : (
@@ -393,7 +577,8 @@ export function DataBackupCenter() {
             </div>
           </div>
 
-          <label className="flex items-start gap-2.5 text-xs cursor-pointer rounded-xl border p-3"
+          <label
+            className="flex items-start gap-2.5 text-xs cursor-pointer rounded-xl border p-3"
             style={{
               background: "var(--admin-surface, #101316)",
               borderColor: "var(--admin-border, #472847)",
@@ -435,7 +620,7 @@ export function DataBackupCenter() {
           </p>
         </div>
 
-        {/* Excel-Ready CSV Exports */}
+        {/* Formatted Excel Exports */}
         <div
           className="rounded-2xl border p-5 space-y-4"
           style={{
@@ -446,9 +631,9 @@ export function DataBackupCenter() {
           <div className="flex items-center gap-2.5">
             <FileSpreadsheet className="w-5 h-5 text-emerald-400" />
             <div>
-              <h3 className="text-base font-semibold">Excel / CA Exports (.CSV)</h3>
+              <h3 className="text-base font-semibold">Formatted Excel Exports (.XLS)</h3>
               <p className="text-xs opacity-70">
-                Clean spreadsheets for offline packing, tax/GST audits, and daily payment checks.
+                Bordered, auto-fitted spreadsheets for offline packing, tax/GST audits, and daily payment checks.
               </p>
             </div>
           </div>
@@ -467,7 +652,7 @@ export function DataBackupCenter() {
                 type="button"
                 disabled={busy}
                 onClick={() => handleCsvExport(item.id)}
-                className="inline-flex items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-xs font-medium hover:border-emerald-400/60 transition disabled:opacity-50"
+                className="inline-flex cursor-pointer items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-xs font-medium hover:border-emerald-400/60 transition disabled:opacity-50"
                 style={{
                   background: "var(--admin-surface, #101316)",
                   borderColor: "var(--admin-border, #472847)",
