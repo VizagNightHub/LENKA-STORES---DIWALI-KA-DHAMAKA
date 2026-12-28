@@ -92,7 +92,7 @@ export function printOrderInvoice(order: InvoiceOrder) {
           <div>
             <div class="brand">LENKA STORES</div>
             <div class="sub">Lenka Ventures • Hyderabad &amp; Visakhapatnam, India</div>
-            <div class="sub">Support: lenka-stores-diwali-ka-dhamaka.vercel.app/help • vardhansai8116@gmail.com</div>
+            <div class="sub">Support: lenka-stores-diwali-ka-dhamaka.vercel.app/help • lenkaventures26@gmail.com</div>
           </div>
           <div class="meta">
             <strong>TAX / ORDER INVOICE</strong><br/>
