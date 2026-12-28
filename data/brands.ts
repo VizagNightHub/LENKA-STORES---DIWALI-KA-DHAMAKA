@@ -113,7 +113,7 @@ export const FOUNDER_INFO = {
   name: "Lenka Vardhan Sai",
   role: "Founder & Managing Director — Lenka Ventures",
   bio: "Electrical Design Engineer, 2D AutoCAD Specialist, and Full-Stack Web Builder operating across Hyderabad and Visakhapatnam. Leads Lenka Ventures across e-commerce, engineering & web design, capital markets, and digital growth.",
-  email: "vardhansai8116@gmail.com",
+  email: "lenkaventures26@gmail.com",
   whatsapp: "918977627028",
   phoneDisplay: "+91 89776 27028",
   instagram: "https://www.instagram.com/the_lenka_8116",
