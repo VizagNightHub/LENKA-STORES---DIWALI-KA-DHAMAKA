@@ -12,6 +12,7 @@ import {
   Loader2,
   RotateCcw,
 } from "lucide-react";
+import { exportStyledExcel } from "@/lib/exportStyledExcel";
 
 export interface PaymentOrderRow {
   id: string;
@@ -92,18 +93,6 @@ function formatDate(raw: unknown): string {
     return new Date(ts.seconds * 1000).toLocaleString("en-IN");
   }
   return "-";
-}
-
-function downloadCsv(filename: string, rows: string[][]) {
-  const esc = (v: string) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-  const csv = rows.map((r) => r.map(esc).join(",")).join("\n");
-  const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  a.click();
-  URL.revokeObjectURL(url);
 }
 
 export function PaymentSheets({ orders = [] }: { orders?: PaymentOrderRow[] }) {
@@ -247,21 +236,10 @@ export function PaymentSheets({ orders = [] }: { orders?: PaymentOrderRow[] }) {
   };
 
   const handleExport = () => {
-    const headers = [
-      "Order ID",
-      "Customer",
-      "Phone",
-      "Amount (INR)",
-      "UTR",
-      "Status",
-      "Cancelled By",
-      "Refund Status",
-      "Refund UTR",
-      "Date (IST)",
-      "Duplicate Flag",
-      "AI Check",
-    ];
     const source = sheet === "summary" ? orders : activeRows;
+    const totalSum = source.reduce((sum, o) => sum + getAmount(o), 0);
+    const stamp = new Date().toLocaleString("en-IN");
+
     const rows = source.map((o) => {
       const u = getUtr(o).toUpperCase();
       const ai = aiResults[o.id];
@@ -269,7 +247,7 @@ export function PaymentSheets({ orders = [] }: { orders?: PaymentOrderRow[] }) {
         String(o.orderId || o.id),
         String(o.customerName || "-"),
         String(o.phone || "-"),
-        String(getAmount(o)),
+        getAmount(o),
         getUtr(o) || "-",
         String(o.paymentStatus || o.status || "Pending"),
         String(o.cancelledBy || "-"),
@@ -280,7 +258,49 @@ export function PaymentSheets({ orders = [] }: { orders?: PaymentOrderRow[] }) {
         ai ? `${ai.status} (${ai.paymentApp})` : "-",
       ];
     });
-    downloadCsv(`lenka-payments-${sheet}.csv`, [headers, ...rows]);
+
+    exportStyledExcel({
+      filename: `lenka-payments-${sheet}`,
+      sheetName: `Payments ${sheet.toUpperCase()}`,
+      title: `LENKA STORES — Payment Verification Sheet (${sheet.toUpperCase()})`,
+      subtitle: `Generated: ${stamp} IST  |  Records: ${source.length}  |  Duplicate UTR Alerts: ${duplicateUtrs.size}`,
+      columns: [
+        { header: "Order ID", align: "left", minWidth: 96, maxWidth: 140 },
+        { header: "Customer", align: "left", minWidth: 120, maxWidth: 190 },
+        { header: "Phone", align: "center", minWidth: 95, maxWidth: 125 },
+        {
+          header: "Amount (INR)",
+          align: "right",
+          type: "currency",
+          minWidth: 96,
+          maxWidth: 130,
+        },
+        { header: "UTR", align: "center", minWidth: 118, maxWidth: 165 },
+        { header: "Status", align: "center", minWidth: 115, maxWidth: 160 },
+        { header: "Cancelled By", align: "center", minWidth: 92, maxWidth: 130 },
+        { header: "Refund Status", align: "center", minWidth: 110, maxWidth: 155 },
+        { header: "Refund UTR", align: "center", minWidth: 110, maxWidth: 155 },
+        { header: "Date (IST)", align: "center", minWidth: 132, maxWidth: 165 },
+        { header: "Duplicate Flag", align: "center", minWidth: 98, maxWidth: 130 },
+        { header: "AI Check", align: "center", minWidth: 120, maxWidth: 190 },
+      ],
+      rows,
+      statusColumnIndexes: [5, 7, 10, 11],
+      summaryRow: [
+        "TOTAL",
+        `${source.length} Orders`,
+        "",
+        totalSum,
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        duplicateUtrs.size > 0 ? `${duplicateUtrs.size} Dupes` : "Clean",
+        "",
+      ],
+    });
   };
 
   return (
@@ -301,7 +321,7 @@ export function PaymentSheets({ orders = [] }: { orders?: PaymentOrderRow[] }) {
           className="flex cursor-pointer items-center gap-1.5 rounded-lg bg-[#2563EB] px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-[#1D4ED8]"
         >
           <Download size={14} />
-          Export CSV
+          Export Excel
         </button>
       </div>
 
