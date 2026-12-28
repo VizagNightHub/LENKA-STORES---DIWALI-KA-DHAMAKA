@@ -19,22 +19,14 @@ export interface ExportStyledExcelOptions {
   statusColumnIndexes?: number[];
 }
 
-function escapeXml(value: string): string {
-  return value
-    .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&apos;");
-}
-
 function sanitizeSheetName(name: string): string {
   const cleaned = name.replace(/[:\\/?*\[\]]/g, " ").trim();
   return (cleaned || "Sheet1").slice(0, 31);
 }
 
-function getStatusStyleSuffix(raw: string): "Ok" | "Warn" | "Bad" | "Rto" | null {
+function getStatusColors(
+  raw: string
+): { bg: string; fg: string } | null {
   const v = raw.trim().toLowerCase();
   if (!v || v === "-") return null;
   if (
@@ -43,12 +35,18 @@ function getStatusStyleSuffix(raw: string): "Ok" | "Warn" | "Bad" | "Rto" | null
     v.includes("mismatch") ||
     v.includes("reject") ||
     v.includes("unreadable") ||
-    v.includes("flag")
+    v.includes("flag") ||
+    v === "hidden" ||
+    v === "no"
   ) {
-    return "Bad";
+    return { bg: "FFFEE2E2", fg: "FF991B1B" };
   }
-  if (v.includes("rto") || v.includes("cancel") || v.includes("refund_pending")) {
-    return "Rto";
+  if (
+    v.includes("rto") ||
+    v.includes("cancel") ||
+    v.includes("refund_pending")
+  ) {
+    return { bg: "FFFFEDD5", fg: "FF9A3412" };
   }
   if (
     v.includes("pending") ||
@@ -58,7 +56,7 @@ function getStatusStyleSuffix(raw: string): "Ok" | "Warn" | "Bad" | "Rto" | null
     v.includes("dispatch") ||
     v.includes("low")
   ) {
-    return "Warn";
+    return { bg: "FFFEF3C7", fg: "FF92400E" };
   }
   if (
     v === "ok" ||
@@ -72,68 +70,60 @@ function getStatusStyleSuffix(raw: string): "Ok" | "Warn" | "Bad" | "Rto" | null
     v === "live" ||
     v === "yes"
   ) {
-    return "Ok";
-  }
-  if (v === "hidden" || v === "no") {
-    return "Bad";
+    return { bg: "FFDCFCE7", fg: "FF166534" };
   }
   return null;
 }
 
-function estimateColumnWidths(
+function estimateColumnChars(
   columns: ExcelColumn[],
   rows: ExcelCellValue[][],
   summaryRow?: ExcelCellValue[]
 ): number[] {
   return columns.map((col, idx) => {
-    const minW = col.minWidth ?? 78;
-    const maxW = col.maxWidth ?? 250;
+    const minChars = Math.max(10, Math.round((col.minWidth ?? 78) / 6.5));
+    const maxChars = Math.min(44, Math.round((col.maxWidth ?? 250) / 6.5));
     let longest = col.header.length * 1.15;
 
     for (const r of rows) {
       const text = String(r[idx] ?? "");
       for (const line of text.split(/\r?\n/)) {
-        const len = col.type === "currency" ? line.length + 3 : line.length;
+        const len = col.type === "currency" ? line.length + 4 : line.length;
         if (len > longest) longest = len;
       }
     }
     if (summaryRow) {
       const sText = String(summaryRow[idx] ?? "");
-      const len = col.type === "currency" ? sText.length + 4 : sText.length + 1;
+      const len = col.type === "currency" ? sText.length + 5 : sText.length + 2;
       if (len > longest) longest = len;
     }
 
-    const pt = Math.round(longest * 6.8 + 20);
-    return Math.max(minW, Math.min(maxW, pt));
+    return Math.max(minChars, Math.min(maxChars, Math.ceil(longest + 3)));
   });
 }
 
 function estimateRowHeight(
   row: ExcelCellValue[],
-  widthsPt: number[],
-  minHeight = 23
+  colChars: number[],
+  minHeight = 22
 ): number {
   let maxLines = 1;
-  for (let i = 0; i < widthsPt.length; i++) {
+  for (let i = 0; i < colChars.length; i++) {
     const text = String(row[i] ?? "");
     if (!text) continue;
-    const charsPerLine = Math.max(8, Math.floor((widthsPt[i] - 12) / 6.0));
+    const charsPerLine = Math.max(8, colChars[i] - 2);
     let lines = 0;
     for (const part of text.split(/\r?\n/)) {
       lines += Math.max(1, Math.ceil(part.length / charsPerLine));
     }
     if (lines > maxLines) maxLines = lines;
   }
-  return Math.max(minHeight, maxLines * 14 + 10);
+  return Math.max(minHeight, maxLines * 14.5 + 8);
 }
 
-function alignCap(align?: "left" | "center" | "right"): "Left" | "Center" | "Right" {
-  if (align === "center") return "Center";
-  if (align === "right") return "Right";
-  return "Left";
-}
+const THIN_BORDER = { style: "thin" as const, color: { argb: "FFD6CEDC" } };
 
-export function exportStyledExcel({
+async function generateAndDownloadXlsx({
   filename,
   sheetName,
   title,
@@ -142,263 +132,245 @@ export function exportStyledExcel({
   rows,
   summaryRow,
   statusColumnIndexes = [],
-}: ExportStyledExcelOptions): void {
+}: ExportStyledExcelOptions): Promise<void> {
+  const ExcelJS = (await import("exceljs")).default;
+  const wb = new ExcelJS.Workbook();
+  wb.creator = "LENKA STORES";
+  wb.created = new Date();
+
   const safeSheet = sanitizeSheetName(sheetName);
   const colCount = Math.max(1, columns.length);
-  const widths = estimateColumnWidths(columns, rows, summaryRow);
+  const colChars = estimateColumnChars(columns, rows, summaryRow);
   const statusSet = new Set(statusColumnIndexes);
-  const mergeAcross = colCount - 1;
   const headerRowNum = subtitle ? 3 : 2;
-  const lastRowNum = headerRowNum + rows.length + (summaryRow ? 1 : 0);
 
-  const buildCellStyle = (
-    id: string,
-    bg: string,
-    fg: string,
-    bold: boolean,
-    align: "Left" | "Center" | "Right",
-    opts?: {
-      size?: number;
-      numFmt?: string;
-      topBorder?: { weight: number; color: string };
-      bottomBorder?: { weight: number; color: string };
-      borderColor?: string;
-    }
-  ) => {
-    const bColor = opts?.borderColor ?? "#D6CEDC";
-    const topB = opts?.topBorder
-      ? `<Border ss:Position="Top" ss:LineStyle="Continuous" ss:Weight="${opts.topBorder.weight}" ss:Color="${opts.topBorder.color}"/>`
-      : `<Border ss:Position="Top" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="${bColor}"/>`;
-    const botB = opts?.bottomBorder
-      ? `<Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="${opts.bottomBorder.weight}" ss:Color="${opts.bottomBorder.color}"/>`
-      : `<Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="${bColor}"/>`;
-    const fmt = opts?.numFmt
-      ? `<NumberFormat ss:Format="${escapeXml(opts.numFmt)}"/>`
-      : "";
-    return `<Style ss:ID="${id}">
-      <Alignment ss:Horizontal="${align}" ss:Vertical="Center" ss:WrapText="1"/>
-      <Borders>
-        ${topB}
-        ${botB}
-        <Border ss:Position="Left" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="${bColor}"/>
-        <Border ss:Position="Right" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="${bColor}"/>
-      </Borders>
-      <Font ss:FontName="Calibri" ss:Size="${opts?.size ?? 10}" ss:Color="${fg}"${bold ? ' ss:Bold="1"' : ""}/>
-      <Interior ss:Color="${bg}" ss:Pattern="Solid"/>
-      ${fmt}
-    </Style>`;
+  const ws = wb.addWorksheet(safeSheet, {
+    views: [{ state: "frozen", ySplit: headerRowNum, showGridLines: true }],
+    pageSetup: {
+      orientation: "landscape",
+      fitToPage: true,
+      fitToWidth: 1,
+      fitToHeight: 0,
+      margins: {
+        left: 0.3,
+        right: 0.3,
+        top: 0.4,
+        bottom: 0.4,
+        header: 0.2,
+        footer: 0.2,
+      },
+    },
+  });
+
+  // Set auto-fitted column widths
+  ws.columns = colChars.map((w) => ({ width: w }));
+
+  // Row 1: Title Banner
+  ws.mergeCells(1, 1, 1, colCount);
+  const titleCell = ws.getCell(1, 1);
+  titleCell.value = title;
+  titleCell.font = {
+    name: "Calibri",
+    size: 13,
+    bold: true,
+    color: { argb: "FFFFFFFF" },
   };
+  titleCell.fill = {
+    type: "pattern",
+    pattern: "solid",
+    fgColor: { argb: "FF1A0A24" },
+  };
+  titleCell.alignment = { vertical: "middle", horizontal: "left", indent: 1 };
+  titleCell.border = {
+    top: { style: "thin", color: { argb: "FF1A0A24" } },
+    left: { style: "thin", color: { argb: "FF1A0A24" } },
+    right: { style: "thin", color: { argb: "FF1A0A24" } },
+    bottom: { style: "thin", color: { argb: "FF1A0A24" } },
+  };
+  ws.getRow(1).height = 30;
 
-  const styles: string[] = [
-    buildCellStyle("Title", "#1A0A24", "#FFFFFF", true, "Left", {
-      size: 13,
-      borderColor: "#1A0A24",
-    }),
-    buildCellStyle("Subtitle", "#F3EDF7", "#4A3A57", false, "Left", {
+  // Row 2: Subtitle Metadata
+  if (subtitle) {
+    ws.mergeCells(2, 1, 2, colCount);
+    const subCell = ws.getCell(2, 1);
+    subCell.value = subtitle;
+    subCell.font = {
+      name: "Calibri",
       size: 9,
-      borderColor: "#D6CEDC",
-      bottomBorder: { weight: 1, color: "#472847" },
-    }),
-    buildCellStyle("HeaderL", "#2B0B3D", "#FFFFFF", true, "Left", {
-      size: 10,
-      borderColor: "#472847",
-      bottomBorder: { weight: 2, color: "#F5B731" },
-    }),
-    buildCellStyle("HeaderC", "#2B0B3D", "#FFFFFF", true, "Center", {
-      size: 10,
-      borderColor: "#472847",
-      bottomBorder: { weight: 2, color: "#F5B731" },
-    }),
-    buildCellStyle("HeaderR", "#2B0B3D", "#FFFFFF", true, "Right", {
-      size: 10,
-      borderColor: "#472847",
-      bottomBorder: { weight: 2, color: "#F5B731" },
-    }),
-  ];
-
-  const rowTones: Array<[string, string]> = [
-    ["Even", "#FFFFFF"],
-    ["Odd", "#F8F6FA"],
-  ];
-
-  for (const [tone, bg] of rowTones) {
-    styles.push(buildCellStyle(`${tone}TextL`, bg, "#1F2937", false, "Left"));
-    styles.push(buildCellStyle(`${tone}TextC`, bg, "#1F2937", false, "Center"));
-    styles.push(buildCellStyle(`${tone}TextR`, bg, "#1F2937", false, "Right"));
-    styles.push(
-      buildCellStyle(`${tone}NumR`, bg, "#111827", false, "Right", {
-        numFmt: "#,##0",
-      })
-    );
-    styles.push(
-      buildCellStyle(`${tone}CurR`, bg, "#111827", true, "Right", {
-        numFmt: '"₹"#,##0',
-      })
-    );
+      color: { argb: "FF4A3A57" },
+    };
+    subCell.fill = {
+      type: "pattern",
+      pattern: "solid",
+      fgColor: { argb: "FFF3EDF7" },
+    };
+    subCell.alignment = { vertical: "middle", horizontal: "left", indent: 1 };
+    subCell.border = {
+      top: THIN_BORDER,
+      left: THIN_BORDER,
+      right: THIN_BORDER,
+      bottom: { style: "thin", color: { argb: "FF472847" } },
+    };
+    ws.getRow(2).height = 20;
   }
 
-  styles.push(
-    buildCellStyle("StatusOk", "#DCFCE7", "#166534", true, "Center"),
-    buildCellStyle("StatusWarn", "#FEF3C7", "#92400E", true, "Center"),
-    buildCellStyle("StatusBad", "#FEE2E2", "#991B1B", true, "Center"),
-    buildCellStyle("StatusRto", "#FFEDD5", "#9A3412", true, "Center"),
-    buildCellStyle("TotalL", "#EFE9F5", "#1A0A24", true, "Left", {
+  // Header Row
+  const headerRow = ws.getRow(headerRowNum);
+  headerRow.height = 28;
+  columns.forEach((col, i) => {
+    const cell = headerRow.getCell(i + 1);
+    cell.value = col.header;
+    cell.font = {
+      name: "Calibri",
       size: 10,
-      topBorder: { weight: 2, color: "#2B0B3D" },
-      bottomBorder: { weight: 2, color: "#2B0B3D" },
-    }),
-    buildCellStyle("TotalC", "#EFE9F5", "#1A0A24", true, "Center", {
-      size: 10,
-      topBorder: { weight: 2, color: "#2B0B3D" },
-      bottomBorder: { weight: 2, color: "#2B0B3D" },
-    }),
-    buildCellStyle("TotalR", "#EFE9F5", "#1A0A24", true, "Right", {
-      size: 10,
-      topBorder: { weight: 2, color: "#2B0B3D" },
-      bottomBorder: { weight: 2, color: "#2B0B3D" },
-    }),
-    buildCellStyle("TotalCurR", "#EFE9F5", "#1A0A24", true, "Right", {
-      size: 10,
-      numFmt: '"₹"#,##0',
-      topBorder: { weight: 2, color: "#2B0B3D" },
-      bottomBorder: { weight: 2, color: "#2B0B3D" },
-    })
-  );
+      bold: true,
+      color: { argb: "FFFFFFFF" },
+    };
+    cell.fill = {
+      type: "pattern",
+      pattern: "solid",
+      fgColor: { argb: "FF2B0B3D" },
+    };
+    cell.alignment = {
+      vertical: "middle",
+      horizontal: col.align ?? "left",
+      wrapText: true,
+    };
+    cell.border = {
+      top: { style: "thin", color: { argb: "FF472847" } },
+      left: { style: "thin", color: { argb: "FF472847" } },
+      right: { style: "thin", color: { argb: "FF472847" } },
+      bottom: { style: "medium", color: { argb: "FFF5B731" } },
+    };
+  });
 
-  const colXml = widths
-    .map((w) => `<Column ss:AutoFitWidth="0" ss:Width="${w}"/>`)
-    .join("");
+  // Data Rows
+  rows.forEach((rowData, rIdx) => {
+    const rowNum = headerRowNum + 1 + rIdx;
+    const row = ws.getRow(rowNum);
+    row.height = estimateRowHeight(rowData, colChars);
+    const zebraBg = rIdx % 2 === 0 ? "FFFFFFFF" : "FFF8F6FA";
 
-  const titleRowXml = `<Row ss:Height="30"><Cell ss:MergeAcross="${mergeAcross}" ss:StyleID="Title"><Data ss:Type="String">${escapeXml(
-    title
-  )}</Data></Cell></Row>`;
+    columns.forEach((col, cIdx) => {
+      const cell = row.getCell(cIdx + 1);
+      const raw = rowData[cIdx];
+      const asText = String(raw ?? "").trim();
 
-  const subtitleRowXml = subtitle
-    ? `<Row ss:Height="20"><Cell ss:MergeAcross="${mergeAcross}" ss:StyleID="Subtitle"><Data ss:Type="String">${escapeXml(
-        subtitle
-      )}</Data></Cell></Row>`
-    : "";
+      const isNumeric =
+        (col.type === "currency" || col.type === "number") &&
+        raw !== null &&
+        raw !== undefined &&
+        raw !== "" &&
+        Number.isFinite(Number(raw));
 
-  const headerRowXml = `<Row ss:Height="28">${columns
-    .map((c) => {
-      const a = alignCap(c.align);
-      const styleId =
-        a === "Center" ? "HeaderC" : a === "Right" ? "HeaderR" : "HeaderL";
-      return `<Cell ss:StyleID="${styleId}"><Data ss:Type="String">${escapeXml(
-        c.header
-      )}</Data></Cell>`;
-    })
-    .join("")}</Row>`;
+      if (isNumeric) {
+        cell.value = Number(raw);
+        cell.numFmt = col.type === "currency" ? '"₹"#,##0' : "#,##0";
+        cell.font = {
+          name: "Calibri",
+          size: 10,
+          bold: col.type === "currency",
+          color: { argb: "FF111827" },
+        };
+        cell.fill = {
+          type: "pattern",
+          pattern: "solid",
+          fgColor: { argb: zebraBg },
+        };
+        cell.alignment = {
+          vertical: "middle",
+          horizontal: "right",
+          wrapText: true,
+        };
+      } else {
+        const badge = statusSet.has(cIdx) ? getStatusColors(asText) : null;
+        cell.value =
+          raw === null || raw === undefined || raw === "" ? "-" : String(raw);
+        cell.font = {
+          name: "Calibri",
+          size: 10,
+          bold: Boolean(badge),
+          color: { argb: badge ? badge.fg : "FF1F2937" },
+        };
+        cell.fill = {
+          type: "pattern",
+          pattern: "solid",
+          fgColor: { argb: badge ? badge.bg : zebraBg },
+        };
+        cell.alignment = {
+          vertical: "middle",
+          horizontal: badge ? "center" : col.align ?? "left",
+          wrapText: true,
+        };
+      }
 
-  const dataRowsXml = rows
-    .map((row, rIdx) => {
-      const tone = rIdx % 2 === 0 ? "Even" : "Odd";
-      const height = estimateRowHeight(row, widths);
-      const cells = columns.map((col, cIdx) => {
-        const raw = row[cIdx];
-        const a = alignCap(col.align);
-        const asText = String(raw ?? "").trim();
+      cell.border = {
+        top: THIN_BORDER,
+        bottom: THIN_BORDER,
+        left: THIN_BORDER,
+        right: THIN_BORDER,
+      };
+    });
+  });
 
-        if (
-          (col.type === "currency" || col.type === "number") &&
-          raw !== null &&
-          raw !== undefined &&
-          raw !== "" &&
-          Number.isFinite(Number(raw))
-        ) {
-          const styleId =
-            col.type === "currency" ? `${tone}CurR` : `${tone}NumR`;
-          return `<Cell ss:StyleID="${styleId}"><Data ss:Type="Number">${Number(
-            raw
-          )}</Data></Cell>`;
-        }
+  // Optional Summary / Total Row
+  if (summaryRow) {
+    const sumRowNum = headerRowNum + 1 + rows.length;
+    const sumRow = ws.getRow(sumRowNum);
+    sumRow.height = 26;
 
-        if (statusSet.has(cIdx)) {
-          const badge = getStatusStyleSuffix(asText);
-          if (badge) {
-            return `<Cell ss:StyleID="Status${badge}"><Data ss:Type="String">${escapeXml(
-              asText || "-"
-            )}</Data></Cell>`;
-          }
-        }
+    columns.forEach((col, cIdx) => {
+      const cell = sumRow.getCell(cIdx + 1);
+      const raw = summaryRow[cIdx];
+      const isCur =
+        col.type === "currency" &&
+        raw !== null &&
+        raw !== undefined &&
+        raw !== "" &&
+        Number.isFinite(Number(raw));
 
-        const styleId =
-          a === "Center"
-            ? `${tone}TextC`
-            : a === "Right"
-              ? `${tone}TextR`
-              : `${tone}TextL`;
-        return `<Cell ss:StyleID="${styleId}"><Data ss:Type="String">${escapeXml(
-          raw === null || raw === undefined || raw === "" ? "-" : String(raw)
-        )}</Data></Cell>`;
-      });
-      return `<Row ss:Height="${height}">${cells.join("")}</Row>`;
-    })
-    .join("");
+      if (isCur) {
+        cell.value = Number(raw);
+        cell.numFmt = '"₹"#,##0';
+      } else {
+        cell.value = raw === null || raw === undefined ? "" : String(raw);
+      }
 
-  const summaryRowXml = summaryRow
-    ? `<Row ss:Height="26">${columns
-        .map((col, cIdx) => {
-          const raw = summaryRow[cIdx];
-          if (
-            col.type === "currency" &&
-            raw !== null &&
-            raw !== undefined &&
-            raw !== "" &&
-            Number.isFinite(Number(raw))
-          ) {
-            return `<Cell ss:StyleID="TotalCurR"><Data ss:Type="Number">${Number(
-              raw
-            )}</Data></Cell>`;
-          }
-          const a = alignCap(col.align);
-          const styleId =
-            a === "Center" ? "TotalC" : a === "Right" ? "TotalR" : "TotalL";
-          const val = raw === null || raw === undefined ? "" : String(raw);
-          return `<Cell ss:StyleID="${styleId}"><Data ss:Type="String">${escapeXml(
-            val
-          )}</Data></Cell>`;
-        })
-        .join("")}</Row>`
-    : "";
+      cell.font = {
+        name: "Calibri",
+        size: 10,
+        bold: true,
+        color: { argb: "FF1A0A24" },
+      };
+      cell.fill = {
+        type: "pattern",
+        pattern: "solid",
+        fgColor: { argb: "FFEFE9F5" },
+      };
+      cell.alignment = {
+        vertical: "middle",
+        horizontal: isCur ? "right" : col.align ?? "left",
+        wrapText: true,
+      };
+      cell.border = {
+        top: { style: "medium", color: { argb: "FF2B0B3D" } },
+        bottom: { style: "medium", color: { argb: "FF2B0B3D" } },
+        left: THIN_BORDER,
+        right: THIN_BORDER,
+      };
+    });
+  }
 
-  const xml = `<?xml version="1.0" encoding="UTF-8"?>
-<?mso-application progid="Excel.Sheet"?>
-<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet"
- xmlns:o="urn:schemas-microsoft-com:office:office"
- xmlns:x="urn:schemas-microsoft-com:office:excel"
- xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">
-  <Styles>
-    ${styles.join("\n    ")}
-  </Styles>
-  <Worksheet ss:Name="${escapeXml(safeSheet)}">
-    <Table ss:ExpandedColumnCount="${colCount}" ss:ExpandedRowCount="${lastRowNum}">
-      ${colXml}
-      ${titleRowXml}
-      ${subtitleRowXml}
-      ${headerRowXml}
-      ${dataRowsXml}
-      ${summaryRowXml}
-    </Table>
-    <WorksheetOptions xmlns="urn:schemas-microsoft-com:office:excel">
-      <PageSetup>
-        <Layout x:Orientation="Landscape"/>
-        <PageMargins x:Bottom="0.4" x:Left="0.3" x:Right="0.3" x:Top="0.4"/>
-      </PageSetup>
-      <Selected/>
-      <FreezePanes/>
-      <FrozenNoSplit/>
-      <SplitHorizontal>${headerRowNum}</SplitHorizontal>
-      <TopRowBottomPane>${headerRowNum}</TopRowBottomPane>
-      <ActivePane>2</ActivePane>
-    </WorksheetOptions>
-    <AutoFilter x:Range="R${headerRowNum}C1:R${headerRowNum}C${colCount}" xmlns="urn:schemas-microsoft-com:office:excel"/>
-  </Worksheet>
-</Workbook>`;
+  // AutoFilter on header row
+  ws.autoFilter = {
+    from: { row: headerRowNum, column: 1 },
+    to: { row: headerRowNum, column: colCount },
+  };
 
-  const cleanName = filename.replace(/\.(csv|xls|xlsx)$/i, "") + ".xls";
-  const blob = new Blob([xml], {
-    type: "application/vnd.ms-excel;charset=utf-8;",
+  const buffer = await wb.xlsx.writeBuffer();
+  const cleanName = filename.replace(/\.(csv|xls|xlsx)$/i, "") + ".xlsx";
+  const blob = new Blob([buffer], {
+    type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
@@ -408,4 +380,8 @@ export function exportStyledExcel({
   a.click();
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
+}
+
+export function exportStyledExcel(options: ExportStyledExcelOptions): void {
+  void generateAndDownloadXlsx(options);
 }
