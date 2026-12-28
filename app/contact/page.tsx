@@ -38,7 +38,7 @@ const HELP_DESKS = [
     title: "Partnerships & Lenka Ventures",
     desc: "Business inquiries spanning Lenka Stores, Lenka Capital, Lenka Design Studios, Lenka Ascend, or vendor collaborations.",
     cta: "Email Corporate Desk →",
-    href: "mailto:vardhansai8116@gmail.com?subject=LENKA%20VENTURES%20-%20Partnership%20Inquiry",
+    href: "mailto:lenkaventures26@gmail.com?subject=LENKA%20VENTURES%20-%20Partnership%20Inquiry",
     icon: Users,
     external: true,
   },
@@ -119,12 +119,12 @@ export default function ContactPage() {
 
           <div className="rounded-3xl bg-[#2E1A2E]/70 border border-[#472847] p-6">
             <p className="text-xs uppercase tracking-widest text-[#C4B8CC]">Official Email</p>
-            <p className="text-2xl font-bold mt-2 break-all">vardhansai8116@gmail.com</p>
+            <p className="text-2xl font-bold mt-2 break-all">lenkaventures26@gmail.com</p>
             <p className="text-xs text-[#C4B8CC] mt-1.5">
               For vendor partnerships, formal escalations, and business correspondence.
             </p>
             <a
-              href="mailto:vardhansai8116@gmail.com"
+              href="mailto:lenkaventures26@gmail.com"
               className="mt-5 inline-flex items-center gap-2 rounded-xl bg-[#101316] border border-[#472847] px-4 py-2.5 text-sm font-medium text-white hover:border-amber-400/60 transition"
             >
               <Mail className="w-4 h-4 text-amber-300" />
