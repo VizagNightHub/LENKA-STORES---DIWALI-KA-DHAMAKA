@@ -113,7 +113,7 @@ export default function RootLayout({
         logo: `${SITE_URL}/images/logo.png`,
         image: `${SITE_URL}/images/logo.png`,
         telephone: "+91-8977627028",
-        email: "vardhansai8116@gmail.com",
+        email: "lenkaventures26@gmail.com",
         priceRange: "₹₹",
         founder: {
           "@type": "Person",
