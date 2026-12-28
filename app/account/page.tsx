@@ -89,7 +89,7 @@ const FAQS = [
   },
   {
     q: "How can I contact support?",
-    a: "Message us anytime on WhatsApp (+91 8977627028) or email vardhansai8116@gmail.com with your Order ID.",
+    a: "Message us anytime on WhatsApp (+91 8977627028) or email lenkaventures26@gmail.com with your Order ID.",
   },
 ];
 
