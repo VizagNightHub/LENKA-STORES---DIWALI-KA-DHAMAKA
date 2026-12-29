@@ -47,7 +47,7 @@ export const PromoBanner = () => {
   const [ads, setAds] = useState<LiveAd[]>([]);
   const [slideIdx, setSlideIdx] = useState(0);
   const [copiedId, setCopiedId] = useState<string | null>(null);
-  const [now, setNow] = useState(Date.now());
+  const [now, setNow] = useState<number | null>(null);
   const [showPopup, setShowPopup] = useState(false);
 
   useEffect(() => {
@@ -112,6 +112,7 @@ export const PromoBanner = () => {
 
   useEffect(() => {
     if (countdowns.length === 0) return;
+    setNow(Date.now());
     const t = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(t);
   }, [countdowns.length]);
@@ -266,7 +267,7 @@ export const PromoBanner = () => {
         {countdowns.length > 0 && (
           <div className="grid gap-4 sm:grid-cols-2">
             {countdowns.map((c) => {
-              const left = c.endsAt ? formatTimeLeft(c.endsAt, now) : null;
+              const left = now !== null && c.endsAt ? formatTimeLeft(c.endsAt, now) : null;
               if (!left) return null;
               return (
                 <div

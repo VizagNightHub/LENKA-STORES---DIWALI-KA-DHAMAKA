@@ -354,9 +354,7 @@ export default function ShopPage() {
       <div className="mx-auto max-w-7xl space-y-5">
         {/* Top Bar */}
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#472847] bg-[#2E1A2E]/90 px-4 py-2.5">
-          <Link href="/" aria-label="Back to Home">
-            <LenkaLogo compact />
-          </Link>
+          <LenkaLogo compact />
 
           <div className="relative w-full sm:w-72">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#C4B8CC]" />

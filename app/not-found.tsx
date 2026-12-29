@@ -7,9 +7,7 @@ export default function NotFound() {
   return (
     <main className="flex min-h-screen flex-col items-center justify-center bg-[#101316] px-4 py-12 text-[#F8F6FA]">
       <div className="mb-8">
-        <Link href="/" aria-label="LENKA STORES Home">
-          <LenkaLogo />
-        </Link>
+        <LenkaLogo />
       </div>
 
       <div className="w-full max-w-md rounded-3xl border-2 border-[#472847] bg-[#2E1A2E] p-6 text-center shadow-2xl sm:p-10">

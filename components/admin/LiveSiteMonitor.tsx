@@ -2,11 +2,17 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  Activity,
   AlertTriangle,
+  Check,
   CheckCircle2,
   Clock,
+  Copy,
+  Database,
   ExternalLink,
   EyeOff,
+  Globe,
+  Info,
   Laptop,
   Loader2,
   Maximize2,
@@ -25,6 +31,7 @@ import {
   collection,
   deleteDoc,
   doc,
+  getDoc,
   limit,
   onSnapshot,
   orderBy,
@@ -32,10 +39,10 @@ import {
   serverTimestamp,
   updateDoc,
 } from "firebase/firestore";
-import { adminDb as db } from "@/lib/firebase";
+import { adminDb } from "@/lib/firebase";
 
 type DeviceMode = "desktop" | "tablet" | "mobile";
-type CheckStatus = "pass" | "warn" | "fail";
+type CheckStatus = "pass" | "warn" | "fail" | "info";
 
 interface SiteErrorDoc {
   id: string;
@@ -46,6 +53,18 @@ interface SiteErrorDoc {
   status?: string;
   createdAt?: unknown;
   timestamp?: unknown;
+}
+
+interface GroupedError {
+  key: string;
+  message: string;
+  path: string;
+  source?: string;
+  count: number;
+  items: SiteErrorDoc[];
+  isResolved: boolean;
+  latestMs: number;
+  hint: string | null;
 }
 
 interface SiteVisitDoc {
@@ -67,6 +86,26 @@ interface AuditCheck {
   label: string;
   status: CheckStatus;
   detail: string;
+  badge?: string;
+}
+
+interface RouteSmokeResult {
+  path: string;
+  status: number;
+  ok: boolean;
+  latencyMs: number;
+  error?: string;
+}
+
+interface ServicePingResult {
+  id: string;
+  label: string;
+  target: string;
+  kind: "firestore" | "endpoint";
+  status: number | null;
+  latencyMs: number;
+  state: "online" | "reachable" | "error";
+  detail: string;
 }
 
 interface AuditReport {
@@ -76,6 +115,9 @@ interface AuditReport {
   score: number;
   loadTimeMs: number;
   checks: AuditCheck[];
+  smokeResults?: RouteSmokeResult[];
+  servicePings?: ServicePingResult[];
+  preLaunchMode?: boolean;
 }
 
 interface PageEntry {
@@ -84,6 +126,30 @@ interface PageEntry {
   hidden: boolean;
   kind: "core" | "category" | "custom";
 }
+
+const PRELAUNCH_KEY = "lenka_gani_prelaunch_mode";
+
+const SMOKE_TEST_ROUTES = [
+  "/",
+  "/shop",
+  "/category/electronics",
+  "/checkout",
+  "/track-order",
+  "/help",
+];
+
+const SERVICE_PING_ENDPOINTS = [
+  {
+    id: "bank-webhook",
+    label: "Bank Webhook",
+    target: "/api/payments/bank-webhook",
+  },
+  {
+    id: "mail-incoming",
+    label: "Incoming Mail Webhook",
+    target: "/api/mail/incoming",
+  },
+];
 
 const CORE_PAGES: PageEntry[] = [
   { label: "Home", path: "/", hidden: false, kind: "core" },
@@ -117,6 +183,42 @@ function toMs(val: unknown): number {
   return 0;
 }
 
+function getErrorHint(message: string): string | null {
+  if (
+    /(?:minified\s+)?react\s+error\s*#?(418|422|423|425)\b/i.test(message) ||
+    /react\.dev\/errors\/(418|422|423|425)\b/i.test(message) ||
+    /error-decoder\.html\?invariant=(418|422|423|425)\b/i.test(message)
+  ) {
+    return "Hydration mismatch: server HTML differed from browser render";
+  }
+  return null;
+}
+
+async function copyTextToClipboard(text: string): Promise<boolean> {
+  try {
+    if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // Fallback below
+  }
+  try {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.focus();
+    ta.select();
+    const ok = document.execCommand("copy");
+    document.body.removeChild(ta);
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
 export function LiveSiteMonitor() {
   const [device, setDevice] = useState<DeviceMode>("desktop");
   const [refreshKey, setRefreshKey] = useState(0);
@@ -129,10 +231,40 @@ export function LiveSiteMonitor() {
   const [errors, setErrors] = useState<SiteErrorDoc[]>([]);
   const [visits, setVisits] = useState<SiteVisitDoc[]>([]);
   const [auditing, setAuditing] = useState(false);
+  const [pingingServices, setPingingServices] = useState(false);
   const [latestReport, setLatestReport] = useState<AuditReport | null>(null);
+  const [smokeResults, setSmokeResults] = useState<RouteSmokeResult[]>([]);
+  const [servicePings, setServicePings] = useState<ServicePingResult[]>([]);
+  const [preLaunchMode, setPreLaunchMode] = useState(true);
+  const [copiedErrorKey, setCopiedErrorKey] = useState<string | null>(null);
   const [stageWidth, setStageWidth] = useState(640);
 
   const stageRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(PRELAUNCH_KEY);
+      if (saved === "false" || saved === "0") {
+        setPreLaunchMode(false);
+      } else {
+        setPreLaunchMode(true);
+      }
+    } catch {
+      setPreLaunchMode(true);
+    }
+  }, []);
+
+  const togglePreLaunchMode = useCallback(() => {
+    setPreLaunchMode((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(PRELAUNCH_KEY, String(next));
+      } catch {
+        // Ignore storage quota / private mode
+      }
+      return next;
+    });
+  }, []);
 
   useEffect(() => {
     const el = stageRef.current;
@@ -149,7 +281,7 @@ export function LiveSiteMonitor() {
 
   useEffect(() => {
     const unsubCats = onSnapshot(
-      doc(db, "stats", "categories"),
+      doc(adminDb, "stats", "categories"),
       (snap) => {
         if (snap.exists()) {
           const items = snap.data()?.items as
@@ -162,7 +294,7 @@ export function LiveSiteMonitor() {
     );
 
     const unsubErrors = onSnapshot(
-      collection(db, "site_errors"),
+      collection(adminDb, "site_errors"),
       (snap) => {
         const list = snap.docs.map((d) => ({
           id: d.id,
@@ -178,7 +310,7 @@ export function LiveSiteMonitor() {
     );
 
     const unsubVisits = onSnapshot(
-      collection(db, "site_visits"),
+      collection(adminDb, "site_visits"),
       (snap) => {
         setVisits(
           snap.docs.map((d) => ({
@@ -192,7 +324,7 @@ export function LiveSiteMonitor() {
 
     const unsubAudits = onSnapshot(
       query(
-        collection(db, "gani_audits"),
+        collection(adminDb, "gani_audits"),
         orderBy("testedAt", "desc"),
         limit(1)
       ),
@@ -208,7 +340,23 @@ export function LiveSiteMonitor() {
               score: Number(data.score ?? 100),
               loadTimeMs: Number(data.loadTimeMs ?? 0),
               checks: data.checks,
+              smokeResults: Array.isArray(data.smokeResults)
+                ? data.smokeResults
+                : undefined,
+              servicePings: Array.isArray(data.servicePings)
+                ? data.servicePings
+                : undefined,
+              preLaunchMode:
+                typeof data.preLaunchMode === "boolean"
+                  ? data.preLaunchMode
+                  : undefined,
             });
+            if (Array.isArray(data.smokeResults)) {
+              setSmokeResults(data.smokeResults);
+            }
+            if (Array.isArray(data.servicePings)) {
+              setServicePings(data.servicePings);
+            }
           }
         }
       },
@@ -244,6 +392,45 @@ export function LiveSiteMonitor() {
     [allPages, previewPath]
   );
 
+  const groupedErrors = useMemo<GroupedError[]>(() => {
+    const map = new Map<string, GroupedError>();
+
+    for (let i = 0; i < errors.length; i++) {
+      const err = errors[i];
+      const msg = String(err.message || "Unknown frontend error").trim();
+      const routePath = String(err.path || "/").trim();
+      const key = `${msg}::${routePath}`;
+      const ms = toMs(err.createdAt ?? err.timestamp);
+      const itemResolved = err.resolved === true || err.status === "resolved";
+
+      const existing = map.get(key);
+      if (existing) {
+        existing.count += 1;
+        existing.items.push(err);
+        if (!itemResolved) existing.isResolved = false;
+        if (ms > existing.latestMs) existing.latestMs = ms;
+        if (!existing.source && err.source) existing.source = err.source;
+      } else {
+        map.set(key, {
+          key,
+          message: msg,
+          path: routePath,
+          source: err.source,
+          count: 1,
+          items: [err],
+          isResolved: itemResolved,
+          latestMs: ms,
+          hint: getErrorHint(msg),
+        });
+      }
+    }
+
+    return Array.from(map.values()).sort((a, b) => {
+      if (a.isResolved !== b.isResolved) return a.isResolved ? 1 : -1;
+      return b.latestMs - a.latestMs;
+    });
+  }, [errors]);
+
   const stats = useMemo(() => {
     const now = Date.now();
     const oneHourAgo = now - 3600000;
@@ -268,6 +455,8 @@ export function LiveSiteMonitor() {
       (e) => e.resolved !== true && e.status !== "resolved"
     ).length;
 
+    const openGroups = groupedErrors.filter((g) => !g.isResolved).length;
+
     const mobileShare =
       visits24h > 0 ? Math.round((mobile24h / visits24h) * 100) : 0;
 
@@ -275,38 +464,194 @@ export function LiveSiteMonitor() {
       ([, c]) => c.active === false
     ).length;
 
-    return { visits1h, visits24h, mobileShare, openBugs, hiddenCats };
-  }, [categories, errors, visits]);
+    return {
+      visits1h,
+      visits24h,
+      mobileShare,
+      openBugs,
+      openGroups,
+      hiddenCats,
+    };
+  }, [categories, errors, groupedErrors, visits]);
+
+  const pingServices = useCallback(async (): Promise<ServicePingResult[]> => {
+    setPingingServices(true);
+
+    const fsPromise: Promise<ServicePingResult> = (async () => {
+      const t0 = performance.now();
+      try {
+        await getDoc(doc(adminDb, "stats", "categories"));
+        const latencyMs = Math.round(performance.now() - t0);
+        return {
+          id: "firestore",
+          label: "Firestore (adminDb)",
+          target: "stats/categories (read-only)",
+          kind: "firestore",
+          status: 200,
+          latencyMs,
+          state: "online",
+          detail: `Read OK · ${latencyMs}ms`,
+        };
+      } catch (err) {
+        const latencyMs = Math.round(performance.now() - t0);
+        const msg =
+          err instanceof Error ? err.message : "Read failed";
+        return {
+          id: "firestore",
+          label: "Firestore (adminDb)",
+          target: "stats/categories (read-only)",
+          kind: "firestore",
+          status: null,
+          latencyMs,
+          state: "error",
+          detail: msg.slice(0, 80),
+        };
+      }
+    })();
+
+    const endpointPromises: Promise<ServicePingResult>[] =
+      SERVICE_PING_ENDPOINTS.map(async (ep) => {
+        const t0 = performance.now();
+        try {
+          const res = await fetch(ep.target, {
+            method: "GET",
+            cache: "no-store",
+          });
+          const latencyMs = Math.round(performance.now() - t0);
+          const status = res.status;
+          let state: ServicePingResult["state"] = "error";
+          let detail = `HTTP ${status}`;
+
+          if (res.ok) {
+            state = "online";
+            detail = `HTTP ${status} · Online`;
+          } else if (status === 405) {
+            state = "reachable";
+            detail = "HTTP 405 · Reachable (POST-only)";
+          } else if (status === 401 || status === 403) {
+            state = "reachable";
+            detail = `HTTP ${status} · Reachable (Auth-gated)`;
+          } else {
+            state = "error";
+            detail = `HTTP ${status} · Unreachable or error`;
+          }
+
+          return {
+            id: ep.id,
+            label: ep.label,
+            target: ep.target,
+            kind: "endpoint" as const,
+            status,
+            latencyMs,
+            state,
+            detail,
+          };
+        } catch {
+          const latencyMs = Math.round(performance.now() - t0);
+          return {
+            id: ep.id,
+            label: ep.label,
+            target: ep.target,
+            kind: "endpoint" as const,
+            status: 0,
+            latencyMs,
+            state: "error" as const,
+            detail: "Network error — unreachable",
+          };
+        }
+      });
+
+    const results = await Promise.all([fsPromise, ...endpointPromises]);
+    setServicePings(results);
+    setPingingServices(false);
+    return results;
+  }, []);
 
   const runFullAudit = useCallback(async () => {
     setAuditing(true);
     const checks: AuditCheck[] = [];
-    const start = performance.now();
+
+    // 1. Multi-Page Smoke Test (parallel, no-store)
+    const smokePromise: Promise<RouteSmokeResult[]> = Promise.all(
+      SMOKE_TEST_ROUTES.map(async (routePath) => {
+        const t0 = performance.now();
+        try {
+          const res = await fetch(routePath, { cache: "no-store" });
+          const latencyMs = Math.round(performance.now() - t0);
+          return {
+            path: routePath,
+            status: res.status,
+            ok: res.ok,
+            latencyMs,
+          };
+        } catch {
+          const latencyMs = Math.round(performance.now() - t0);
+          return {
+            path: routePath,
+            status: 0,
+            ok: false,
+            latencyMs,
+            error: "Network error",
+          };
+        }
+      })
+    );
+
+    const [smokeList, pingsList] = await Promise.all([
+      smokePromise,
+      pingServices(),
+    ]);
+    setSmokeResults(smokeList);
+
+    const matchedPreview = smokeList.find((r) => r.path === previewPath);
     let httpOk = false;
     let httpStatus = 0;
     let loadTimeMs = 0;
 
-    // 1. Live Route Reachability & Speed
-    try {
-      const res = await fetch(previewPath, { cache: "no-store" });
-      loadTimeMs = Math.round(performance.now() - start);
-      httpStatus = res.status;
-      httpOk = res.ok;
-      checks.push({
-        label: `Route ${previewPath}`,
-        status: !res.ok ? "fail" : loadTimeMs > 2500 ? "warn" : "pass",
-        detail: res.ok
-          ? `HTTP ${res.status} · Loaded in ${loadTimeMs}ms`
-          : `HTTP ${res.status} — Route returned an error or does not exist`,
-      });
-    } catch {
-      loadTimeMs = Math.round(performance.now() - start);
-      checks.push({
-        label: `Route ${previewPath}`,
-        status: "fail",
-        detail: "Network fetch failed — page unreachable",
-      });
+    if (matchedPreview) {
+      httpOk = matchedPreview.ok;
+      httpStatus = matchedPreview.status;
+      loadTimeMs = matchedPreview.latencyMs;
+    } else {
+      const start = performance.now();
+      try {
+        const res = await fetch(previewPath, { cache: "no-store" });
+        loadTimeMs = Math.round(performance.now() - start);
+        httpStatus = res.status;
+        httpOk = res.ok;
+      } catch {
+        loadTimeMs = Math.round(performance.now() - start);
+      }
     }
+
+    checks.push({
+      label: `Route ${previewPath}`,
+      status: !httpOk ? "fail" : loadTimeMs > 2500 ? "warn" : "pass",
+      detail: httpOk
+        ? `HTTP ${httpStatus} · Loaded in ${loadTimeMs}ms`
+        : httpStatus > 0
+          ? `HTTP ${httpStatus} — Route returned an error or does not exist`
+          : "Network fetch failed — page unreachable",
+    });
+
+    // Multi-Page Smoke Test summary check
+    const passedRoutes = smokeList.filter((r) => r.ok).length;
+    const failedRoutes = smokeList.filter((r) => !r.ok);
+    checks.push({
+      label: "Multi-Page Smoke Test",
+      status:
+        failedRoutes.length === 0
+          ? "pass"
+          : failedRoutes.length <= 2 && smokeList[0]?.ok
+            ? "warn"
+            : "fail",
+      detail:
+        failedRoutes.length === 0
+          ? `All ${smokeList.length} routes responded 2xx OK`
+          : `${passedRoutes}/${smokeList.length} OK · Failed: ${failedRoutes
+              .map((r) => `${r.path} (${r.status || "ERR"})`)
+              .join(", ")}`,
+    });
 
     // 2. HTTPS / Security Check
     const isHttps =
@@ -322,56 +667,64 @@ export function LiveSiteMonitor() {
     // 3. Frontend Bugs & Crashes
     checks.push({
       label: "JS Crash & Error Radar",
-      status: stats.openBugs === 0 ? "pass" : stats.openBugs <= 2 ? "warn" : "fail",
+      status:
+        stats.openBugs === 0 ? "pass" : stats.openBugs <= 2 ? "warn" : "fail",
       detail:
         stats.openBugs === 0
           ? "0 unresolved frontend errors"
-          : `${stats.openBugs} open error(s) found — review below`,
+          : `${stats.openBugs} open error(s) in ${stats.openGroups} group(s) — review below`,
     });
 
-    // 4. Category Visibility
+    // 4. Category Visibility (intentional admin hiding is neutral INFO, zero penalty)
     checks.push({
       label: "Category Visibility",
-      status: stats.hiddenCats === 0 ? "pass" : "warn",
+      status: stats.hiddenCats === 0 ? "pass" : "info",
+      badge: stats.hiddenCats === 0 ? undefined : "Hidden by Admin — intentional",
       detail:
         stats.hiddenCats === 0
           ? `All ${Object.keys(categories).length || 0} categories live on storefront`
-          : `${stats.hiddenCats} category(s) currently HIDDEN from shoppers`,
+          : `${stats.hiddenCats} category(s) hidden by Admin — intentional (no score penalty)`,
     });
 
-    // 5. Traffic Health
+    // 5. Traffic Health (Pre-Launch Mode shows neutral INFO with zero penalty)
     checks.push({
       label: "Visitor Tracking Ping",
-      status: stats.visits24h > 0 ? "pass" : "warn",
+      status:
+        stats.visits24h > 0 ? "pass" : preLaunchMode ? "info" : "warn",
+      badge:
+        stats.visits24h === 0 && preLaunchMode ? "PRE-LAUNCH INFO" : undefined,
       detail:
         stats.visits24h > 0
           ? `${stats.visits1h} visits (1h) · ${stats.visits24h} visits (24h) · ${stats.mobileShare}% mobile`
-          : "No visits logged in last 24h yet (tracker records on storefront visits)",
+          : preLaunchMode
+            ? "No visits logged in last 24h (Pre-Launch Mode — no score penalty)"
+            : "No visits logged in last 24h yet (tracker records on storefront visits)",
     });
 
     // 6. Storefront Performance Score
     checks.push({
       label: "Page Response Speed",
-      status:
-        !httpOk
-          ? "fail"
-          : loadTimeMs <= 1200
-            ? "pass"
-            : loadTimeMs <= 2500
-              ? "warn"
-              : "fail",
+      status: !httpOk
+        ? "fail"
+        : loadTimeMs <= 1200
+          ? "pass"
+          : loadTimeMs <= 2500
+            ? "warn"
+            : "fail",
       detail: !httpOk
         ? `Unable to benchmark (HTTP ${httpStatus || "err"})`
         : `${loadTimeMs}ms TTFB/HTML response`,
     });
 
-    // Compute score
+    // Compute score — exclude neutral "info" checks so they impose ZERO penalty
+    const scoredChecks = checks.filter((c) => c.status !== "info");
     let score = 0;
-    for (let i = 0; i < checks.length; i++) {
-      if (checks[i].status === "pass") score += 100;
-      else if (checks[i].status === "warn") score += 65;
+    for (let i = 0; i < scoredChecks.length; i++) {
+      if (scoredChecks[i].status === "pass") score += 100;
+      else if (scoredChecks[i].status === "warn") score += 65;
     }
-    const finalScore = Math.round(score / Math.max(checks.length, 1));
+    const finalScore =
+      scoredChecks.length > 0 ? Math.round(score / scoredChecks.length) : 100;
 
     const report: AuditReport = {
       testedAt: Date.now(),
@@ -379,20 +732,23 @@ export function LiveSiteMonitor() {
       score: finalScore,
       loadTimeMs,
       checks,
+      smokeResults: smokeList,
+      servicePings: pingsList,
+      preLaunchMode,
     };
 
     setLatestReport(report);
     setAuditing(false);
 
     try {
-      await addDoc(collection(db, "gani_audits"), {
+      await addDoc(collection(adminDb, "gani_audits"), {
         ...report,
         createdAt: serverTimestamp(),
       });
     } catch {
       // Ignore rules error
     }
-  }, [categories, previewPath, stats]);
+  }, [categories, pingServices, preLaunchMode, previewPath, stats]);
 
   const vp = VIEWPORTS[device];
   const scale = useMemo(() => {
@@ -403,23 +759,46 @@ export function LiveSiteMonitor() {
   const scaledWidth = Math.round(vp.width * scale);
   const scaledHeight = Math.round(vp.height * scale);
 
-  const toggleResolve = async (item: SiteErrorDoc) => {
-    const nextResolved = !(item.resolved === true || item.status === "resolved");
+  const toggleResolveGroup = async (group: GroupedError) => {
+    const nextResolved = !group.isResolved;
     try {
-      await updateDoc(doc(db, "site_errors", item.id), {
-        resolved: nextResolved,
-        status: nextResolved ? "resolved" : "open",
-      });
+      await Promise.all(
+        group.items.map((item) =>
+          updateDoc(doc(adminDb, "site_errors", item.id), {
+            resolved: nextResolved,
+            status: nextResolved ? "resolved" : "open",
+          })
+        )
+      );
     } catch {
       // Ignore
     }
   };
 
-  const removeError = async (id: string) => {
+  const removeErrorGroup = async (group: GroupedError) => {
     try {
-      await deleteDoc(doc(db, "site_errors", id));
+      await Promise.all(
+        group.items.map((item) => deleteDoc(doc(adminDb, "site_errors", item.id)))
+      );
     } catch {
       // Ignore
+    }
+  };
+
+  const copyErrorCard = async (group: GroupedError) => {
+    const lines = [
+      `Error: ${group.message}`,
+      `Route: ${group.path}`,
+      `Count: ×${group.count}`,
+    ];
+    if (group.source) lines.push(`Source: ${group.source}`);
+    if (group.hint) lines.push(`Hint: ${group.hint}`);
+    const ok = await copyTextToClipboard(lines.join("\n"));
+    if (ok) {
+      setCopiedErrorKey(group.key);
+      window.setTimeout(() => {
+        setCopiedErrorKey((prev) => (prev === group.key ? null : prev));
+      }, 1800);
     }
   };
 
@@ -438,19 +817,19 @@ export function LiveSiteMonitor() {
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         <div className="rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface)] px-4 py-3">
           <p className="text-[11px] text-[var(--admin-muted)]">Last 1 Hour</p>
-          <p className="text-xl font-bold text-[var(--admin-text)]">
+          <p className="text-xl font-bold tabular-nums text-[var(--admin-text)]">
             {stats.visits1h}
           </p>
         </div>
         <div className="rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface)] px-4 py-3">
           <p className="text-[11px] text-[var(--admin-muted)]">Last 24 Hours</p>
-          <p className="text-xl font-bold text-[var(--admin-text)]">
+          <p className="text-xl font-bold tabular-nums text-[var(--admin-text)]">
             {stats.visits24h}
           </p>
         </div>
         <div className="rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface)] px-4 py-3">
           <p className="text-[11px] text-[var(--admin-muted)]">Mobile Share</p>
-          <p className="text-xl font-bold text-[var(--admin-text)]">
+          <p className="text-xl font-bold tabular-nums text-[var(--admin-text)]">
             {stats.mobileShare}%
           </p>
         </div>
@@ -458,12 +837,12 @@ export function LiveSiteMonitor() {
           <p className="text-[11px] text-[var(--admin-muted)]">
             Open Bugs / Hidden
           </p>
-          <p className="text-xl font-bold text-[var(--admin-text)]">
+          <p className="text-xl font-bold tabular-nums text-[var(--admin-text)]">
             <span className={stats.openBugs > 0 ? "text-rose-500" : "text-emerald-500"}>
               {stats.openBugs}
             </span>
             <span className="mx-1.5 text-sm text-[var(--admin-muted)]">/</span>
-            <span className={stats.hiddenCats > 0 ? "text-amber-500" : "text-[var(--admin-muted)]"}>
+            <span className="text-[var(--admin-muted)]">
               {stats.hiddenCats}
             </span>
           </p>
@@ -626,16 +1005,16 @@ export function LiveSiteMonitor() {
           </div>
         </div>
 
-        {/* RIGHT: GANI Live Test Reports & Point-by-Point Audit */}
+        {/* RIGHT: GANI Live Test Reports, Smoke Test, Services Ping & Bug Radar */}
         <div className="xl:col-span-4 space-y-4">
           <div className="rounded-2xl border border-[var(--admin-border)] bg-[var(--admin-surface)] overflow-hidden">
-            <div className="flex items-center justify-between border-b border-[var(--admin-border)] px-4 py-3">
+            <div className="flex items-center justify-between gap-2 border-b border-[var(--admin-border)] px-4 py-3">
               <div>
                 <h3 className="text-sm font-bold text-[var(--admin-text)]">
                   GANI Test Reports
                 </h3>
-                <p className="text-[10px] text-[var(--admin-muted)] inline-flex items-center gap-1 mt-0.5">
-                  <Clock className="h-3 w-3" />
+                <p className="text-[10px] text-[var(--admin-muted)] inline-flex items-center gap-1 mt-0.5 tabular-nums">
+                  <Clock className="h-3 w-3 shrink-0" />
                   {latestReport
                     ? `Last tested: ${new Date(latestReport.testedAt).toLocaleString("en-IN")}`
                     : "Not tested yet"}
@@ -645,7 +1024,7 @@ export function LiveSiteMonitor() {
                 type="button"
                 disabled={auditing}
                 onClick={runFullAudit}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--admin-accent)] px-3 py-1.5 text-[11px] font-semibold text-[var(--admin-accent-text)] disabled:opacity-50"
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-[var(--admin-accent)] px-3 py-1.5 text-[11px] font-semibold text-[var(--admin-accent-text)] disabled:opacity-50"
               >
                 {auditing ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -656,20 +1035,52 @@ export function LiveSiteMonitor() {
               </button>
             </div>
 
+            {/* Pre-Launch Mode Toggle Bar */}
+            <div className="flex items-center justify-between gap-2 border-b border-[var(--admin-border)] bg-[var(--admin-surface-2)]/50 px-4 py-2">
+              <div className="min-w-0">
+                <p className="text-[11px] font-semibold text-[var(--admin-text)]">
+                  Pre-Launch Mode
+                </p>
+                <p className="text-[10px] text-[var(--admin-muted)] leading-tight">
+                  {preLaunchMode
+                    ? "0 visits in 24h treated as neutral INFO"
+                    : "0 visits in 24h flagged as warning"}
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={preLaunchMode}
+                onClick={togglePreLaunchMode}
+                className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border transition ${
+                  preLaunchMode
+                    ? "border-[var(--admin-accent)] bg-[var(--admin-accent)]"
+                    : "border-[var(--admin-border-strong)] bg-[var(--admin-surface)]"
+                }`}
+                title="Toggle Pre-Launch Mode"
+              >
+                <span
+                  className={`inline-block h-3.5 w-3.5 rounded-full bg-[var(--admin-accent-text)] transition-transform ${
+                    preLaunchMode ? "translate-x-4" : "translate-x-0.5 opacity-60"
+                  }`}
+                />
+              </button>
+            </div>
+
             <div className="p-3.5 space-y-3">
               {latestReport ? (
                 <>
                   <div className="flex items-center justify-between rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface-2)] px-3 py-2">
-                    <div>
-                      <p className="text-[10px] uppercase tracking-wider text-[var(--admin-muted)]">
+                    <div className="min-w-0">
+                      <p className="text-[10px] uppercase tracking-wider text-[var(--admin-muted)] truncate">
                         Health Score · {latestReport.targetPath}
                       </p>
-                      <p className="text-xl font-bold text-[var(--admin-text)]">
+                      <p className="text-xl font-bold tabular-nums text-[var(--admin-text)]">
                         {latestReport.score}%
                       </p>
                     </div>
                     <span
-                      className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
+                      className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold shrink-0 ${
                         latestReport.score >= 85
                           ? "bg-emerald-500/15 text-emerald-500"
                           : latestReport.score >= 60
@@ -693,16 +1104,25 @@ export function LiveSiteMonitor() {
                       >
                         {chk.status === "pass" ? (
                           <CheckCircle2 className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
+                        ) : chk.status === "info" ? (
+                          <Info className="h-4 w-4 text-[var(--admin-muted)] shrink-0 mt-0.5" />
                         ) : chk.status === "warn" ? (
                           <AlertTriangle className="h-4 w-4 text-amber-500 shrink-0 mt-0.5" />
                         ) : (
                           <XCircle className="h-4 w-4 text-rose-500 shrink-0 mt-0.5" />
                         )}
-                        <div className="min-w-0">
-                          <p className="text-[11px] font-semibold text-[var(--admin-text)]">
-                            {chk.label}
-                          </p>
-                          <p className="text-[10px] text-[var(--admin-muted)] leading-snug">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <p className="text-[11px] font-semibold text-[var(--admin-text)]">
+                              {chk.label}
+                            </p>
+                            {chk.status === "info" && (
+                              <span className="rounded-full border border-[var(--admin-border-strong)] bg-[var(--admin-surface)] px-1.5 py-0.5 text-[9px] font-semibold tracking-wide text-[var(--admin-muted)]">
+                                {chk.badge || "INFO"}
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-[10px] text-[var(--admin-muted)] leading-snug tabular-nums">
                             {chk.detail}
                           </p>
                         </div>
@@ -712,9 +1132,145 @@ export function LiveSiteMonitor() {
                 </>
               ) : (
                 <p className="py-4 text-center text-xs text-[var(--admin-muted)]">
-                  Click <strong>Run Audit</strong> to test route reachability,
-                  SSL, response speed, hidden categories, traffic & bugs.
+                  Click <strong>Run Audit</strong> to run the multi-page smoke
+                  test, services ping, SSL, speed, categories, traffic &amp;
+                  bugs check.
                 </p>
+              )}
+            </div>
+          </div>
+
+          {/* Multi-Page Smoke Test */}
+          <div className="rounded-2xl border border-[var(--admin-border)] bg-[var(--admin-surface)] overflow-hidden">
+            <div className="flex items-center justify-between border-b border-[var(--admin-border)] px-4 py-2.5">
+              <div className="flex items-center gap-2">
+                <Globe className="h-4 w-4 text-[var(--admin-muted)]" />
+                <h3 className="text-xs font-bold text-[var(--admin-text)]">
+                  Multi-Page Smoke Test
+                </h3>
+              </div>
+              <span className="text-[10px] tabular-nums text-[var(--admin-muted)]">
+                {smokeResults.length > 0
+                  ? `${smokeResults.filter((r) => r.ok).length}/${smokeResults.length} OK`
+                  : `${SMOKE_TEST_ROUTES.length} routes`}
+              </span>
+            </div>
+            <div className="p-3 space-y-1.5">
+              {SMOKE_TEST_ROUTES.map((routePath) => {
+                const res = smokeResults.find((r) => r.path === routePath);
+                const statusBadge = !res
+                  ? "border-[var(--admin-border)] bg-[var(--admin-surface-2)] text-[var(--admin-muted)]"
+                  : res.ok
+                    ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-400"
+                    : "border-rose-500/30 bg-rose-500/10 text-rose-400";
+                return (
+                  <div
+                    key={routePath}
+                    className="flex items-center justify-between gap-2 rounded-lg border border-[var(--admin-border)] bg-[var(--admin-surface-2)]/60 px-2.5 py-1.5"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setPreviewPath(routePath)}
+                      className="min-w-0 truncate text-left font-mono text-[11px] text-[var(--admin-text)] hover:underline"
+                      title={`Preview ${routePath}`}
+                    >
+                      {routePath}
+                    </button>
+                    <div className="flex items-center gap-1.5 shrink-0 tabular-nums">
+                      <span
+                        className={`rounded-full border px-1.5 py-0.5 text-[9px] font-bold ${statusBadge}`}
+                      >
+                        {!res ? "—" : res.status > 0 ? res.status : "ERR"}
+                      </span>
+                      <span className="w-12 text-right text-[10px] text-[var(--admin-muted)]">
+                        {res ? `${res.latencyMs}ms` : "—"}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Read-Only Services Ping */}
+          <div className="rounded-2xl border border-[var(--admin-border)] bg-[var(--admin-surface)] overflow-hidden">
+            <div className="flex items-center justify-between border-b border-[var(--admin-border)] px-4 py-2.5">
+              <div className="flex items-center gap-2">
+                <Activity className="h-4 w-4 text-[var(--admin-muted)]" />
+                <h3 className="text-xs font-bold text-[var(--admin-text)]">
+                  Services Ping (Read-Only)
+                </h3>
+              </div>
+              <button
+                type="button"
+                disabled={pingingServices}
+                onClick={pingServices}
+                className="inline-flex items-center gap-1 rounded-lg border border-[var(--admin-border)] bg-[var(--admin-surface-2)] px-2 py-1 text-[10px] font-semibold text-[var(--admin-text)] hover:opacity-85 disabled:opacity-50"
+              >
+                {pingingServices ? (
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                ) : (
+                  <RefreshCw className="h-3 w-3" />
+                )}
+                Ping
+              </button>
+            </div>
+            <div className="p-3 space-y-2">
+              {servicePings.length === 0 ? (
+                <p className="py-2 text-center text-[11px] text-[var(--admin-muted)]">
+                  Click <strong>Ping</strong> or <strong>Run Audit</strong> to
+                  check Firestore read latency and webhook reachability.
+                </p>
+              ) : (
+                servicePings.map((svc) => {
+                  const badgeCls =
+                    svc.state === "online"
+                      ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-400"
+                      : svc.state === "reachable"
+                        ? "border-[var(--admin-border-strong)] bg-[var(--admin-surface)] text-[var(--admin-text)]"
+                        : "border-rose-500/30 bg-rose-500/10 text-rose-400";
+                  return (
+                    <div
+                      key={svc.id}
+                      className="rounded-lg border border-[var(--admin-border)] bg-[var(--admin-surface-2)]/60 px-2.5 py-2 space-y-1"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[var(--admin-text)] min-w-0">
+                          {svc.kind === "firestore" ? (
+                            <Database className="h-3 w-3 shrink-0 text-[var(--admin-muted)]" />
+                          ) : (
+                            <Globe className="h-3 w-3 shrink-0 text-[var(--admin-muted)]" />
+                          )}
+                          <span className="truncate">{svc.label}</span>
+                        </span>
+                        <span className="text-[10px] font-semibold tabular-nums text-[var(--admin-muted)] shrink-0">
+                          {svc.latencyMs}ms
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="truncate font-mono text-[10px] text-[var(--admin-muted)]">
+                          {svc.target}
+                        </span>
+                        <span
+                          className={`rounded-full border px-1.5 py-0.5 text-[9px] font-semibold tabular-nums shrink-0 ${badgeCls}`}
+                        >
+                          {svc.state === "online"
+                            ? svc.kind === "firestore"
+                              ? "READ OK"
+                              : `HTTP ${svc.status}`
+                            : svc.state === "reachable"
+                              ? `HTTP ${svc.status}`
+                              : svc.status
+                                ? `HTTP ${svc.status}`
+                                : "ERR"}
+                        </span>
+                      </div>
+                      <p className="text-[10px] text-[var(--admin-muted)] leading-snug tabular-nums">
+                        {svc.detail}
+                      </p>
+                    </div>
+                  );
+                })
               )}
             </div>
           </div>
@@ -725,45 +1281,77 @@ export function LiveSiteMonitor() {
               <div className="flex items-center gap-2">
                 <ShieldCheck className="h-4 w-4 text-[var(--admin-success-text)]" />
                 <h3 className="text-xs font-bold text-[var(--admin-text)]">
-                  Bug & Crash Radar
+                  Bug &amp; Crash Radar
                 </h3>
               </div>
-              <span className="text-[10px] text-[var(--admin-muted)]">
-                {stats.openBugs} open
+              <span className="text-[10px] tabular-nums text-[var(--admin-muted)]">
+                {stats.openBugs} open · {stats.openGroups} unique
               </span>
             </div>
-            <div className="p-3 space-y-2 max-h-[260px] overflow-y-auto">
-              {errors.length === 0 ? (
+            <div className="p-3 space-y-2 max-h-[300px] overflow-y-auto">
+              {groupedErrors.length === 0 ? (
                 <p className="py-3 text-center text-[11px] text-[var(--admin-muted)]">
                   No frontend errors or crashes reported.
                 </p>
               ) : (
-                errors.slice(0, 15).map((err) => {
-                  const isResolved =
-                    err.resolved === true || err.status === "resolved";
+                groupedErrors.slice(0, 15).map((group) => {
+                  const isCopied = copiedErrorKey === group.key;
                   return (
                     <div
-                      key={err.id}
+                      key={group.key}
                       className={`rounded-xl border p-2.5 space-y-1.5 ${
-                        isResolved
+                        group.isResolved
                           ? "border-[var(--admin-border)] bg-[var(--admin-surface-2)] opacity-60"
                           : "border-rose-500/30 bg-rose-500/5"
                       }`}
                     >
-                      <p className="text-[11px] font-semibold text-[var(--admin-text)] break-words">
-                        {err.message || "Unknown frontend error"}
-                      </p>
+                      <div className="flex items-start justify-between gap-2">
+                        <p className="text-[11px] font-semibold text-[var(--admin-text)] break-words min-w-0">
+                          {group.message}
+                        </p>
+                        {group.count > 1 && (
+                          <span className="shrink-0 rounded-full border border-[var(--admin-border-strong)] bg-[var(--admin-surface)] px-1.5 py-0.5 text-[10px] font-bold tabular-nums text-[var(--admin-text)]">
+                            ×{group.count}
+                          </span>
+                        )}
+                      </div>
+
+                      {group.hint && (
+                        <div className="flex items-start gap-1.5 rounded-lg border border-[var(--admin-border)] bg-[var(--admin-surface-2)]/80 px-2 py-1 text-[10px] text-[var(--admin-muted)]">
+                          <Info className="h-3 w-3 shrink-0 mt-0.5" />
+                          <span>{group.hint}</span>
+                        </div>
+                      )}
+
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-[10px] text-[var(--admin-muted)] truncate">
-                          {err.path || "/"}
+                        <span className="font-mono text-[10px] text-[var(--admin-muted)] truncate">
+                          {group.path}
                         </span>
                         <div className="flex items-center gap-1 shrink-0">
                           <button
                             type="button"
-                            onClick={() => toggleResolve(err)}
+                            onClick={() => copyErrorCard(group)}
+                            title="Copy full error & route"
+                            className="inline-flex items-center gap-1 rounded border border-[var(--admin-border)] bg-[var(--admin-surface)] px-1.5 py-0.5 text-[10px] text-[var(--admin-text)] hover:opacity-85"
+                          >
+                            {isCopied ? (
+                              <>
+                                <Check className="h-3 w-3 text-emerald-400" />
+                                Copied
+                              </>
+                            ) : (
+                              <>
+                                <Copy className="h-3 w-3" />
+                                Copy
+                              </>
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => toggleResolveGroup(group)}
                             className="rounded border border-[var(--admin-border)] bg-[var(--admin-surface)] px-1.5 py-0.5 text-[10px]"
                           >
-                            {isResolved ? (
+                            {group.isResolved ? (
                               <RotateCcw className="h-3 w-3" />
                             ) : (
                               "Resolve"
@@ -771,7 +1359,8 @@ export function LiveSiteMonitor() {
                           </button>
                           <button
                             type="button"
-                            onClick={() => removeError(err.id)}
+                            onClick={() => removeErrorGroup(group)}
+                            title="Delete error group"
                             className="rounded border border-[var(--admin-border)] bg-[var(--admin-surface)] p-0.5 text-[var(--admin-muted)] hover:text-rose-500"
                           >
                             <Trash2 className="h-3 w-3" />
