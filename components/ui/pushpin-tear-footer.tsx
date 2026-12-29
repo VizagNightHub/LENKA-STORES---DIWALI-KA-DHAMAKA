@@ -6,7 +6,22 @@ import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { db } from "@/lib/firebase";
 
-export type IconName = "ig" | "youtube" | "copy" | "check" | "arrow" | "chat" | "pin";
+export type IconName =
+  | "ig"
+  | "youtube"
+  | "facebook"
+  | "copy"
+  | "check"
+  | "arrow"
+  | "chat"
+  | "pin";
+
+const DEFAULT_SOCIAL_LINKS = {
+  instagramUrl: "https://www.instagram.com/the_lenka_8116",
+  instagramHandle: "@the_lenka_8116",
+  youtubeUrl: "https://www.youtube.com/channel/UC0sC5Fil2UV9W24JKoafzpg",
+  facebookUrl: "https://www.facebook.com",
+};
 
 const BRAND_LOGOS = [
   {
@@ -73,6 +88,12 @@ export function BrandSocialIcon({
         <svg {...common}>
           <rect x="2.5" y="5" width="19" height="14" rx="4" />
           <polygon points="10,9 16,12 10,15" fill="currentColor" stroke="none" />
+        </svg>
+      );
+    case "facebook":
+      return (
+        <svg {...common}>
+          <path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z" />
         </svg>
       );
     case "copy":
@@ -203,6 +224,7 @@ export function PushpinTearFooter({
   const [subState, setSubState] = useState<"idle" | "saving" | "done" | "error">("idle");
   const [clock, setClock] = useState("");
   const [hiddenSlugs, setHiddenSlugs] = useState<Set<string>>(new Set());
+  const [socialLinks, setSocialLinks] = useState(DEFAULT_SOCIAL_LINKS);
 
   useEffect(() => {
     const unsubCats = onSnapshot(
@@ -225,7 +247,40 @@ export function PushpinTearFooter({
         // Ignore
       }
     );
-    return () => unsubCats();
+
+    const unsubSocial = onSnapshot(
+      doc(db, "stats", "social_links"),
+      (snap) => {
+        if (!snap.exists()) return;
+        const data = snap.data() as Partial<typeof DEFAULT_SOCIAL_LINKS>;
+        setSocialLinks({
+          instagramUrl:
+            typeof data.instagramUrl === "string" && data.instagramUrl.trim()
+              ? data.instagramUrl.trim()
+              : DEFAULT_SOCIAL_LINKS.instagramUrl,
+          instagramHandle:
+            typeof data.instagramHandle === "string" && data.instagramHandle.trim()
+              ? data.instagramHandle.trim()
+              : DEFAULT_SOCIAL_LINKS.instagramHandle,
+          youtubeUrl:
+            typeof data.youtubeUrl === "string" && data.youtubeUrl.trim()
+              ? data.youtubeUrl.trim()
+              : DEFAULT_SOCIAL_LINKS.youtubeUrl,
+          facebookUrl:
+            typeof data.facebookUrl === "string" && data.facebookUrl.trim()
+              ? data.facebookUrl.trim()
+              : DEFAULT_SOCIAL_LINKS.facebookUrl,
+        });
+      },
+      () => {
+        // Ignore and keep fallback defaults
+      }
+    );
+
+    return () => {
+      unsubCats();
+      unsubSocial();
+    };
   }, []);
 
   useEffect(() => {
@@ -283,8 +338,6 @@ export function PushpinTearFooter({
   ].filter((item) => !hiddenSlugs.has(item.slug));
 
   const followLinks = [
-    { label: "Instagram", href: "https://www.instagram.com/the_lenka_8116" },
-    { label: "YouTube", href: "https://www.youtube.com/channel/UC0sC5Fil2UV9W24JKoafzpg" },
     { label: "Help Center", href: "/help" },
     { label: "Contact", href: "/contact" },
     { label: "About", href: "/about" },
@@ -300,24 +353,8 @@ export function PushpinTearFooter({
       style={{ backgroundColor: sheet, color: sheetInk }}
     >
       <div className="relative flex min-h-[620px] w-full flex-col justify-between">
-        {/* Top Social & Pushpin Row */}
-        <div className="relative flex w-full items-center justify-between px-5 pt-6 sm:px-10 md:px-14">
-          <div className="flex items-center gap-2.5">
-            <FooterLink
-              href="https://www.instagram.com/the_lenka_8116"
-              ariaLabel="Instagram"
-              className="flex h-9 w-9 items-center justify-center rounded-full border border-current/25 transition-transform hover:scale-110"
-            >
-              <BrandSocialIcon name="ig" className="h-4 w-4" />
-            </FooterLink>
-            <FooterLink
-              href="https://www.youtube.com/channel/UC0sC5Fil2UV9W24JKoafzpg"
-              ariaLabel="YouTube"
-              className="flex h-9 w-9 items-center justify-center rounded-full border border-current/25 transition-transform hover:scale-110"
-            >
-              <BrandSocialIcon name="youtube" className="h-4 w-4" />
-            </FooterLink>
-          </div>
+        {/* Top Pushpin Row */}
+        <div className="relative flex w-full items-center justify-center px-5 pt-6 sm:px-10 md:px-14">
 
           <motion.div
             initial={{ y: -28, opacity: 0 }}
@@ -356,7 +393,7 @@ export function PushpinTearFooter({
             </svg>
           </motion.div>
 
-          <div className="hidden items-center gap-2 rounded-full border border-current/20 px-3.5 py-1.5 text-[11px] font-semibold tracking-wide sm:inline-flex">
+          <div className="hidden items-center gap-2 rounded-full border border-current/20 px-3.5 py-1.5 text-[11px] font-semibold tracking-wide sm:inline-flex sm:absolute sm:right-10 md:right-14">
             <span className="h-2 w-2 rounded-full bg-emerald-400" />
             <span>shipping across India · AP &amp; Telangana</span>
           </div>
@@ -479,11 +516,8 @@ export function PushpinTearFooter({
                 follow
               </p>
               <ul className="space-y-2 text-sm font-semibold">
-                {followLinks.map((item, idx) => (
-                  <li
-                    key={item.label}
-                    className={idx >= 2 ? "hidden sm:block" : "block"}
-                  >
+                {followLinks.map((item) => (
+                  <li key={item.label}>
                     <FooterLink href={item.href} className="hover:underline">
                       {item.label}
                     </FooterLink>
@@ -493,18 +527,28 @@ export function PushpinTearFooter({
 
               <div className="flex flex-wrap items-center gap-3 pt-1 text-xs font-semibold">
                 <FooterLink
-                  href="https://www.instagram.com/the_lenka_8116"
-                  className="inline-flex items-center gap-1 hover:underline"
+                  href={socialLinks.instagramUrl}
+                  ariaLabel="Instagram"
+                  className="inline-flex items-center gap-1.5 hover:underline"
                 >
                   <BrandSocialIcon name="ig" className="h-3.5 w-3.5" />
                   <span>Instagram</span>
                 </FooterLink>
                 <FooterLink
-                  href="https://www.youtube.com/channel/UC0sC5Fil2UV9W24JKoafzpg"
-                  className="inline-flex items-center gap-1 hover:underline"
+                  href={socialLinks.youtubeUrl}
+                  ariaLabel="YouTube"
+                  className="inline-flex items-center gap-1.5 hover:underline"
                 >
                   <BrandSocialIcon name="youtube" className="h-3.5 w-3.5" />
                   <span>YouTube</span>
+                </FooterLink>
+                <FooterLink
+                  href={socialLinks.facebookUrl}
+                  ariaLabel="Facebook"
+                  className="inline-flex items-center gap-1.5 hover:underline"
+                >
+                  <BrandSocialIcon name="facebook" className="h-3.5 w-3.5" />
+                  <span>Facebook</span>
                 </FooterLink>
               </div>
 
@@ -565,10 +609,10 @@ export function PushpinTearFooter({
                     </span>
                   )}
                   <FooterLink
-                    href="https://www.instagram.com/the_lenka_8116"
+                    href={socialLinks.instagramUrl}
                     className="rounded-full border border-current/20 px-3 py-1 hover:bg-black/15"
                   >
-                    @the_lenka_8116
+                    {socialLinks.instagramHandle}
                   </FooterLink>
                   <FooterLink
                     href="/help"

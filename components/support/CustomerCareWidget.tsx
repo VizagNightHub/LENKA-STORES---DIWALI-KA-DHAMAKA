@@ -6,7 +6,6 @@ import { usePathname } from "next/navigation";
 import { MessageSquare } from "lucide-react";
 
 const ALLOWED_PREFIXES = [
-  "/checkout",
   "/about",
   "/contact",
   "/terms",

@@ -299,7 +299,7 @@ export const CategoryGrid = () => {
           </span>
           <span className="inline-flex items-center gap-1.5">
             <ShieldCheck className="h-3.5 w-3.5 text-[#C4B8CC]" />
-            100% Genuine Lenka Ventures
+            100% Genuine Lenka Stores
           </span>
           <span className="inline-flex items-center gap-1.5">
             <Zap className="h-3.5 w-3.5 text-amber-400" />

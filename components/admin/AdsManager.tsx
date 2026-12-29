@@ -9,11 +9,19 @@ import {
   orderBy,
   query,
   serverTimestamp,
+  setDoc,
   updateDoc,
 } from "firebase/firestore";
-import { Megaphone, Pencil, Trash2, Upload, X } from "lucide-react";
+import { Check, Megaphone, Pencil, Share2, Trash2, Upload, X } from "lucide-react";
 import { useEffect, useState } from "react";
-import { db } from "@/lib/firebase";
+import { adminDb, db } from "@/lib/firebase";
+
+const DEFAULT_SOCIAL_LINKS = {
+  instagramUrl: "https://www.instagram.com/the_lenka_8116",
+  instagramHandle: "@the_lenka_8116",
+  youtubeUrl: "https://www.youtube.com/channel/UC0sC5Fil2UV9W24JKoafzpg",
+  facebookUrl: "https://www.facebook.com",
+};
 
 export type AdFormat =
   | "HERO_BANNER"
@@ -82,6 +90,13 @@ export const AdsManager = () => {
   const [endsAt, setEndsAt] = useState("");
   const [saving, setSaving] = useState(false);
 
+  const [instagramUrl, setInstagramUrl] = useState(DEFAULT_SOCIAL_LINKS.instagramUrl);
+  const [instagramHandle, setInstagramHandle] = useState(DEFAULT_SOCIAL_LINKS.instagramHandle);
+  const [youtubeUrl, setYoutubeUrl] = useState(DEFAULT_SOCIAL_LINKS.youtubeUrl);
+  const [facebookUrl, setFacebookUrl] = useState(DEFAULT_SOCIAL_LINKS.facebookUrl);
+  const [socialSaving, setSocialSaving] = useState(false);
+  const [socialStatus, setSocialStatus] = useState<"idle" | "saved" | "error">("idle");
+
   useEffect(() => {
     const q = query(collection(db, "ads"), orderBy("createdAt", "desc"));
     const unsub = onSnapshot(q, (snap) => {
@@ -94,6 +109,57 @@ export const AdsManager = () => {
     });
     return () => unsub();
   }, []);
+
+  useEffect(() => {
+    const unsubSocial = onSnapshot(
+      doc(adminDb, "stats", "social_links"),
+      (snap) => {
+        if (!snap.exists()) return;
+        const data = snap.data() as Partial<typeof DEFAULT_SOCIAL_LINKS>;
+        if (typeof data.instagramUrl === "string") setInstagramUrl(data.instagramUrl);
+        if (typeof data.instagramHandle === "string") setInstagramHandle(data.instagramHandle);
+        if (typeof data.youtubeUrl === "string") setYoutubeUrl(data.youtubeUrl);
+        if (typeof data.facebookUrl === "string") setFacebookUrl(data.facebookUrl);
+      },
+      () => {
+        // Ignore read error
+      }
+    );
+    return () => unsubSocial();
+  }, []);
+
+  const handleSaveSocialLinks = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSocialSaving(true);
+    setSocialStatus("idle");
+    const rawHandle = instagramHandle.trim();
+    const formattedHandle = rawHandle
+      ? rawHandle.startsWith("@")
+        ? rawHandle
+        : `@${rawHandle}`
+      : DEFAULT_SOCIAL_LINKS.instagramHandle;
+
+    try {
+      await setDoc(
+        doc(adminDb, "stats", "social_links"),
+        {
+          instagramUrl: instagramUrl.trim() || DEFAULT_SOCIAL_LINKS.instagramUrl,
+          instagramHandle: formattedHandle,
+          youtubeUrl: youtubeUrl.trim() || DEFAULT_SOCIAL_LINKS.youtubeUrl,
+          facebookUrl: facebookUrl.trim() || DEFAULT_SOCIAL_LINKS.facebookUrl,
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true }
+      );
+      setInstagramHandle(formattedHandle);
+      setSocialStatus("saved");
+      setTimeout(() => setSocialStatus("idle"), 3000);
+    } catch {
+      setSocialStatus("error");
+    } finally {
+      setSocialSaving(false);
+    }
+  };
 
   const resetForm = () => {
     setEditingId(null);
@@ -168,7 +234,99 @@ export const AdsManager = () => {
   };
 
   return (
-    <div className="mt-8 grid gap-8 lg:grid-cols-12">
+    <div className="mt-6 space-y-6">
+      <form
+        onSubmit={handleSaveSocialLinks}
+        className="rounded-2xl border border-white/10 bg-zinc-900/80 p-5"
+      >
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="flex items-center gap-2 text-base font-semibold text-white">
+              <Share2 className="h-4 w-4 text-[#FFD54A]" />
+              Social Media Links
+            </h2>
+            <p className="mt-0.5 text-xs text-zinc-400">
+              Updates the live storefront footer immediately (no refresh needed).
+            </p>
+          </div>
+          {socialStatus === "saved" && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-semibold text-emerald-300">
+              <Check className="h-3.5 w-3.5" /> Synced Live
+            </span>
+          )}
+          {socialStatus === "error" && (
+            <span className="rounded-full bg-red-500/15 px-3 py-1 text-xs font-semibold text-red-300">
+              Could not save. Please check admin session.
+            </span>
+          )}
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="space-y-1">
+            <label className="block text-[11px] font-medium text-zinc-400">
+              Instagram URL
+            </label>
+            <input
+              type="url"
+              value={instagramUrl}
+              onChange={(e) => setInstagramUrl(e.target.value)}
+              placeholder="https://www.instagram.com/..."
+              className="w-full rounded-xl border border-white/15 bg-black/50 px-3 py-2.5 text-xs text-white outline-none focus:border-[#FFD54A]"
+            />
+          </div>
+
+          <div className="space-y-1">
+            <label className="block text-[11px] font-medium text-zinc-400">
+              Instagram Handle
+            </label>
+            <input
+              type="text"
+              value={instagramHandle}
+              onChange={(e) => setInstagramHandle(e.target.value)}
+              placeholder="@the_lenka_8116"
+              className="w-full rounded-xl border border-white/15 bg-black/50 px-3 py-2.5 text-xs text-white outline-none focus:border-[#FFD54A]"
+            />
+          </div>
+
+          <div className="space-y-1">
+            <label className="block text-[11px] font-medium text-zinc-400">
+              YouTube URL
+            </label>
+            <input
+              type="url"
+              value={youtubeUrl}
+              onChange={(e) => setYoutubeUrl(e.target.value)}
+              placeholder="https://www.youtube.com/..."
+              className="w-full rounded-xl border border-white/15 bg-black/50 px-3 py-2.5 text-xs text-white outline-none focus:border-[#FFD54A]"
+            />
+          </div>
+
+          <div className="space-y-1">
+            <label className="block text-[11px] font-medium text-zinc-400">
+              Facebook URL
+            </label>
+            <input
+              type="url"
+              value={facebookUrl}
+              onChange={(e) => setFacebookUrl(e.target.value)}
+              placeholder="https://www.facebook.com/..."
+              className="w-full rounded-xl border border-white/15 bg-black/50 px-3 py-2.5 text-xs text-white outline-none focus:border-[#FFD54A]"
+            />
+          </div>
+        </div>
+
+        <div className="mt-4 flex justify-end">
+          <button
+            type="submit"
+            disabled={socialSaving}
+            className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-[#FFD54A] px-5 py-2.5 text-xs font-bold text-black transition hover:bg-[#ffdf70] disabled:opacity-50"
+          >
+            {socialSaving ? "Saving..." : "Save & Sync Live"}
+          </button>
+        </div>
+      </form>
+
+      <div className="grid gap-8 lg:grid-cols-12">
       <form
         onSubmit={handleSaveAd}
         className="space-y-4 rounded-2xl border border-white/10 bg-zinc-900/80 p-6 lg:col-span-5"
@@ -369,6 +527,7 @@ export const AdsManager = () => {
             </div>
           );
         })}
+      </div>
       </div>
     </div>
   );
