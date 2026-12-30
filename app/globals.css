@@ -94,6 +94,35 @@ body {
   box-shadow: 0 12px 28px rgba(43, 11, 61, 0.55), inset 0 1px 0 rgba(248, 246, 250, 0.08);
 }
 
+/* Subtle dark-plum skeleton shimmer for storefront loading states */
+@keyframes lenka-skeleton-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.skeleton-plum {
+  background-color: #241624;
+  background-image: linear-gradient(
+    90deg,
+    rgba(36, 22, 36, 0.92) 0%,
+    rgba(71, 40, 71, 0.52) 45%,
+    rgba(46, 26, 46, 0.95) 60%,
+    rgba(36, 22, 36, 0.92) 100%
+  );
+  background-size: 220% 100%;
+  animation: lenka-skeleton-shimmer 1.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton-plum {
+    animation: none;
+  }
+}
+
 /*
 From Uiverse.io by fthisilak - https://uiverse.io/fthisilak/bitter-termite-36
 MIT License, Copyright (c) fthisilak (Apollo Palette)

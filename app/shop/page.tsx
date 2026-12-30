@@ -73,7 +73,7 @@ interface RawCategoryDoc {
 }
 
 type BudgetKey = "all" | "under499" | "500to1499" | "1500plus" | "wishlist";
-type SortKey = "featured" | "price-asc" | "price-desc";
+type SortKey = "featured" | "price-asc" | "price-desc" | "discount-desc";
 
 export default function ShopPage() {
   const { addItem } = useCart();
@@ -309,6 +309,15 @@ export default function ShopPage() {
           return Number(a.price || 0) - Number(b.price || 0);
         if (sortBy === "price-desc")
           return Number(b.price || 0) - Number(a.price || 0);
+        if (sortBy === "discount-desc") {
+          const aMrp = Number(a.mrp || 0);
+          const aPrice = Number(a.price || 0);
+          const bMrp = Number(b.mrp || 0);
+          const bPrice = Number(b.price || 0);
+          const aDisc = aMrp > aPrice ? (aMrp - aPrice) / aMrp : 0;
+          const bDisc = bMrp > bPrice ? (bMrp - bPrice) / bMrp : 0;
+          return bDisc - aDisc;
+        }
         return 0;
       });
   }, [
@@ -487,35 +496,64 @@ export default function ShopPage() {
             </button>
           </div>
 
-          <div className="inline-flex items-center gap-1.5 rounded-full border border-[#472847] bg-[#2E1A2E] px-3 py-1 text-[11px] font-semibold text-[#D8CEE0]">
-            <SlidersHorizontal className="h-3 w-3 text-[#C4B8CC]" />
-            <select
-              aria-label="Sort products"
-              value={sortBy}
-              onChange={(e) => setSortBy(e.target.value as SortKey)}
-              className="cursor-pointer bg-transparent text-[#F8F6FA] focus:outline-none"
-            >
-              <option value="featured" className="bg-[#101316]">
-                Sort: Featured
-              </option>
-              <option value="price-asc" className="bg-[#101316]">
-                Price: Low to High
-              </option>
-              <option value="price-desc" className="bg-[#101316]">
-                Price: High to Low
-              </option>
-            </select>
+          <div className="flex shrink-0 items-center gap-2">
+            {!loading && (
+              <span className="hidden text-[11px] font-medium tabular-nums text-[#C4B8CC] sm:inline">
+                {filteredProducts.length}{" "}
+                {filteredProducts.length === 1 ? "item" : "items"}
+              </span>
+            )}
+            <div className="inline-flex items-center gap-1.5 rounded-full border border-[#472847] bg-[#241624] px-3 py-1.5 text-[11px] font-semibold text-[#C4B8CC] transition focus-within:border-[#C4B8CC]">
+              <SlidersHorizontal className="h-3 w-3 shrink-0 text-[#C4B8CC]" />
+              <select
+                aria-label="Sort products"
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value as SortKey)}
+                className="cursor-pointer bg-transparent pr-1 text-[#F8F6FA] focus:outline-none"
+              >
+                <option value="featured" className="bg-[#101316] text-[#F8F6FA]">
+                  Sort: Featured
+                </option>
+                <option value="price-asc" className="bg-[#101316] text-[#F8F6FA]">
+                  Price: Low to High
+                </option>
+                <option value="price-desc" className="bg-[#101316] text-[#F8F6FA]">
+                  Price: High to Low
+                </option>
+                <option
+                  value="discount-desc"
+                  className="bg-[#101316] text-[#F8F6FA]"
+                >
+                  Biggest Discount
+                </option>
+              </select>
+            </div>
           </div>
         </div>
 
         {/* All Products Grid */}
         {loading ? (
-          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
-            {[1, 2, 3, 4, 5, 6].map((n) => (
+          <div
+            aria-label="Loading products"
+            aria-busy="true"
+            className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 md:grid-cols-4 lg:grid-cols-5"
+          >
+            {Array.from({ length: 10 }, (_, idx) => (
               <div
-                key={n}
-                className="h-52 animate-pulse rounded-xl border border-[#472847] bg-[#2E1A2E]"
-              />
+                key={idx}
+                className="flex flex-col justify-between rounded-xl border border-[#472847] bg-[#2E1A2E] p-2 sm:p-2.5"
+              >
+                <div>
+                  <div className="skeleton-plum aspect-[4/3] w-full rounded-lg border border-[#472847]/60" />
+                  <div className="skeleton-plum mt-2 h-3 w-4/5 rounded" />
+                  <div className="skeleton-plum mt-1.5 h-3 w-3/5 rounded" />
+                  <div className="mt-2 flex items-baseline gap-1.5">
+                    <div className="skeleton-plum h-4 w-14 rounded" />
+                    <div className="skeleton-plum h-3 w-10 rounded" />
+                  </div>
+                </div>
+                <div className="skeleton-plum mt-2 h-7 w-full rounded-lg" />
+              </div>
             ))}
           </div>
         ) : filteredProducts.length === 0 ? (
@@ -551,7 +589,7 @@ export default function ShopPage() {
                         />
                       </Link>
                       {discountPct > 0 && (
-                        <span className="pointer-events-none absolute left-1.5 top-1.5 rounded-full bg-[#2B0B3D]/95 px-1.5 py-0.5 text-[9px] font-bold text-[#F8F6FA]">
+                        <span className="pointer-events-none absolute left-1.5 top-1.5 rounded-full bg-[#2B0B3D]/95 px-1.5 py-0.5 text-[9px] font-bold tabular-nums text-[#F8F6FA]">
                           {discountPct}% OFF
                         </span>
                       )}
@@ -594,11 +632,11 @@ export default function ShopPage() {
                     </Link>
 
                     <div className="mt-1 flex flex-wrap items-baseline gap-1.5">
-                      <span className="text-xs font-extrabold text-[#F8F6FA] sm:text-sm">
+                      <span className="text-xs font-extrabold tabular-nums text-[#F8F6FA] sm:text-sm">
                         ₹{price.toLocaleString("en-IN")}
                       </span>
                       {mrp > price && (
-                        <span className="text-[10px] text-[#C4B8CC]/70 line-through">
+                        <span className="text-[10px] tabular-nums text-[#C4B8CC]/70 line-through">
                           ₹{mrp.toLocaleString("en-IN")}
                         </span>
                       )}

@@ -15,11 +15,12 @@ import {
   LayoutGrid,
   Search,
   ShoppingBag,
+  SlidersHorizontal,
   Star,
   User as UserIcon,
 } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useCart } from "@/components/cart/CartProvider";
 import { ProductReviewsModal } from "@/components/product/ProductReviewsModal";
 import { ProductViewer3D } from "@/components/product/ProductViewer3D";
@@ -56,6 +57,8 @@ interface CategoryStorefrontProps {
   accent?: string;
 }
 
+type SortKey = "featured" | "price-asc" | "price-desc" | "discount-desc";
+
 const CACHE_TTL_MS = 2 * 60 * 1000;
 
 export const CategoryStorefront = ({
@@ -71,6 +74,7 @@ export const CategoryStorefront = ({
   const [loading, setLoading] = useState(true);
   const [isHidden, setIsHidden] = useState(false);
   const [selectedSub, setSelectedSub] = useState<string>("all");
+  const [sortBy, setSortBy] = useState<SortKey>("featured");
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedVariants, setSelectedVariants] = useState<Record<string, string>>({});
   const [customerUid, setCustomerUid] = useState<string | null>(null);
@@ -176,18 +180,37 @@ export const CategoryStorefront = ({
     };
   }, [activeCategory]);
 
-  const filtered = products.filter((p) => {
-    const matchesSub =
-      selectedSub === "all" || p.subcategory === selectedSub;
-    if (!matchesSub) return false;
-
+  const filtered = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
-    if (!q) return true;
-    return (
-      p.name.toLowerCase().includes(q) ||
-      (p.tagline || "").toLowerCase().includes(q)
-    );
-  });
+    return products
+      .filter((p) => {
+        const matchesSub =
+          selectedSub === "all" || p.subcategory === selectedSub;
+        if (!matchesSub) return false;
+
+        if (!q) return true;
+        return (
+          p.name.toLowerCase().includes(q) ||
+          (p.tagline || "").toLowerCase().includes(q)
+        );
+      })
+      .sort((a, b) => {
+        if (sortBy === "price-asc")
+          return Number(a.price || 0) - Number(b.price || 0);
+        if (sortBy === "price-desc")
+          return Number(b.price || 0) - Number(a.price || 0);
+        if (sortBy === "discount-desc") {
+          const aMrp = Number(a.mrp || 0);
+          const aPrice = Number(a.price || 0);
+          const bMrp = Number(b.mrp || 0);
+          const bPrice = Number(b.price || 0);
+          const aDisc = aMrp > aPrice ? (aMrp - aPrice) / aMrp : 0;
+          const bDisc = bMrp > bPrice ? (bMrp - bPrice) / bMrp : 0;
+          return bDisc - aDisc;
+        }
+        return 0;
+      });
+  }, [products, selectedSub, searchTerm, sortBy]);
 
   const handleAdd = (p: StoreProduct) => {
     const hasVariants = Array.isArray(p.variants) && p.variants.length > 0;
@@ -351,13 +374,70 @@ export const CategoryStorefront = ({
           )}
 
           <div className={subList.length > 0 ? "min-w-0 lg:col-span-9" : "min-w-0 lg:col-span-12"}>
+            {/* Compact Sort Bar */}
+            <div className="mb-3 flex items-center justify-between gap-2 sm:mb-4">
+              <p className="text-[11px] font-medium tabular-nums text-[#C4B8CC] sm:text-xs">
+                {loading
+                  ? "Loading collection..."
+                  : `${filtered.length} ${
+                      filtered.length === 1 ? "product" : "products"
+                    }`}
+              </p>
+
+              <div className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[#472847] bg-[#241624] px-3 py-1.5 text-[11px] font-semibold text-[#C4B8CC] transition focus-within:border-[#C4B8CC]">
+                <SlidersHorizontal className="h-3 w-3 shrink-0 text-[#C4B8CC]" />
+                <select
+                  aria-label="Sort products"
+                  value={sortBy}
+                  onChange={(e) => setSortBy(e.target.value as SortKey)}
+                  className="cursor-pointer bg-transparent pr-1 text-[#F8F6FA] focus:outline-none"
+                >
+                  <option value="featured" className="bg-[#101316] text-[#F8F6FA]">
+                    Sort: Featured
+                  </option>
+                  <option value="price-asc" className="bg-[#101316] text-[#F8F6FA]">
+                    Price: Low to High
+                  </option>
+                  <option value="price-desc" className="bg-[#101316] text-[#F8F6FA]">
+                    Price: High to Low
+                  </option>
+                  <option
+                    value="discount-desc"
+                    className="bg-[#101316] text-[#F8F6FA]"
+                  >
+                    Biggest Discount
+                  </option>
+                </select>
+              </div>
+            </div>
+
             {loading ? (
-              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-4 xl:grid-cols-4">
-                {[1, 2, 3, 4].map((n) => (
+              <div
+                aria-label="Loading products"
+                aria-busy="true"
+                className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-4 xl:grid-cols-4"
+              >
+                {Array.from({ length: 8 }, (_, idx) => (
                   <div
-                    key={n}
-                    className="h-60 animate-pulse rounded-xl border border-[#472847] bg-[#2E1A2E] sm:h-72 sm:rounded-2xl"
-                  />
+                    key={idx}
+                    className="flex flex-col justify-between rounded-xl border-2 border-[#472847] bg-[#2E1A2E] p-2.5 sm:rounded-2xl sm:p-3.5"
+                  >
+                    <div>
+                      <div className="skeleton-plum aspect-square w-full rounded-lg border border-[#472847]/60 sm:aspect-[4/3] sm:rounded-xl" />
+                      <div className="skeleton-plum mt-2.5 h-3.5 w-4/5 rounded sm:mt-3" />
+                      <div className="skeleton-plum mt-1.5 h-3 w-3/5 rounded" />
+                      <div className="mt-2.5 flex items-center justify-between gap-2">
+                        <div className="flex items-baseline gap-1.5">
+                          <div className="skeleton-plum h-4 w-16 rounded" />
+                          <div className="skeleton-plum h-3 w-10 rounded" />
+                        </div>
+                        <div className="skeleton-plum h-5 w-14 rounded-full" />
+                      </div>
+                    </div>
+                    <div className="mt-2.5 space-y-1.5 sm:mt-3">
+                      <div className="skeleton-plum h-7 w-full rounded-full sm:h-8" />
+                    </div>
+                  </div>
                 ))}
               </div>
             ) : filtered.length === 0 ? (
@@ -421,16 +501,16 @@ export const CategoryStorefront = ({
 
                         <div className="mt-2 flex flex-wrap items-center justify-between gap-1">
                           <div className="flex flex-wrap items-baseline gap-1.5">
-                            <span className="text-sm font-bold text-[#F8F6FA] sm:text-base">
+                            <span className="text-sm font-bold tabular-nums text-[#F8F6FA] sm:text-base">
                               ₹{Number(p.price).toLocaleString("en-IN")}
                             </span>
                             {p.mrp > p.price && (
-                              <span className="text-[10px] text-[#C4B8CC]/55 line-through sm:text-xs">
+                              <span className="text-[10px] tabular-nums text-[#C4B8CC]/55 line-through sm:text-xs">
                                 ₹{Number(p.mrp).toLocaleString("en-IN")}
                               </span>
                             )}
                             {discountPct > 0 && (
-                              <span className="text-[10px] font-bold text-emerald-400">
+                              <span className="text-[10px] font-bold tabular-nums text-[#10B981]">
                                 {discountPct}% off
                               </span>
                             )}

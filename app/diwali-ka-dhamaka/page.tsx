@@ -247,16 +247,16 @@ export default function DiwaliKaDhamakaPage() {
                   )}
 
                   <div className="mt-2 flex flex-wrap items-baseline gap-1.5">
-                    <span className="text-sm font-bold text-[#F8F6FA] sm:text-base">
+                    <span className="text-sm font-bold tabular-nums text-[#F8F6FA] sm:text-base">
                       ₹{combo.price.toLocaleString("en-IN")}
                     </span>
                     {combo.mrp > combo.price && (
-                      <span className="text-[10px] text-[#C4B8CC]/55 line-through sm:text-xs">
+                      <span className="text-[10px] tabular-nums text-[#C4B8CC]/55 line-through sm:text-xs">
                         ₹{combo.mrp.toLocaleString("en-IN")}
                       </span>
                     )}
                     {discountPct > 0 && (
-                      <span className="text-[10px] font-bold text-emerald-400">
+                      <span className="text-[10px] font-bold tabular-nums text-[#10B981]">
                         {discountPct}% off
                       </span>
                     )}

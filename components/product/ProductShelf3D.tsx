@@ -247,7 +247,7 @@ export const ProductShelf3D = () => {
                         <h3 className="mt-0.5 line-clamp-2 text-xs font-bold leading-snug text-[#F8F6FA] sm:text-sm">
                           {book.name}
                         </h3>
-                        <p className="mt-1 text-xs font-bold text-[#F8F6FA]">
+                        <p className="mt-1 text-xs font-bold tabular-nums text-[#F8F6FA]">
                           ₹{Number(book.price || 0).toLocaleString("en-IN")}
                         </p>
                       </div>
@@ -386,11 +386,11 @@ export const ProductShelf3D = () => {
                   )}
 
                   <div className="mt-4 flex items-baseline gap-2 border-y border-[#472847] py-3">
-                    <span className="text-2xl font-bold text-[#F8F6FA]">
+                    <span className="text-2xl font-bold tabular-nums text-[#F8F6FA]">
                       ₹{Number(activeBook.price || 0).toLocaleString("en-IN")}
                     </span>
                     {activeBook.mrp && activeBook.mrp > activeBook.price && (
-                      <span className="text-xs text-[#C4B8CC]/60 line-through">
+                      <span className="text-xs tabular-nums text-[#C4B8CC]/60 line-through">
                         ₹{Number(activeBook.mrp).toLocaleString("en-IN")}
                       </span>
                     )}

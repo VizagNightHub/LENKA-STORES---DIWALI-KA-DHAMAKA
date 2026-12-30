@@ -175,7 +175,7 @@ export function ProductQuickViewModal({
                     className="h-full w-full object-cover"
                   />
                   {discountPct > 0 && (
-                    <span className="absolute left-2.5 top-2.5 rounded-full bg-[#2B0B3D]/95 px-2.5 py-0.5 text-[10px] font-bold text-[#F8F6FA]">
+                    <span className="absolute left-2.5 top-2.5 rounded-full bg-[#2B0B3D]/95 px-2.5 py-0.5 text-[10px] font-bold tabular-nums text-[#F8F6FA]">
                       {discountPct}% OFF
                     </span>
                   )}
@@ -220,16 +220,16 @@ export function ProductQuickViewModal({
                   </div>
 
                   <div className="flex flex-wrap items-baseline gap-2">
-                    <span className="text-xl font-extrabold text-[#F8F6FA] sm:text-2xl">
+                    <span className="text-xl font-extrabold tabular-nums text-[#F8F6FA] sm:text-2xl">
                       ₹{price.toLocaleString("en-IN")}
                     </span>
                     {mrp > price && (
-                      <span className="text-xs text-[#C4B8CC]/65 line-through">
+                      <span className="text-xs tabular-nums text-[#C4B8CC]/65 line-through">
                         ₹{mrp.toLocaleString("en-IN")}
                       </span>
                     )}
                     {discountPct > 0 && (
-                      <span className="text-xs font-bold text-emerald-400">
+                      <span className="text-xs font-bold tabular-nums text-[#10B981]">
                         Save ₹{(mrp - price).toLocaleString("en-IN")}
                       </span>
                     )}

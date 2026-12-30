@@ -411,7 +411,7 @@ export default function ProductDetailPage() {
   };
 
   return (
-    <main className="min-h-screen w-full overflow-x-hidden bg-[#101316] pb-28 text-[#F8F6FA] md:pb-12">
+    <main className="min-h-screen w-full overflow-x-hidden bg-[#101316] pb-32 text-[#F8F6FA] md:pb-12">
       <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-8 sm:py-8">
         {/* Top Navigation */}
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
@@ -481,7 +481,7 @@ export default function ProductDetailPage() {
                   <button
                     type="button"
                     onClick={() => setReviewsModalMode("browse")}
-                    className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-[#472847] bg-[#101316] px-2.5 py-1 text-xs font-bold text-[#F8F6FA]"
+                    className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-[#472847] bg-[#101316] px-2.5 py-1 text-xs font-bold tabular-nums text-[#F8F6FA]"
                   >
                     <Star className="h-3.5 w-3.5 fill-[#F5B731] text-[#F5B731]" />
                     {avgRating} ({reviews.length})
@@ -501,16 +501,16 @@ export default function ProductDetailPage() {
 
               {/* Live Price Display (Updates instantly when Colour or Size changes) */}
               <div className="mt-4 flex flex-wrap items-baseline gap-3 border-y border-[#472847] py-4">
-                <span className="text-3xl font-bold text-[#F8F6FA]">
+                <span className="text-3xl font-bold tabular-nums text-[#F8F6FA]">
                   ₹{price.toLocaleString("en-IN")}
                 </span>
                 {mrp > price && (
-                  <span className="text-sm text-[#C4B8CC]/55 line-through">
+                  <span className="text-sm tabular-nums text-[#C4B8CC]/55 line-through">
                     ₹{mrp.toLocaleString("en-IN")}
                   </span>
                 )}
                 {discountPct > 0 && (
-                  <span className="rounded-full border border-[#472847] bg-[#2B0B3D] px-2.5 py-0.5 text-xs font-bold text-emerald-400">
+                  <span className="rounded-full border border-[#472847] bg-[#2B0B3D] px-2.5 py-0.5 text-xs font-bold tabular-nums text-[#10B981]">
                     Save {discountPct}%
                   </span>
                 )}
@@ -684,7 +684,7 @@ export default function ProductDetailPage() {
                   className="btn-shimmer inline-flex w-full flex-1 cursor-pointer items-center justify-center gap-2 rounded-full border-2 border-[#472847] bg-[#101316] px-4 py-3 text-sm font-bold text-[#F8F6FA] transition hover:border-[#C4B8CC] disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   <ShoppingBag className="h-4 w-4 shrink-0" />
-                  <span className="truncate">
+                  <span className="truncate tabular-nums">
                     {isOutOfStock
                       ? "Out of Stock"
                       : `Add to Cart · ₹${price.toLocaleString("en-IN")}`}
@@ -924,6 +924,59 @@ export default function ProductDetailPage() {
             </button>
           )}
         </section>
+      </div>
+
+      {/* Sticky Mobile Add-to-Cart / Buy Now Bar */}
+      <div
+        className="fixed inset-x-0 bottom-0 z-40 border-t border-[#472847] bg-[#101316]/95 px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-2.5 shadow-[0_-10px_28px_rgba(0,0,0,0.55)] backdrop-blur-xl md:hidden"
+        role="region"
+        aria-label="Quick purchase actions"
+      >
+        <div className="mx-auto flex max-w-lg items-center justify-between gap-3">
+          <div className="min-w-0 shrink-0">
+            <p className="text-lg font-bold leading-none tabular-nums text-[#F8F6FA]">
+              ₹{price.toLocaleString("en-IN")}
+            </p>
+            {(mrp > price || discountPct > 0) && (
+              <div className="mt-1 flex items-center gap-1.5">
+                {mrp > price && (
+                  <span className="text-[11px] leading-none tabular-nums text-[#C4B8CC]/60 line-through">
+                    ₹{mrp.toLocaleString("en-IN")}
+                  </span>
+                )}
+                {discountPct > 0 && (
+                  <span className="rounded-full border border-[#472847] bg-[#241624] px-1.5 py-0.5 text-[10px] font-bold leading-none tabular-nums text-[#10B981]">
+                    {discountPct}% off
+                  </span>
+                )}
+              </div>
+            )}
+          </div>
+
+          <div className="flex flex-1 items-center justify-end gap-2">
+            <button
+              type="button"
+              disabled={isOutOfStock}
+              onClick={() => handleAdd(false)}
+              aria-label={isOutOfStock ? "Out of Stock" : "Add to Cart"}
+              className="btn-shimmer inline-flex h-11 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-[#472847] bg-[#241624] px-3.5 text-xs font-bold text-[#F8F6FA] transition hover:border-[#C4B8CC] active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <ShoppingBag className="h-4 w-4 shrink-0" />
+              <span>Add</span>
+            </button>
+            <button
+              type="button"
+              disabled={isOutOfStock}
+              onClick={() => handleAdd(true)}
+              className="btn-shimmer inline-flex h-11 flex-1 max-w-[168px] cursor-pointer items-center justify-center gap-1.5 rounded-full border border-[#472847] bg-[#2B0B3D] px-4 text-xs font-bold text-[#F8F6FA] transition hover:bg-[#3B1254] active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <Zap className="h-3.5 w-3.5 shrink-0" />
+              <span className="truncate">
+                {isOutOfStock ? "Out of Stock" : "Buy Now"}
+              </span>
+            </button>
+          </div>
+        </div>
       </div>
 
       {/* Half-Screen 3D Model Viewer Popup */}

@@ -161,7 +161,7 @@ export const RecentlyViewedStrip = () => {
             />
             <div className="min-w-0">
               <p className="truncate text-xs font-bold text-[#F8F6FA]">{item.name}</p>
-              <p className="text-xs font-semibold text-[#C4B8CC]">
+              <p className="text-xs font-semibold tabular-nums text-[#C4B8CC]">
                 ₹{Number(item.price || 0).toLocaleString("en-IN")}
               </p>
             </div>

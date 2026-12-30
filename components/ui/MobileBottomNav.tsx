@@ -10,8 +10,12 @@ export const MobileBottomNav = () => {
   const pathname = usePathname() || "/";
   const { openDrawer } = useCart();
 
-  // Hide on Admin pages and Checkout
-  if (pathname.startsWith("/lenka-ops-d27") || pathname.startsWith("/checkout")) {
+  // Hide on Admin pages, Checkout, and Product detail pages (uses sticky buy bar)
+  if (
+    pathname.startsWith("/lenka-ops-d27") ||
+    pathname.startsWith("/checkout") ||
+    pathname.startsWith("/product/")
+  ) {
     return null;
   }
 
