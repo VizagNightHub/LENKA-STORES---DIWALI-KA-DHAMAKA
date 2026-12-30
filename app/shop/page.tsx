@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
+import { MidPageAdBanner } from "@/components/ads/PromoBanner";
 import { useCart } from "@/components/cart/CartProvider";
 import { CategorySymbol } from "@/components/categories/CategoryGrid";
 import {
@@ -530,6 +531,9 @@ export default function ShopPage() {
             </div>
           </div>
         </div>
+
+        {/* Mid-Page Split Offer Banner (when live) */}
+        <MidPageAdBanner className="!max-w-none !px-0 !py-0" />
 
         {/* All Products Grid */}
         {loading ? (

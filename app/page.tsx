@@ -1,5 +1,5 @@
 import dynamic from "next/dynamic";
-import { PromoBanner } from "@/components/ads/PromoBanner";
+import { MidPageAdBanner, PromoBanner } from "@/components/ads/PromoBanner";
 import { PrismaHero } from "@/components/hero/PrismaHero";
 import { ProductShelf3D } from "@/components/product/ProductShelf3D";
 
@@ -18,6 +18,7 @@ export default function HomePage() {
       <PrismaHero />
       <PromoBanner />
       <ProductShelf3D />
+      <MidPageAdBanner />
       <CategoryGrid />
       <RecentlyViewedStrip />
     </main>

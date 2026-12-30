@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Space_Grotesk } from "next/font/google";
 import { VisitorTracker } from "@/components/analytics/VisitorTracker";
 import { SiteHealthTracker } from "@/components/analytics/SiteHealthTracker";
+import { StorefrontAdsProvider } from "@/components/ads/StorefrontAdsProvider";
 import { CartProvider } from "@/components/cart/CartProvider";
 import { CustomerCareWidget } from "@/components/support/CustomerCareWidget";
 import { ConditionalFooter } from "@/components/ui/ConditionalFooter";
@@ -159,10 +160,12 @@ export default function RootLayout({
         <VisitorTracker />
         <SiteHealthTracker />
         <CartProvider>
-          {children}
-          <ConditionalFooter />
-          <MobileBottomNav />
-          <CustomerCareWidget />
+          <StorefrontAdsProvider>
+            {children}
+            <ConditionalFooter />
+            <MobileBottomNav />
+            <CustomerCareWidget />
+          </StorefrontAdsProvider>
         </CartProvider>
       </body>
     </html>

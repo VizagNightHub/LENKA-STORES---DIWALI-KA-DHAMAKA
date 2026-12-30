@@ -2514,3 +2514,24 @@ MIT License, Copyright (c) vnuny (Diaa)
 .lenka-admin textarea::placeholder {
   color: var(--admin-muted);
 }
+
+/* Smooth horizontal marquee for Sticky Top Offer Bar / Ticker */
+@keyframes lenka-ad-marquee {
+  0% {
+    transform: translateX(0%);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.lenka-ad-marquee {
+  animation: lenka-ad-marquee 26s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lenka-ad-marquee {
+    animation: none;
+  }
+}
+

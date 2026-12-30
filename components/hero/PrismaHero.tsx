@@ -1,33 +1,42 @@
 "use client";
 
 import { onAuthStateChanged } from "firebase/auth";
-import { collection, doc, getDoc, getDocs, orderBy, query } from "firebase/firestore";
+import { doc, getDoc } from "firebase/firestore";
 import { motion } from "framer-motion";
-import { ChevronLeft, ChevronRight, User as UserIcon } from "lucide-react";
+import {
+  ArrowUpRight,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Copy,
+  Sparkles,
+  User as UserIcon,
+} from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import {
+  AdLink,
+  AdPicture,
+  useStorefrontAds,
+} from "@/components/ads/StorefrontAdsProvider";
 import { GlobalSearchBar } from "@/components/search/GlobalSearchBar";
 import { LenkaLogo } from "@/components/ui/LenkaLogo";
 import { ShareMenuButton } from "@/components/ui/ShareMenuButton";
+import { resolveAdHref, trackAdViewOncePerSession } from "@/lib/ads";
 import { auth, db } from "@/lib/firebase";
 import { WordsPullUp } from "./WordsPullUp";
 
-interface HeroBannerAd {
-  id: string;
-  format?: string;
-  title?: string;
-  subtitle?: string;
-  href?: string | null;
-  image?: string | null;
-  active?: boolean;
-}
-
 export const PrismaHero = () => {
-  const [banners, setBanners] = useState<HeroBannerAd[]>([]);
+  const { mounted, liveAds, copiedId, copyCoupon } = useStorefrontAds();
   const [slideIdx, setSlideIdx] = useState(0);
   const [profilePhoto, setProfilePhoto] = useState<string>("");
   const [profileName, setProfileName] = useState<string>("");
   const [loadVideo, setLoadVideo] = useState(false);
+
+  const banners = useMemo(
+    () => liveAds.filter((a) => a.format === "HERO_BANNER"),
+    [liveAds]
+  );
 
   useEffect(() => {
     const videoTimer = setTimeout(() => setLoadVideo(true), 900);
@@ -45,26 +54,7 @@ export const PrismaHero = () => {
       }
     });
 
-    let active = true;
-    const loadHeroBanners = async () => {
-      try {
-        const q = query(collection(db, "ads"), orderBy("createdAt", "desc"));
-        const snap = await getDocs(q);
-        const list = snap.docs
-          .map((d) => ({ id: d.id, ...(d.data() as Omit<HeroBannerAd, "id">) }))
-          .filter(
-            (a) =>
-              a.active !== false &&
-              (a.format === "HERO_BANNER" || a.format === "BANNER" || !a.format)
-          );
-        if (active) setBanners(list);
-      } catch {
-        // Ignore fetch errors
-      }
-    };
-    loadHeroBanners();
     return () => {
-      active = false;
       clearTimeout(videoTimer);
       unsubAuth();
     };
@@ -72,9 +62,19 @@ export const PrismaHero = () => {
 
   useEffect(() => {
     if (banners.length <= 1) return;
-    const t = setInterval(() => setSlideIdx((i) => (i + 1) % banners.length), 4000);
+    const t = setInterval(
+      () => setSlideIdx((i) => (i + 1) % banners.length),
+      4500
+    );
     return () => clearInterval(t);
   }, [banners.length]);
+
+  const currentBanner = banners[slideIdx % Math.max(1, banners.length)];
+
+  useEffect(() => {
+    if (!mounted || !currentBanner) return;
+    trackAdViewOncePerSession(currentBanner.id);
+  }, [mounted, currentBanner]);
 
   const scrollToCategories = () => {
     const el = document.getElementById("categories");
@@ -82,8 +82,6 @@ export const PrismaHero = () => {
       el.scrollIntoView({ behavior: "smooth", block: "start" });
     }
   };
-
-  const currentBanner = banners[slideIdx % Math.max(1, banners.length)];
 
   return (
     <section className="w-full bg-[#101316] p-2 sm:p-3">
@@ -170,16 +168,16 @@ export const PrismaHero = () => {
         </div>
       </div>
 
-      {/* P2: Front-End Main Banners */}
+      {/* P2: Front-End Main Hero Banners */}
       {currentBanner && (
-        <div className="relative mt-2.5 overflow-hidden rounded-2xl border-2 border-[#472847] bg-[#2E1A2E] shadow-[0_8px_28px_rgba(43,11,61,0.3)] md:mt-3 md:rounded-3xl">
+        <div className="relative mt-2.5 overflow-hidden rounded-2xl border border-[#472847] bg-[#241624] shadow-[0_12px_32px_rgba(0,0,0,0.45)] md:mt-3 md:rounded-3xl">
           <div className="grid items-center md:grid-cols-12">
             {currentBanner.image && (
-              <div className="relative h-44 w-full sm:h-56 md:col-span-5 md:h-64">
-                <img
-                  src={currentBanner.image}
+              <div className="relative h-44 w-full overflow-hidden bg-[#101316] sm:h-56 md:col-span-5 md:h-64">
+                <AdPicture
+                  desktopSrc={currentBanner.image}
+                  mobileSrc={currentBanner.mobileImage}
                   alt={currentBanner.title || "Featured Banner"}
-                  loading="lazy"
                   className="h-full w-full object-cover"
                 />
               </div>
@@ -191,31 +189,69 @@ export const PrismaHero = () => {
               }`}
             >
               <div>
+                {currentBanner.badge && (
+                  <span className="mb-2 inline-flex items-center gap-1 rounded-full border border-[#F5B731]/40 bg-[#F5B731]/15 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#F5B731]">
+                    <Sparkles className="h-2.5 w-2.5" />
+                    {currentBanner.badge}
+                  </span>
+                )}
                 {currentBanner.title && (
                   <h2 className="text-lg font-bold text-[#F8F6FA] sm:text-2xl">
                     {currentBanner.title}
                   </h2>
                 )}
                 {currentBanner.subtitle && (
-                  <p className="mt-1 text-xs leading-relaxed text-[#D8CEE0] sm:text-sm">
+                  <p className="mt-1 text-xs leading-relaxed text-[#C4B8CC] sm:text-sm">
                     {currentBanner.subtitle}
                   </p>
                 )}
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                {currentBanner.href ? (
-                  <Link
-                    href={currentBanner.href}
-                    className="inline-flex rounded-full border border-[#472847] bg-[#2B0B3D] px-5 py-2 text-xs font-bold text-[#F8F6FA] transition hover:bg-[#3B1254]"
-                  >
-                    Explore Offer →
-                  </Link>
-                ) : (
-                  <span className="text-[11px] font-semibold uppercase tracking-widest text-[#D8CEE0]">
-                    LENKA STORES FEATURED
-                  </span>
-                )}
+                <div className="flex flex-wrap items-center gap-2">
+                  {(() => {
+                    const href = resolveAdHref(currentBanner);
+                    if (!href) {
+                      return (
+                        <span className="text-[11px] font-semibold uppercase tracking-widest text-[#C4B8CC]">
+                          LENKA STORES FEATURED
+                        </span>
+                      );
+                    }
+                    return (
+                      <AdLink
+                        ad={currentBanner}
+                        href={href}
+                        className="inline-flex items-center gap-1.5 rounded-full bg-[#F5B731] px-5 py-2 text-xs font-bold text-[#101316] transition hover:brightness-110"
+                      >
+                        {currentBanner.ctaLabel || "Explore Offer"}
+                        <ArrowUpRight className="h-3.5 w-3.5" />
+                      </AdLink>
+                    );
+                  })()}
+
+                  {currentBanner.couponCode && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        copyCoupon(currentBanner.id, currentBanner.couponCode!)
+                      }
+                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[#F5B731]/50 bg-[#101316] px-3.5 py-2 font-mono text-xs font-bold text-[#F5B731] transition hover:bg-[#2E1A2E]"
+                    >
+                      {copiedId === currentBanner.id ? (
+                        <>
+                          <Check className="h-3.5 w-3.5 text-[#10B981]" />
+                          <span className="text-[#10B981]">Copied!</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="h-3.5 w-3.5" />
+                          {currentBanner.couponCode}
+                        </>
+                      )}
+                    </button>
+                  )}
+                </div>
 
                 {banners.length > 1 && (
                   <div className="flex items-center gap-2">
@@ -228,8 +264,8 @@ export const PrismaHero = () => {
                           onClick={() => setSlideIdx(i)}
                           className={`h-1.5 cursor-pointer rounded-full transition-all ${
                             i === slideIdx % banners.length
-                              ? "w-5 bg-[#F8F6FA]"
-                              : "w-1.5 bg-[#101316]/70"
+                              ? "w-5 bg-[#F5B731]"
+                              : "w-1.5 bg-[#101316]/80"
                           }`}
                         />
                       ))}
@@ -238,9 +274,11 @@ export const PrismaHero = () => {
                       type="button"
                       aria-label="Previous banner"
                       onClick={() =>
-                        setSlideIdx((i) => (i - 1 + banners.length) % banners.length)
+                        setSlideIdx(
+                          (i) => (i - 1 + banners.length) % banners.length
+                        )
                       }
-                      className="cursor-pointer rounded-full border border-[#472847] bg-[#101316]/70 p-1 text-[#D8CEE0] hover:border-[#2B0B3D] hover:text-[#F8F6FA]"
+                      className="cursor-pointer rounded-full border border-[#472847] bg-[#101316]/80 p-1 text-[#C4B8CC] transition hover:border-[#F5B731] hover:text-[#F8F6FA]"
                     >
                       <ChevronLeft className="h-3.5 w-3.5" />
                     </button>
@@ -250,7 +288,7 @@ export const PrismaHero = () => {
                       onClick={() =>
                         setSlideIdx((i) => (i + 1) % banners.length)
                       }
-                      className="cursor-pointer rounded-full border border-[#472847] bg-[#101316]/70 p-1 text-[#D8CEE0] hover:border-[#2B0B3D] hover:text-[#F8F6FA]"
+                      className="cursor-pointer rounded-full border border-[#472847] bg-[#101316]/80 p-1 text-[#C4B8CC] transition hover:border-[#F5B731] hover:text-[#F8F6FA]"
                     >
                       <ChevronRight className="h-3.5 w-3.5" />
                     </button>
