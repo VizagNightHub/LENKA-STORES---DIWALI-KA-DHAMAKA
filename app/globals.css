@@ -2427,19 +2427,19 @@ MIT License, Copyright (c) vnuny (Diaa)
   flex-shrink: 0;
 }
 
-/* Letter-by-letter Build Animation */
+/* Letter-by-letter Build Animation (AdminWelcome only) */
 @keyframes lenka-letter-build {
   0% {
     opacity: 0;
     transform: translateY(22px) scale(0.72) rotateX(60deg);
     filter: blur(8px);
-    color: #c084fc;
+    color: #71717A;
   }
   60% {
     opacity: 1;
     transform: translateY(-2px) scale(1.05) rotateX(0deg);
     filter: blur(0px);
-    color: #f3e8ff;
+    color: #52525B;
   }
   100% {
     opacity: 1;
@@ -2455,94 +2455,62 @@ MIT License, Copyright (c) vnuny (Diaa)
   will-change: transform, opacity, filter;
 }
 /* =========================================================
-   LENKA ADMIN — DAYLIGHT SLATE (LIGHT) & MATTE CHARCOAL (DARK)
+   LENKA ADMIN — CLASSIC CRISP WHITE & BLACK (OPTION 1)
    Scoped strictly to .lenka-admin so storefront is untouched
    ========================================================= */
 
 .lenka-admin,
-.lenka-admin-light {
-  --admin-bg: #f8fafc;
-  --admin-surface: #ffffff;
-  --admin-surface-2: #f1f5f9;
-  --admin-border: #e2e8f0;
-  --admin-border-strong: #cbd5e1;
-  --admin-text: #0f172a;
-  --admin-muted: #64748b;
-  --admin-accent: #0f172a;
-  --admin-accent-text: #ffffff;
-  --admin-success-bg: #ecfdf5;
-  --admin-success-text: #047857;
-  --admin-success-border: #a7f3d0;
-  --admin-warning-bg: #fffbeb;
-  --admin-warning-text: #b45309;
-  --admin-warning-border: #fde68a;
-  --admin-danger-bg: #fef2f2;
-  --admin-danger-text: #b91c1c;
-  --admin-danger-border: #fecaca;
-
-  background-color: var(--admin-bg);
-  color: var(--admin-text);
-  min-height: 100vh;
-}
-
+.lenka-admin-light,
 .lenka-admin-dark {
-  --admin-bg: #0b0d11;
-  --admin-surface: #14181f;
-  --admin-surface-2: #1c222d;
-  --admin-border: #262e3d;
-  --admin-border-strong: #334155;
-  --admin-text: #f1f5f9;
-  --admin-muted: #94a3b8;
-  --admin-accent: #f8fafc;
-  --admin-accent-text: #0f172a;
-  --admin-success-bg: rgba(16, 185, 129, 0.14);
-  --admin-success-text: #34d399;
-  --admin-success-border: rgba(16, 185, 129, 0.3);
-  --admin-warning-bg: rgba(245, 158, 11, 0.14);
-  --admin-warning-text: #fbbf24;
-  --admin-warning-border: rgba(245, 158, 11, 0.3);
-  --admin-danger-bg: rgba(239, 68, 68, 0.14);
-  --admin-danger-text: #f87171;
-  --admin-danger-border: rgba(239, 68, 68, 0.3);
+  --admin-bg: #F7F7F8;
+  --admin-surface: #FFFFFF;
+  --admin-surface-2: #F4F4F5;
+  --admin-border: #E5E5E7;
+  --admin-border-strong: #D4D4D8;
+  --admin-text: #111111;
+  --admin-text-secondary: #52525B;
+  --admin-muted: #71717A;
+  --admin-accent: #111111;
+  --admin-accent-hover: #27272A;
+  --admin-accent-text: #FFFFFF;
+  --admin-success: #16A34A;
+  --admin-success-bg: #ECFDF5;
+  --admin-success-text: #15803D;
+  --admin-success-border: #BBF7D0;
+  --admin-warning: #D97706;
+  --admin-warning-bg: #FFFBEB;
+  --admin-warning-text: #B45309;
+  --admin-warning-border: #FDE68A;
+  --admin-danger: #DC2626;
+  --admin-danger-bg: #FEF2F2;
+  --admin-danger-text: #B91C1C;
+  --admin-danger-border: #FECACA;
 
   background-color: var(--admin-bg);
   color: var(--admin-text);
   min-height: 100vh;
 }
 
-/* Uniform surface normalization for legacy dark cards inside Light Mode
-   (removes purple/dark-gray mismatch without painting blank overlay holes) */
-.lenka-admin-light .magic-bento-card {
+/* Uniform crisp white card normalization inside Admin */
+.lenka-admin .magic-bento-card,
+.lenka-admin .magic-bento__card {
   background: var(--admin-surface) !important;
-  border-color: var(--admin-border) !important;
+  border: 1px solid var(--admin-border) !important;
   color: var(--admin-text) !important;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04) !important;
+  box-shadow: 0 1px 2px rgba(17, 17, 17, 0.04) !important;
 }
 
-.lenka-admin-dark .magic-bento-card {
-  background: var(--admin-surface) !important;
-  border-color: var(--admin-border) !important;
-  color: var(--admin-text) !important;
-}
-
-/* Clean form inputs in both themes */
-.lenka-admin input,
+/* Clean subtle inputs across Admin */
+.lenka-admin input:not([type="checkbox"]):not([type="radio"]):not([type="color"]),
 .lenka-admin select,
 .lenka-admin textarea {
-  border-color: var(--admin-border);
+  background-color: var(--admin-surface-2);
+  border-color: var(--admin-border-strong);
+  color: var(--admin-text);
   border-radius: 0.625rem;
 }
 
-.lenka-admin-light input,
-.lenka-admin-light select,
-.lenka-admin-light textarea {
-  background-color: var(--admin-surface);
-  color: var(--admin-text);
-}
-
-.lenka-admin-dark input,
-.lenka-admin-dark select,
-.lenka-admin-dark textarea {
-  background-color: var(--admin-surface-2);
-  color: var(--admin-text);
+.lenka-admin input::placeholder,
+.lenka-admin textarea::placeholder {
+  color: var(--admin-muted);
 }

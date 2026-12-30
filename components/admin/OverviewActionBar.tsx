@@ -55,7 +55,7 @@ export function OverviewActionBar({
             <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--admin-muted)]">
               Period Snapshot ({RANGE_OPTIONS.find((r) => r.id === dateRange)?.label})
             </p>
-            <p className="text-sm font-bold text-[var(--admin-text)]">
+            <p className="text-sm font-bold tabular-nums text-[#111111]">
               ₹{filteredRevenue.toLocaleString("en-IN")}{" "}
               <span className="text-xs font-medium text-[var(--admin-muted)]">
                 · {filteredOrdersCount} orders
@@ -72,10 +72,10 @@ export function OverviewActionBar({
                 key={opt.id}
                 type="button"
                 onClick={() => onDateRangeChange(opt.id)}
-                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                className={`cursor-pointer rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                   active
-                    ? "bg-[var(--admin-accent)] text-[var(--admin-accent-text)] shadow-sm"
-                    : "text-[var(--admin-muted)] hover:text-[var(--admin-text)]"
+                    ? "bg-[#111111] text-[#FFFFFF] hover:bg-[#27272A]"
+                    : "text-[#52525B] hover:text-[#111111]"
                 }`}
               >
                 {opt.label}

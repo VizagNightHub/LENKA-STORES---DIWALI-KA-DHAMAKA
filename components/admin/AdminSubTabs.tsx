@@ -28,19 +28,19 @@ export function AdminSubTabs<T extends string>({
             key={item.id}
             type="button"
             onClick={() => onChange(item.id)}
-            className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold transition-all ${
+            className={`inline-flex cursor-pointer items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold transition-all ${
               isActive
-                ? "bg-[var(--admin-accent)] text-[var(--admin-accent-text)] shadow-sm"
-                : "text-[var(--admin-muted)] hover:bg-[var(--admin-surface)] hover:text-[var(--admin-text)]"
+                ? "bg-[#111111] text-[#FFFFFF] hover:bg-[#27272A]"
+                : "text-[#52525B] hover:bg-[var(--admin-surface)] hover:text-[#111111]"
             }`}
           >
             <span>{item.label}</span>
             {typeof item.badge === "number" && (
               <span
-                className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none ${
+                className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none tabular-nums ${
                   isActive
-                    ? "bg-white/20 text-[var(--admin-accent-text)]"
-                    : "bg-[var(--admin-surface)] text-[var(--admin-text)] border border-[var(--admin-border)]"
+                    ? "bg-white/20 text-[#FFFFFF]"
+                    : "border border-[var(--admin-border)] bg-[var(--admin-surface)] text-[#111111]"
                 }`}
               >
                 {item.badge}

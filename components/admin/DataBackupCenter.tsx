@@ -1503,19 +1503,19 @@ export function DataBackupCenter() {
   return (
     <div
       className="space-y-6"
-      style={{ color: "var(--admin-text, #F8F6FA)" }}
+      style={{ color: "var(--admin-text)" }}
     >
       {/* Health Banner */}
       <div
         className="rounded-2xl border p-5 flex flex-wrap items-center justify-between gap-4"
         style={{
-          background: "var(--admin-card, #1A101C)",
-          borderColor: "var(--admin-border, #472847)",
+          background: "var(--admin-surface)",
+          borderColor: "var(--admin-border)",
         }}
       >
         <div className="flex items-start gap-3.5">
-          <div className="w-11 h-11 rounded-xl bg-emerald-500/15 border border-emerald-400/40 flex items-center justify-center shrink-0">
-            <HardDrive className="w-5 h-5 text-emerald-400" />
+          <div className="w-11 h-11 rounded-xl bg-[#ECFDF5] border border-[#BBF7D0] flex items-center justify-center shrink-0">
+            <HardDrive className="w-5 h-5 text-[#16A34A]" />
           </div>
           <div>
             <h2 className="text-lg font-bold">Data Vault &amp; Backup Center</h2>
@@ -1526,7 +1526,7 @@ export function DataBackupCenter() {
             </p>
             {backupMeta?.lastBackupAt ? (
               <p className="text-xs mt-2 flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center gap-1 text-emerald-400 font-medium">
+                <span className="inline-flex items-center gap-1 text-[#16A34A] font-medium">
                   <CheckCircle2 className="w-3.5 h-3.5" />
                   Last snapshot:{" "}
                   {new Date(backupMeta.lastBackupAt).toLocaleString("en-IN")}
@@ -1536,13 +1536,13 @@ export function DataBackupCenter() {
                   {backupMeta.lastSizeKb ?? 0} KB
                 </span>
                 {snapshotVault && !vaultStaleForMediaToggle && (
-                  <span className="rounded-full bg-emerald-500/15 border border-emerald-400/35 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">
+                  <span className="rounded-full bg-[#ECFDF5] border border-[#BBF7D0] px-2 py-0.5 text-[10px] font-semibold text-[#15803D]">
                     Vault Ready in Memory
                   </span>
                 )}
               </p>
             ) : (
-              <p className="text-xs mt-2 inline-flex items-center gap-1.5 text-amber-400">
+              <p className="text-xs mt-2 inline-flex items-center gap-1.5 text-[#D97706]">
                 <AlertTriangle className="w-3.5 h-3.5" />
                 No backup recorded yet — run your first full snapshot scan below.
               </p>
@@ -1556,8 +1556,8 @@ export function DataBackupCenter() {
           disabled={busy}
           className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-medium hover:opacity-90 transition disabled:opacity-50"
           style={{
-            background: "var(--admin-surface, #101316)",
-            borderColor: "var(--admin-border, #472847)",
+            background: "var(--admin-surface-2)",
+            borderColor: "var(--admin-border)",
           }}
         >
           <RefreshCw className="w-3.5 h-3.5" />
@@ -1566,7 +1566,7 @@ export function DataBackupCenter() {
       </div>
 
       {daysSinceBackup !== null && daysSinceBackup >= 7 && (
-        <div className="rounded-xl border border-amber-400/50 bg-amber-500/10 px-4 py-3 text-xs text-amber-300 flex items-center gap-2">
+        <div className="rounded-xl border border-[#FDE68A] bg-[#FFFBEB] px-4 py-3 text-xs text-[#B45309] flex items-center gap-2">
           <AlertTriangle className="w-4 h-4 shrink-0" />
           It has been {daysSinceBackup} days since your last backup. Recommended:
           weekly backup (daily during Diwali peak sales).
@@ -1574,21 +1574,21 @@ export function DataBackupCenter() {
       )}
 
       {statusMsg && (
-        <div className="rounded-xl border border-emerald-400/40 bg-emerald-500/10 px-4 py-3 text-xs text-emerald-300 flex items-center gap-2">
+        <div className="rounded-xl border border-[#BBF7D0] bg-[#ECFDF5] px-4 py-3 text-xs text-[#15803D] flex items-center gap-2">
           <CheckCircle2 className="w-4 h-4 shrink-0" />
           <span>{statusMsg}</span>
         </div>
       )}
 
       {warnMsg && (
-        <div className="rounded-xl border border-amber-400/40 bg-amber-500/10 px-4 py-3 text-xs text-amber-300 flex items-start gap-2">
+        <div className="rounded-xl border border-[#FDE68A] bg-[#FFFBEB] px-4 py-3 text-xs text-[#B45309] flex items-start gap-2">
           <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
           <span>{warnMsg}</span>
         </div>
       )}
 
       {errorMsg && (
-        <div className="rounded-xl border border-rose-400/40 bg-rose-500/10 px-4 py-3 text-xs text-rose-300 flex items-start gap-2">
+        <div className="rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 text-xs text-[#B91C1C] flex items-start gap-2">
           <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
           <span>{errorMsg}</span>
         </div>
@@ -1598,13 +1598,13 @@ export function DataBackupCenter() {
       <div
         className="rounded-2xl border p-5 space-y-5"
         style={{
-          background: "var(--admin-card, #1A101C)",
-          borderColor: "var(--admin-border, #472847)",
+          background: "var(--admin-surface)",
+          borderColor: "var(--admin-border)",
         }}
       >
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <Database className="w-5 h-5 text-amber-400" />
+            <Database className="w-5 h-5 text-[#D97706]" />
             <div>
               <h3 className="text-base font-semibold">
                 Full Admin Backup Suite ({BACKUP_COLLECTIONS.length} Collections)
@@ -1620,15 +1620,15 @@ export function DataBackupCenter() {
           <label
             className="flex items-center gap-2 text-xs cursor-pointer rounded-xl border px-3 py-2"
             style={{
-              background: "var(--admin-surface, #101316)",
-              borderColor: "var(--admin-border, #472847)",
+              background: "var(--admin-surface-2)",
+              borderColor: "var(--admin-border)",
             }}
           >
             <input
               type="checkbox"
               checked={includeScreenshots}
               onChange={(e) => setIncludeScreenshots(e.target.checked)}
-              className="accent-amber-400"
+              className="accent-[#111111]"
             />
             <span>Include Payment Screenshots &amp; Chat Media</span>
           </label>
@@ -1640,7 +1640,7 @@ export function DataBackupCenter() {
             type="button"
             disabled={busy}
             onClick={handleScanAndSaveSnapshot}
-            className="inline-flex items-center justify-center gap-2 rounded-xl bg-amber-400 text-[#101316] font-semibold text-xs px-4 py-3.5 hover:bg-amber-300 transition disabled:opacity-50"
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#111111] text-[#FFFFFF] font-semibold text-xs px-4 py-3.5 hover:bg-[#27272A] transition disabled:opacity-50"
           >
             {busyAction === "scan" ? (
               <Loader2 className="w-4 h-4 animate-spin" />
@@ -1654,7 +1654,7 @@ export function DataBackupCenter() {
             type="button"
             disabled={busy}
             onClick={handleDownloadJsonVault}
-            className="inline-flex items-center justify-center gap-2 rounded-xl border border-amber-400/50 bg-amber-500/15 text-amber-200 font-semibold text-xs px-4 py-3.5 hover:bg-amber-500/25 transition disabled:opacity-50"
+            className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#D4D4D8] bg-[#FFFFFF] text-[#111111] font-semibold text-xs px-4 py-3.5 hover:bg-[#F4F4F5] transition disabled:opacity-50"
           >
             {busyAction === "json" ? (
               <Loader2 className="w-4 h-4 animate-spin" />
@@ -1668,7 +1668,7 @@ export function DataBackupCenter() {
             type="button"
             disabled={busy}
             onClick={handleDownloadAllDocumentsXlsx}
-            className="inline-flex items-center justify-center gap-2 rounded-xl border border-emerald-400/50 bg-emerald-500/15 text-emerald-200 font-semibold text-xs px-4 py-3.5 hover:bg-emerald-500/25 transition disabled:opacity-50"
+            className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#BBF7D0] bg-[#ECFDF5] text-[#15803D] font-semibold text-xs px-4 py-3.5 hover:bg-[#D1FAE5] transition disabled:opacity-50"
           >
             {busyAction === "xlsx" ? (
               <Loader2 className="w-4 h-4 animate-spin" />
@@ -1682,7 +1682,7 @@ export function DataBackupCenter() {
             type="button"
             disabled={busy}
             onClick={handleEmergencyEmailBackup}
-            className="inline-flex items-center justify-center gap-2 rounded-xl border border-rose-400/50 bg-rose-500/15 text-rose-200 font-semibold text-xs px-4 py-3.5 hover:bg-rose-500/25 transition disabled:opacity-50"
+            className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#FECACA] bg-[#FEF2F2] text-[#B91C1C] font-semibold text-xs px-4 py-3.5 hover:bg-[#FEE2E2] transition disabled:opacity-50"
           >
             {busyAction === "email" ? (
               <Loader2 className="w-4 h-4 animate-spin" />
@@ -1695,17 +1695,17 @@ export function DataBackupCenter() {
 
         <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] opacity-70">
           <span className="inline-flex items-center gap-1.5">
-            <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+            <ShieldCheck className="w-3.5 h-3.5 text-[#16A34A] shrink-0" />
             Store downloaded backups in a private Google Drive folder (never public links) and an offline laptop copy.
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <ShieldAlert className="w-3.5 h-3.5 text-rose-300 shrink-0" />
+            <ShieldAlert className="w-3.5 h-3.5 text-[#DC2626] shrink-0" />
             Emergency Email target: <strong className="opacity-100">{EMERGENCY_EMAIL}</strong>
           </span>
         </div>
 
         {vaultStaleForMediaToggle && (
-          <div className="rounded-lg border border-amber-400/40 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-200">
+          <div className="rounded-lg border border-[#FDE68A] bg-[#FFFBEB] px-3 py-2 text-[11px] text-[#B45309]">
             Screenshot/media setting changed since the last scan. Downloading JSON or sending
             Emergency Email will re-scan automatically to match your new choice.
           </div>
@@ -1716,12 +1716,12 @@ export function DataBackupCenter() {
           <div
             className="rounded-xl border p-4 space-y-4"
             style={{
-              background: "var(--admin-surface, #101316)",
-              borderColor: "var(--admin-border, #472847)",
+              background: "var(--admin-surface-2)",
+              borderColor: "var(--admin-border)",
             }}
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h4 className="text-xs font-bold uppercase tracking-wider text-amber-300">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-[#B45309]">
                 {snapshotVault
                   ? "Live Snapshot Summary (Ready in Memory)"
                   : "Last Saved Snapshot Summary"}
@@ -1734,61 +1734,61 @@ export function DataBackupCenter() {
 
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
               <SummaryCard
-                icon={<Package className="w-3.5 h-3.5 text-sky-300" />}
+                icon={<Package className="w-3.5 h-3.5 text-[#52525B]" />}
                 label="Total Products"
                 value={displayedSummary.totalProducts}
                 sub={`${displayedSummary.normalProducts} Normal · ${displayedSummary.dropshipProducts} Dropship`}
               />
               <SummaryCard
-                icon={<Package className="w-3.5 h-3.5 text-violet-300" />}
+                icon={<Package className="w-3.5 h-3.5 text-[#52525B]" />}
                 label="Dropship Products"
                 value={displayedSummary.dropshipProducts}
                 sub="Sourcing catalog"
               />
               <SummaryCard
-                icon={<Package className="w-3.5 h-3.5 text-cyan-300" />}
+                icon={<Package className="w-3.5 h-3.5 text-[#52525B]" />}
                 label="Normal Products"
                 value={displayedSummary.normalProducts}
                 sub="In-house catalog"
               />
               <SummaryCard
-                icon={<ShoppingBag className="w-3.5 h-3.5 text-amber-300" />}
+                icon={<ShoppingBag className="w-3.5 h-3.5 text-[#B45309]" />}
                 label="Total Orders"
                 value={displayedSummary.totalOrders}
                 sub={`${displayedSummary.processingOrders} Proc · ${displayedSummary.completedOrders} Done`}
               />
               <SummaryCard
-                icon={<RotateCcw className="w-3.5 h-3.5 text-orange-300" />}
+                icon={<RotateCcw className="w-3.5 h-3.5 text-[#D97706]" />}
                 label="RTO & Appeals"
                 value={displayedSummary.rtoOrders}
                 sub={`${displayedSummary.cancelledOrders} total cancelled`}
               />
               <SummaryCard
-                icon={<Users className="w-3.5 h-3.5 text-indigo-300" />}
+                icon={<Users className="w-3.5 h-3.5 text-[#52525B]" />}
                 label="Customers"
                 value={displayedSummary.customers}
                 sub="Registered profiles"
               />
               <SummaryCard
-                icon={<Wallet className="w-3.5 h-3.5 text-emerald-300" />}
+                icon={<Wallet className="w-3.5 h-3.5 text-[#15803D]" />}
                 label="Payments / UTRs"
                 value={displayedSummary.paymentsAndUtrs}
                 sub={`${displayedSummary.usedUtrs} UTRs · ${displayedSummary.bankCredits} credits`}
               />
               <SummaryCard
-                icon={<Bot className="w-3.5 h-3.5 text-fuchsia-300" />}
+                icon={<Bot className="w-3.5 h-3.5 text-[#52525B]" />}
                 label="GANI Records"
                 value={displayedSummary.ganiRecords}
                 sub={`${displayedSummary.ganiChats} chats · ${displayedSummary.ganiMemory} mem · ${displayedSummary.ganiAudits} audit`}
               />
               <SummaryCard
-                icon={<CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />}
+                icon={<CheckCircle2 className="w-3.5 h-3.5 text-[#16A34A]" />}
                 label="Completed Orders"
                 value={displayedSummary.completedOrders}
                 sub="Delivered / closed"
               />
               <SummaryCard
-                icon={<Loader2 className="w-3.5 h-3.5 text-amber-300" />}
+                icon={<Loader2 className="w-3.5 h-3.5 text-[#B45309]" />}
                 label="Processing Orders"
                 value={displayedSummary.processingOrders}
                 sub="Active pipeline"
@@ -1805,7 +1805,7 @@ export function DataBackupCenter() {
                     <div
                       key={col}
                       className="rounded-lg border px-2.5 py-1.5 flex items-center justify-between gap-2"
-                      style={{ borderColor: "var(--admin-border, #472847)" }}
+                      style={{ borderColor: "var(--admin-border)" }}
                     >
                       <span className="opacity-80 truncate">{col}</span>
                       <span className="font-semibold">{cnt}</span>
@@ -1816,7 +1816,7 @@ export function DataBackupCenter() {
             )}
 
             {displayedErrors.length > 0 && (
-              <div className="rounded-lg border border-amber-400/40 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-200">
+              <div className="rounded-lg border border-[#FDE68A] bg-[#FFFBEB] px-3 py-2 text-[11px] text-[#B45309]">
                 <strong>Collection read warnings:</strong> {displayedErrors.join(", ")}
               </div>
             )}
@@ -1828,12 +1828,12 @@ export function DataBackupCenter() {
       <div
         className="rounded-2xl border p-5 space-y-4"
         style={{
-          background: "var(--admin-card, #1A101C)",
-          borderColor: "var(--admin-border, #472847)",
+          background: "var(--admin-surface)",
+          borderColor: "var(--admin-border)",
         }}
       >
         <div className="flex items-center gap-2.5">
-          <FileSpreadsheet className="w-5 h-5 text-emerald-400" />
+          <FileSpreadsheet className="w-5 h-5 text-[#16A34A]" />
           <div>
             <h3 className="text-base font-semibold">
               Individual Excel Exports (.XLSX)
@@ -1859,10 +1859,10 @@ export function DataBackupCenter() {
               type="button"
               disabled={busy}
               onClick={() => handleSingleSheetExport(item.id)}
-              className="inline-flex cursor-pointer items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-xs font-medium hover:border-emerald-400/60 transition disabled:opacity-50"
+              className="inline-flex cursor-pointer items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-xs font-medium hover:border-[#16A34A] transition disabled:opacity-50"
               style={{
-                background: "var(--admin-surface, #101316)",
-                borderColor: "var(--admin-border, #472847)",
+                background: "var(--admin-surface-2)",
+                borderColor: "var(--admin-border)",
               }}
             >
               <span>{item.label}</span>
@@ -1880,13 +1880,13 @@ export function DataBackupCenter() {
       <div
         className="rounded-2xl border p-5 space-y-4"
         style={{
-          background: "var(--admin-card, #1A101C)",
-          borderColor: "var(--admin-border, #472847)",
+          background: "var(--admin-surface)",
+          borderColor: "var(--admin-border)",
         }}
       >
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <Upload className="w-5 h-5 text-sky-400" />
+            <Upload className="w-5 h-5 text-[#111111]" />
             <div>
               <h3 className="text-base font-semibold">Restore from Backup (.JSON)</h3>
               <p className="text-xs opacity-70">
@@ -1906,10 +1906,10 @@ export function DataBackupCenter() {
           <button
             type="button"
             onClick={() => fileRef.current?.click()}
-            className="inline-flex items-center gap-2 rounded-xl border px-4 py-2 text-xs font-semibold hover:border-sky-400/70 transition"
+            className="inline-flex items-center gap-2 rounded-xl border px-4 py-2 text-xs font-semibold hover:border-[#111111] transition"
             style={{
-              background: "var(--admin-surface, #101316)",
-              borderColor: "var(--admin-border, #472847)",
+              background: "var(--admin-surface-2)",
+              borderColor: "var(--admin-border)",
             }}
           >
             <Upload className="w-3.5 h-3.5" />
@@ -1921,12 +1921,12 @@ export function DataBackupCenter() {
           <div
             className="rounded-xl border p-4 space-y-4"
             style={{
-              background: "var(--admin-surface, #101316)",
-              borderColor: "var(--admin-border, #472847)",
+              background: "var(--admin-surface-2)",
+              borderColor: "var(--admin-border)",
             }}
           >
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-              <span className="font-semibold text-sky-400">
+              <span className="font-semibold text-[#111111]">
                 Preview Ready: {restoreSummary?.totalDocs ?? restorePreview.meta.totalDocs} total records
               </span>
               <span className="opacity-70">
@@ -1982,7 +1982,7 @@ export function DataBackupCenter() {
                 <div
                   key={col}
                   className="rounded-lg border px-3 py-2 flex items-center justify-between"
-                  style={{ borderColor: "var(--admin-border, #472847)" }}
+                  style={{ borderColor: "var(--admin-border)" }}
                 >
                   <span className="opacity-80 truncate">{col}</span>
                   <span className="font-semibold">
@@ -2024,7 +2024,7 @@ export function DataBackupCenter() {
                 type="button"
                 disabled={restoring}
                 onClick={handleRunRestore}
-                className="inline-flex items-center gap-2 rounded-xl bg-sky-500 text-white font-semibold text-xs px-5 py-2.5 hover:bg-sky-400 transition disabled:opacity-50"
+                className="inline-flex items-center gap-2 rounded-xl bg-[#111111] text-[#FFFFFF] font-semibold text-xs px-5 py-2.5 hover:bg-[#27272A] transition disabled:opacity-50"
               >
                 {restoring && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                 Confirm &amp; Restore Data
@@ -2034,7 +2034,7 @@ export function DataBackupCenter() {
                 disabled={restoring}
                 onClick={() => setRestorePreview(null)}
                 className="rounded-xl border px-4 py-2.5 text-xs font-medium opacity-80 hover:opacity-100"
-                style={{ borderColor: "var(--admin-border, #472847)" }}
+                style={{ borderColor: "var(--admin-border)" }}
               >
                 Cancel
               </button>
@@ -2063,8 +2063,8 @@ function SummaryCard({
     <div
       className={`rounded-xl border ${compact ? "px-3 py-2" : "p-3"} flex flex-col gap-1`}
       style={{
-        background: "var(--admin-card, #1A101C)",
-        borderColor: "var(--admin-border, #472847)",
+        background: "var(--admin-surface)",
+        borderColor: "var(--admin-border)",
       }}
     >
       <div className="flex items-center justify-between gap-1.5">

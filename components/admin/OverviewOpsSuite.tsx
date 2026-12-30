@@ -137,10 +137,11 @@ const DEFAULT_CONTROLS: StoreControls = {
 
 const STOREFRONT_PING_PATHS = [
   { name: "Home Page", path: "/" },
-  { name: "Cart / Checkout", path: "/cart" },
-  { name: "Diwali Ka Dhamaka", path: "/category/diwali-ka-dhamaka" },
-  { name: "Fashion Wear", path: "/category/fashion-wear" },
-  { name: "Electronics", path: "/category/electronics" },
+  { name: "Shop", path: "/shop" },
+  { name: "Mobile Accessories", path: "/category/mobile-accessories" },
+  { name: "Checkout", path: "/checkout" },
+  { name: "Track Order", path: "/track-order" },
+  { name: "Help Center", path: "/help" },
 ];
 
 const AUTO_INTERVAL_SEC = 300; // 5 minutes
@@ -160,15 +161,15 @@ const PILL_BASE =
 function getPillToneClass(tone: PillTone): string {
   switch (tone) {
     case "pass":
-      return "border-[#10B981]/35 bg-[#10B981]/15 text-[#10B981]";
+      return "border-[#BBF7D0] bg-[#ECFDF5] text-[#15803D]";
     case "warn":
-      return "border-[#F5B731]/35 bg-[#F5B731]/15 text-[#F5B731]";
+      return "border-[#FDE68A] bg-[#FFFBEB] text-[#B45309]";
     case "critical":
-      return "border-red-500/40 bg-red-500/15 text-red-300";
+      return "border-[#FECACA] bg-[#FEF2F2] text-[#B91C1C]";
     case "info":
-      return "border-[#C4B8CC]/30 bg-[#C4B8CC]/10 text-[#F8F6FA]";
+      return "border-[#D4D4D8] bg-[#F4F4F5] text-[#111111]";
     default:
-      return "border-[#472847] bg-[#101316]/80 text-[#C4B8CC]";
+      return "border-[#E5E5E7] bg-[#F4F4F5] text-[#52525B]";
   }
 }
 
@@ -1361,14 +1362,14 @@ export function OverviewOpsSuite({
   };
 
   return (
-    <section className="mt-6 space-y-5 text-[#F8F6FA]">
+    <section className="mt-6 space-y-5 text-[#111111]">
       {/* Spike / Downtime Alert Banner */}
       {spikeAlert && (
         <div
           className={`flex items-start justify-between gap-3 rounded-2xl border p-3.5 text-xs shadow-sm ${
             spikeAlert.severity === "critical"
-              ? "border-red-500/40 bg-red-500/10 text-red-300"
-              : "border-[#F5B731]/40 bg-[#F5B731]/10 text-[#F5B731]"
+              ? "border-[#FECACA] bg-[#FEF2F2] text-[#B91C1C]"
+              : "border-[#FDE68A] bg-[#FFFBEB] text-[#B45309]"
           }`}
         >
           <div className="flex items-start gap-2.5">
@@ -1382,7 +1383,7 @@ export function OverviewOpsSuite({
             type="button"
             onClick={() => setSpikeAlert(null)}
             aria-label="Dismiss alert"
-            className="rounded-lg border border-transparent p-1 transition hover:border-[#472847] hover:bg-[#101316]/50"
+            className="rounded-lg border border-transparent p-1 transition hover:border-[#D4D4D8] hover:bg-[#F4F4F5]"
           >
             <X className="h-3.5 w-3.5" />
           </button>
@@ -1390,15 +1391,15 @@ export function OverviewOpsSuite({
       )}
 
       {/* Launch Readiness (Jan 1, 2027) — Compact, Read-Only Executive Card */}
-      <div className="rounded-2xl border border-[#472847] bg-[#241624] p-4 shadow-[0_10px_28px_rgba(16,19,22,0.34)] sm:p-5">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#472847]/70 pb-3.5">
+      <div className="rounded-2xl border border-[#E5E5E7] bg-[#FFFFFF] p-4 shadow-[0_1px_2px_rgba(17,17,17,0.04)] sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5E5E7] pb-3.5">
           <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#472847] bg-[#2E1A2E]">
-              <Rocket className="h-4 w-4 text-[#F5B731]" />
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#E5E5E7] bg-[#F4F4F5]">
+              <Rocket className="h-4 w-4 text-[#D97706]" />
             </div>
             <div>
               <div className="flex flex-wrap items-center gap-2">
-                <h3 className="text-sm font-semibold tracking-tight text-[#F8F6FA]">
+                <h3 className="text-sm font-semibold tracking-tight text-[#111111]">
                   Launch Readiness ({LAUNCH_TARGET_LABEL})
                 </h3>
                 <span
@@ -1426,7 +1427,7 @@ export function OverviewOpsSuite({
                   Read-only
                 </span>
               </div>
-              <p className="mt-0.5 text-[11px] text-[#C4B8CC] tabular-nums">
+              <p className="mt-0.5 text-[11px] text-[#52525B] tabular-nums">
                 Pre-launch verification checks via isolated admin session
                 {mounted && readiness.checkedAtMs > 0
                   ? ` · Checked ${formatAgo(readiness.checkedAtMs)}`
@@ -1439,10 +1440,10 @@ export function OverviewOpsSuite({
             type="button"
             onClick={() => void runReadinessChecks()}
             disabled={readiness.loading}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#472847] bg-[#2E1A2E] px-2.5 py-1.5 text-[11px] font-medium text-[#F8F6FA] transition hover:border-[#C4B8CC]/50 hover:bg-[#101316] disabled:opacity-60"
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#D4D4D8] bg-[#FFFFFF] px-2.5 py-1.5 text-[11px] font-medium text-[#111111] transition hover:bg-[#F4F4F5] disabled:opacity-60"
           >
             <RefreshCw
-              className={`h-3 w-3 text-[#C4B8CC] ${
+              className={`h-3 w-3 text-[#52525B] ${
                 readiness.loading ? "animate-spin" : ""
               }`}
             />
@@ -1452,10 +1453,10 @@ export function OverviewOpsSuite({
 
         <div className="mt-3.5 grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-4">
           {/* 1. Last Backup Status */}
-          <div className="flex flex-col justify-between gap-2 rounded-xl border border-[#472847] bg-[#2E1A2E]/75 p-3">
+          <div className="flex flex-col justify-between gap-2 rounded-xl border border-[#E5E5E7] bg-[#F4F4F5] p-3">
             <div className="flex items-start justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#C4B8CC]">
-                <Database className="h-3.5 w-3.5 text-[#F5B731]" />
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#52525B]">
+                <Database className="h-3.5 w-3.5 text-[#D97706]" />
                 Last Backup
               </span>
               <span
@@ -1468,14 +1469,14 @@ export function OverviewOpsSuite({
               </span>
             </div>
             <div className="flex items-center justify-between gap-2">
-              <p className="truncate text-[11px] text-[#C4B8CC] tabular-nums">
+              <p className="truncate text-[11px] text-[#52525B] tabular-nums">
                 {readiness.backup.detail}
               </p>
               {onOpenBackup ? (
                 <button
                   type="button"
                   onClick={onOpenBackup}
-                  className="inline-flex shrink-0 cursor-pointer items-center gap-0.5 text-[10px] font-semibold text-[#F5B731] transition hover:underline"
+                  className="inline-flex shrink-0 cursor-pointer items-center gap-0.5 text-[10px] font-semibold text-[#D97706] transition hover:underline"
                 >
                   Open
                   <ExternalLink className="h-2.5 w-2.5" />
@@ -1483,7 +1484,7 @@ export function OverviewOpsSuite({
               ) : (
                 <span
                   title="Open Data & Backup from the admin sidebar"
-                  className="shrink-0 rounded border border-[#472847] bg-[#101316]/70 px-1.5 py-0.5 text-[10px] font-medium text-[#C4B8CC]"
+                  className="shrink-0 rounded border border-[#E5E5E7] bg-[#FFFFFF] px-1.5 py-0.5 text-[10px] font-medium text-[#52525B]"
                 >
                   Data &amp; Backup
                 </span>
@@ -1492,10 +1493,10 @@ export function OverviewOpsSuite({
           </div>
 
           {/* 2. Promo Coupon Check (FREE99) */}
-          <div className="flex flex-col justify-between gap-2 rounded-xl border border-[#472847] bg-[#2E1A2E]/75 p-3">
+          <div className="flex flex-col justify-between gap-2 rounded-xl border border-[#E5E5E7] bg-[#F4F4F5] p-3">
             <div className="flex items-start justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#C4B8CC]">
-                <Tag className="h-3.5 w-3.5 text-[#F5B731]" />
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#52525B]">
+                <Tag className="h-3.5 w-3.5 text-[#D97706]" />
                 Promo Coupon
               </span>
               <span
@@ -1509,13 +1510,13 @@ export function OverviewOpsSuite({
                   : readiness.coupon.label}
               </span>
             </div>
-            <p className="text-[11px] text-[#F8F6FA]">
+            <p className="text-[11px] text-[#111111]">
               {readiness.coupon.status === "warn" ? (
-                <span className="font-medium text-[#F5B731]">
+                <span className="font-medium text-[#D97706]">
                   {readiness.coupon.label}
                 </span>
               ) : (
-                <span className="text-[#C4B8CC] tabular-nums">
+                <span className="text-[#52525B] tabular-nums">
                   {readiness.coupon.detail}
                 </span>
               )}
@@ -1523,10 +1524,10 @@ export function OverviewOpsSuite({
           </div>
 
           {/* 3. Test Orders Check */}
-          <div className="flex flex-col justify-between gap-2 rounded-xl border border-[#472847] bg-[#2E1A2E]/75 p-3">
+          <div className="flex flex-col justify-between gap-2 rounded-xl border border-[#E5E5E7] bg-[#F4F4F5] p-3">
             <div className="flex items-start justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#C4B8CC]">
-                <ShoppingBag className="h-3.5 w-3.5 text-[#F5B731]" />
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#52525B]">
+                <ShoppingBag className="h-3.5 w-3.5 text-[#D97706]" />
                 Test Orders
               </span>
               <span
@@ -1539,14 +1540,14 @@ export function OverviewOpsSuite({
               </span>
             </div>
             <div className="flex items-center justify-between gap-2">
-              <p className="truncate text-[11px] text-[#C4B8CC] tabular-nums">
+              <p className="truncate text-[11px] text-[#52525B] tabular-nums">
                 {effectiveTestOrders.detail}
               </p>
               {onOpenOrders && effectiveTestOrders.foundIds.length > 0 && (
                 <button
                   type="button"
                   onClick={onOpenOrders}
-                  className="shrink-0 cursor-pointer text-[10px] font-semibold text-[#F5B731] hover:underline"
+                  className="shrink-0 cursor-pointer text-[10px] font-semibold text-[#D97706] hover:underline"
                 >
                   Review
                 </button>
@@ -1555,10 +1556,10 @@ export function OverviewOpsSuite({
           </div>
 
           {/* 4. Social Links Check */}
-          <div className="flex flex-col justify-between gap-2 rounded-xl border border-[#472847] bg-[#2E1A2E]/75 p-3">
+          <div className="flex flex-col justify-between gap-2 rounded-xl border border-[#E5E5E7] bg-[#F4F4F5] p-3">
             <div className="flex items-start justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#C4B8CC]">
-                <Share2 className="h-3.5 w-3.5 text-[#10B981]" />
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#52525B]">
+                <Share2 className="h-3.5 w-3.5 text-[#16A34A]" />
                 Social Links
               </span>
               <span
@@ -1570,7 +1571,7 @@ export function OverviewOpsSuite({
                 {readiness.socialLinks.label}
               </span>
             </div>
-            <p className="truncate text-[11px] text-[#C4B8CC] tabular-nums">
+            <p className="truncate text-[11px] text-[#52525B] tabular-nums">
               {readiness.socialLinks.detail}
             </p>
           </div>
@@ -1578,15 +1579,15 @@ export function OverviewOpsSuite({
       </div>
 
       {/* Row 1: Live Site Health & 5-Min Auto Monitor Strip */}
-      <div className="rounded-2xl border border-[#472847] bg-[#241624] p-4 shadow-[0_10px_28px_rgba(16,19,22,0.3)] sm:p-5">
+      <div className="rounded-2xl border border-[#E5E5E7] bg-[#FFFFFF] p-4 shadow-[0_1px_2px_rgba(17,17,17,0.04)] sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#472847] bg-[#101316]">
-              <Gauge className="h-5 w-5 text-[#10B981]" />
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#E5E5E7] bg-[#F4F4F5]">
+              <Gauge className="h-5 w-5 text-[#16A34A]" />
             </div>
             <div>
               <div className="flex flex-wrap items-center gap-2">
-                <h3 className="text-sm font-semibold tracking-tight text-[#F8F6FA]">
+                <h3 className="text-sm font-semibold tracking-tight text-[#111111]">
                   Live Site Health &amp; Auto Monitor
                 </h3>
                 <span
@@ -1614,7 +1615,7 @@ export function OverviewOpsSuite({
                     : "Auto Monitor Paused"}
                 </span>
               </div>
-              <p className="mt-0.5 text-xs text-[#C4B8CC] tabular-nums">
+              <p className="mt-0.5 text-xs text-[#52525B] tabular-nums">
                 Last tested:{" "}
                 {mounted && latestAudit
                   ? formatAgo(latestAudit.createdAtMs)
@@ -1635,8 +1636,8 @@ export function OverviewOpsSuite({
               onClick={toggleAutoMonitor}
               className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium tabular-nums transition ${
                 autoMonitorEnabled
-                  ? "border-[#10B981]/35 bg-[#10B981]/15 text-[#10B981]"
-                  : "border-[#472847] bg-[#101316] text-[#C4B8CC] hover:text-[#F8F6FA]"
+                  ? "border-[#BBF7D0] bg-[#ECFDF5] text-[#15803D]"
+                  : "border-[#D4D4D8] bg-[#FFFFFF] text-[#52525B] hover:bg-[#F4F4F5] hover:text-[#111111]"
               }`}
             >
               <RefreshCw
@@ -1654,8 +1655,8 @@ export function OverviewOpsSuite({
               title="Enable browser spike notifications"
               className={`inline-flex cursor-pointer items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition ${
                 browserAlertReady
-                  ? "border-[#F5B731]/35 bg-[#F5B731]/15 text-[#F5B731]"
-                  : "border-[#472847] bg-[#101316] text-[#C4B8CC] hover:text-[#F8F6FA]"
+                  ? "border-[#FDE68A] bg-[#FFFBEB] text-[#B45309]"
+                  : "border-[#D4D4D8] bg-[#FFFFFF] text-[#52525B] hover:bg-[#F4F4F5] hover:text-[#111111]"
               }`}
             >
               {browserAlertReady ? (
@@ -1670,7 +1671,7 @@ export function OverviewOpsSuite({
               type="button"
               onClick={() => void runLiveAudit("overview_quick_audit")}
               disabled={runningTest}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#F5B731]/40 bg-[#F5B731] px-3 py-1.5 text-xs font-semibold text-[#101316] transition hover:brightness-105 disabled:opacity-60"
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#111111] bg-[#111111] px-3 py-1.5 text-xs font-semibold text-[#FFFFFF] transition hover:bg-[#27272A] disabled:opacity-60"
             >
               {runningTest ? (
                 <RefreshCw className="h-3.5 w-3.5 animate-spin" />
@@ -1683,9 +1684,9 @@ export function OverviewOpsSuite({
             <button
               type="button"
               onClick={handleDownloadDailyReport}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#472847] bg-[#2E1A2E] px-3 py-1.5 text-xs font-medium text-[#F8F6FA] transition hover:border-[#C4B8CC]/50 hover:bg-[#101316]"
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#D4D4D8] bg-[#FFFFFF] px-3 py-1.5 text-xs font-medium text-[#111111] transition hover:bg-[#F4F4F5]"
             >
-              <Download className="h-3.5 w-3.5 text-[#C4B8CC]" />
+              <Download className="h-3.5 w-3.5 text-[#52525B]" />
               Daily CSV
             </button>
 
@@ -1693,9 +1694,9 @@ export function OverviewOpsSuite({
               <button
                 type="button"
                 onClick={onOpenLiveTab}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#472847] bg-[#2E1A2E] px-3 py-1.5 text-xs font-medium text-[#F8F6FA] transition hover:border-[#C4B8CC]/50 hover:bg-[#101316]"
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#D4D4D8] bg-[#FFFFFF] px-3 py-1.5 text-xs font-medium text-[#111111] transition hover:bg-[#F4F4F5]"
               >
-                <ExternalLink className="h-3.5 w-3.5 text-[#C4B8CC]" />
+                <ExternalLink className="h-3.5 w-3.5 text-[#52525B]" />
                 Live Site &amp; Health
               </button>
             )}
@@ -1704,49 +1705,49 @@ export function OverviewOpsSuite({
 
         {/* Mini KPI Row */}
         <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <div className="rounded-xl border border-[#472847] bg-[#101316]/80 p-3">
-            <div className="flex items-center gap-1.5 text-[11px] font-medium text-[#C4B8CC]">
-              <Users className="h-3.5 w-3.5 text-[#F5B731]" />
+          <div className="rounded-xl border border-[#E5E5E7] bg-[#F4F4F5] p-3">
+            <div className="flex items-center gap-1.5 text-[11px] font-medium text-[#52525B]">
+              <Users className="h-3.5 w-3.5 text-[#D97706]" />
               Live Users (5m)
             </div>
-            <p className="mt-1 text-xl font-semibold tracking-tight text-[#F8F6FA] tabular-nums">
+            <p className="mt-1 text-xl font-semibold tracking-tight text-[#111111] tabular-nums">
               {analytics.active5m.toLocaleString("en-IN")}
             </p>
           </div>
-          <div className="rounded-xl border border-[#472847] bg-[#101316]/80 p-3">
-            <div className="flex items-center gap-1.5 text-[11px] font-medium text-[#C4B8CC]">
-              <Zap className="h-3.5 w-3.5 text-[#10B981]" />
+          <div className="rounded-xl border border-[#E5E5E7] bg-[#F4F4F5] p-3">
+            <div className="flex items-center gap-1.5 text-[11px] font-medium text-[#52525B]">
+              <Zap className="h-3.5 w-3.5 text-[#16A34A]" />
               Real Customer TTFB
             </div>
-            <p className="mt-1 text-xl font-semibold tracking-tight text-[#F8F6FA] tabular-nums">
+            <p className="mt-1 text-xl font-semibold tracking-tight text-[#111111] tabular-nums">
               {analytics.avgTtfbMs > 0
                 ? `${analytics.avgTtfbMs.toLocaleString("en-IN")} ms`
                 : "Pending"}
             </p>
           </div>
-          <div className="rounded-xl border border-[#472847] bg-[#101316]/80 p-3">
-            <div className="flex items-center gap-1.5 text-[11px] font-medium text-[#C4B8CC]">
-              <Activity className="h-3.5 w-3.5 text-[#C4B8CC]" />
+          <div className="rounded-xl border border-[#E5E5E7] bg-[#F4F4F5] p-3">
+            <div className="flex items-center gap-1.5 text-[11px] font-medium text-[#52525B]">
+              <Activity className="h-3.5 w-3.5 text-[#52525B]" />
               Real Customer LCP
             </div>
-            <p className="mt-1 text-xl font-semibold tracking-tight text-[#F8F6FA] tabular-nums">
+            <p className="mt-1 text-xl font-semibold tracking-tight text-[#111111] tabular-nums">
               {analytics.avgLcpMs > 0
                 ? `${analytics.avgLcpMs.toLocaleString("en-IN")} ms`
                 : "Pending"}
             </p>
           </div>
-          <div className="rounded-xl border border-[#472847] bg-[#101316]/80 p-3">
-            <div className="flex items-center gap-1.5 text-[11px] font-medium text-[#C4B8CC]">
+          <div className="rounded-xl border border-[#E5E5E7] bg-[#F4F4F5] p-3">
+            <div className="flex items-center gap-1.5 text-[11px] font-medium text-[#52525B]">
               <ShieldAlert
                 className={`h-3.5 w-3.5 ${
-                  liveErrors.length > 0 ? "text-red-400" : "text-[#10B981]"
+                  liveErrors.length > 0 ? "text-[#DC2626]" : "text-[#16A34A]"
                 }`}
               />
               Open Crashes
             </div>
             <p
               className={`mt-1 text-xl font-semibold tracking-tight tabular-nums ${
-                liveErrors.length > 0 ? "text-red-300" : "text-[#10B981]"
+                liveErrors.length > 0 ? "text-[#DC2626]" : "text-[#16A34A]"
               }`}
             >
               {liveErrors.length.toLocaleString("en-IN")}
@@ -1757,23 +1758,23 @@ export function OverviewOpsSuite({
 
       {/* Row 2: Live Users vs Website Speed Dual Graph + Peak Traffic & Device Funnel */}
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
-        <div className="rounded-2xl border border-[#472847] bg-[#241624] p-4 shadow-[0_10px_28px_rgba(16,19,22,0.28)] sm:p-5 xl:col-span-7">
+        <div className="rounded-2xl border border-[#E5E5E7] bg-[#FFFFFF] p-4 shadow-[0_1px_2px_rgba(17,17,17,0.04)] sm:p-5 xl:col-span-7">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h3 className="text-sm font-semibold tracking-tight text-[#F8F6FA]">
+              <h3 className="text-sm font-semibold tracking-tight text-[#111111]">
                 Live Users vs Website Speed (ms)
               </h3>
-              <p className="text-xs text-[#C4B8CC]">
+              <p className="text-xs text-[#52525B]">
                 Updates automatically every 5 minutes while admin tab is open
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2.5 text-[11px]">
-              <span className="inline-flex items-center gap-1.5 text-[#F5B731]">
-                <span className="h-2 w-2 rounded-full bg-[#F5B731]" />
+              <span className="inline-flex items-center gap-1.5 text-[#111111]">
+                <span className="h-2 w-2 rounded-full bg-[#111111]" />
                 Users
               </span>
-              <span className="inline-flex items-center gap-1.5 text-[#10B981]">
-                <span className="h-2 w-2 rounded-full bg-[#10B981]" />
+              <span className="inline-flex items-center gap-1.5 text-[#16A34A]">
+                <span className="h-2 w-2 rounded-full bg-[#16A34A]" />
                 Speed (ms)
               </span>
               <span className={`${PILL_BASE} ${getPillToneClass("muted")}`}>
@@ -1782,7 +1783,7 @@ export function OverviewOpsSuite({
             </div>
           </div>
 
-          <div className="mt-3.5 overflow-x-auto rounded-xl border border-[#472847]/70 bg-[#101316]/70 p-2.5">
+          <div className="mt-3.5 overflow-x-auto rounded-xl border border-[#E5E5E7] bg-[#F4F4F5] p-2.5">
             <svg
               viewBox={`0 0 ${chartSvg.width} ${chartSvg.height}`}
               className="h-44 w-full min-w-[320px]"
@@ -1797,7 +1798,7 @@ export function OverviewOpsSuite({
                     y1={y}
                     x2={chartSvg.width - 28}
                     y2={y}
-                    stroke="#472847"
+                    stroke="#E5E5E7"
                     strokeOpacity={0.7}
                     strokeDasharray="3 3"
                   />
@@ -1808,7 +1809,7 @@ export function OverviewOpsSuite({
                 <path
                   d={chartSvg.userPath}
                   fill="none"
-                  stroke="#F5B731"
+                  stroke="#111111"
                   strokeWidth={2.5}
                   strokeLinecap="round"
                   strokeLinejoin="round"
@@ -1818,7 +1819,7 @@ export function OverviewOpsSuite({
                 <path
                   d={chartSvg.speedPath}
                   fill="none"
-                  stroke="#10B981"
+                  stroke="#16A34A"
                   strokeWidth={2.5}
                   strokeLinecap="round"
                   strokeLinejoin="round"
@@ -1827,13 +1828,13 @@ export function OverviewOpsSuite({
 
               {chartSvg.userCoords.map((c, idx) => (
                 <g key={idx}>
-                  <circle cx={c.x} cy={c.y} r={3.5} fill="#F5B731" />
+                  <circle cx={c.x} cy={c.y} r={3.5} fill="#111111" />
                   <text
                     x={c.x}
                     y={chartSvg.height - 2}
                     textAnchor="middle"
                     fontSize="9"
-                    fill="#C4B8CC"
+                    fill="#52525B"
                     style={{ fontVariantNumeric: "tabular-nums" }}
                   >
                     {c.label}
@@ -1841,28 +1842,28 @@ export function OverviewOpsSuite({
                 </g>
               ))}
               {chartSvg.speedCoords.map((c, idx) => (
-                <circle key={idx} cx={c.x} cy={c.y} r={3} fill="#10B981" />
+                <circle key={idx} cx={c.x} cy={c.y} r={3} fill="#16A34A" />
               ))}
             </svg>
           </div>
 
-          <div className="mt-2 flex items-center justify-between text-[11px] text-[#C4B8CC] tabular-nums">
+          <div className="mt-2 flex items-center justify-between text-[11px] text-[#52525B] tabular-nums">
             <span>Max Users Scale: {chartSvg.maxUsers.toLocaleString("en-IN")}</span>
             <span>Max Speed Scale: {chartSvg.maxMs.toLocaleString("en-IN")} ms</span>
           </div>
         </div>
 
         <div className="space-y-4 xl:col-span-5">
-          <div className="rounded-2xl border border-[#472847] bg-[#241624] p-4 shadow-[0_10px_28px_rgba(16,19,22,0.28)] sm:p-5">
+          <div className="rounded-2xl border border-[#E5E5E7] bg-[#FFFFFF] p-4 shadow-[0_1px_2px_rgba(17,17,17,0.04)] sm:p-5">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="text-sm font-semibold tracking-tight text-[#F8F6FA]">
+              <h3 className="text-sm font-semibold tracking-tight text-[#111111]">
                 24h Peak Traffic Heatmap
               </h3>
               <span className={`${PILL_BASE} tabular-nums ${getPillToneClass("info")}`}>
                 Peak {String(analytics.peakHour).padStart(2, "0")}:00
               </span>
             </div>
-            <div className="mt-3.5 flex h-16 items-end gap-1 rounded-xl border border-[#472847]/70 bg-[#101316]/65 p-2">
+            <div className="mt-3.5 flex h-16 items-end gap-1 rounded-xl border border-[#E5E5E7] bg-[#F4F4F5] p-2">
               {analytics.hourlyCounts.map((cnt, hr) => {
                 const hPct = Math.max(
                   10,
@@ -1875,17 +1876,17 @@ export function OverviewOpsSuite({
                     title={`${String(hr).padStart(2, "0")}:00 — ${cnt} visits`}
                     className={`flex-1 rounded-t-sm transition ${
                       isPeak
-                        ? "bg-[#F5B731]"
+                        ? "bg-[#D97706]"
                         : cnt > 0
-                          ? "bg-[#10B981]/65"
-                          : "bg-[#472847]/60"
+                          ? "bg-[#16A34A]"
+                          : "bg-[#E5E5E7]"
                     }`}
                     style={{ height: `${cnt > 0 ? hPct : 12}%` }}
                   />
                 );
               })}
             </div>
-            <div className="mt-1.5 flex justify-between text-[10px] text-[#C4B8CC] tabular-nums">
+            <div className="mt-1.5 flex justify-between text-[10px] text-[#52525B] tabular-nums">
               <span>00h</span>
               <span>06h</span>
               <span>12h</span>
@@ -1894,24 +1895,24 @@ export function OverviewOpsSuite({
             </div>
           </div>
 
-          <div className="rounded-2xl border border-[#472847] bg-[#241624] p-4 shadow-[0_10px_28px_rgba(16,19,22,0.28)] sm:p-5">
+          <div className="rounded-2xl border border-[#E5E5E7] bg-[#FFFFFF] p-4 shadow-[0_1px_2px_rgba(17,17,17,0.04)] sm:p-5">
             <div className="flex items-center justify-between text-xs tabular-nums">
-              <span className="inline-flex items-center gap-1.5 font-medium text-[#F8F6FA]">
-                <Smartphone className="h-3.5 w-3.5 text-[#F5B731]" />
+              <span className="inline-flex items-center gap-1.5 font-medium text-[#111111]">
+                <Smartphone className="h-3.5 w-3.5 text-[#111111]" />
                 Mobile {analytics.mobilePct}%
               </span>
-              <span className="inline-flex items-center gap-1.5 font-medium text-[#F8F6FA]">
-                <Monitor className="h-3.5 w-3.5 text-[#10B981]" />
+              <span className="inline-flex items-center gap-1.5 font-medium text-[#111111]">
+                <Monitor className="h-3.5 w-3.5 text-[#71717A]" />
                 Desktop {analytics.desktopPct}%
               </span>
             </div>
-            <div className="mt-2.5 flex h-2 overflow-hidden rounded-full border border-[#472847] bg-[#101316]">
+            <div className="mt-2.5 flex h-2 overflow-hidden rounded-full border border-[#E5E5E7] bg-[#F4F4F5]">
               <div
-                className="bg-[#F5B731] transition-all"
+                className="bg-[#111111] transition-all"
                 style={{ width: `${analytics.mobilePct}%` }}
               />
               <div
-                className="bg-[#10B981] transition-all"
+                className="bg-[#A1A1AA] transition-all"
                 style={{ width: `${analytics.desktopPct}%` }}
               />
             </div>
@@ -1925,15 +1926,15 @@ export function OverviewOpsSuite({
                 return (
                   <div
                     key={st.label}
-                    className="rounded-xl border border-[#472847] bg-[#101316]/80 px-1.5 py-2"
+                    className="rounded-xl border border-[#E5E5E7] bg-[#F4F4F5] px-1.5 py-2"
                   >
-                    <p className="text-[10px] font-medium text-[#C4B8CC]">
+                    <p className="text-[10px] font-medium text-[#52525B]">
                       {st.label}
                     </p>
-                    <p className="mt-0.5 text-sm font-semibold text-[#F8F6FA] tabular-nums">
+                    <p className="mt-0.5 text-sm font-semibold text-[#111111] tabular-nums">
                       {st.count.toLocaleString("en-IN")}
                     </p>
-                    <p className="text-[10px] font-medium text-[#10B981] tabular-nums">
+                    <p className="text-[10px] font-medium text-[#16A34A] tabular-nums">
                       {pct}%
                     </p>
                   </div>
@@ -1946,10 +1947,10 @@ export function OverviewOpsSuite({
 
       {/* Row 3: Quick Store Controls + Festival Countdown & Stock Risk + Pending UTR Aging */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        <div className="rounded-2xl border border-[#472847] bg-[#241624] p-4 shadow-[0_10px_28px_rgba(16,19,22,0.28)] sm:p-5">
+        <div className="rounded-2xl border border-[#E5E5E7] bg-[#FFFFFF] p-4 shadow-[0_1px_2px_rgba(17,17,17,0.04)] sm:p-5">
           <div className="flex items-center justify-between gap-2">
-            <h3 className="inline-flex items-center gap-1.5 text-sm font-semibold tracking-tight text-[#F8F6FA]">
-              <Wrench className="h-4 w-4 text-[#C4B8CC]" />
+            <h3 className="inline-flex items-center gap-1.5 text-sm font-semibold tracking-tight text-[#111111]">
+              <Wrench className="h-4 w-4 text-[#52525B]" />
               Quick Store Controls
             </h3>
             {controlsSavedMsg && (
@@ -1960,8 +1961,8 @@ export function OverviewOpsSuite({
           </div>
 
           <div className="mt-3.5 space-y-2.5">
-            <label className="flex cursor-pointer items-center justify-between rounded-xl border border-[#472847] bg-[#2E1A2E]/75 px-3 py-2.5 text-xs transition hover:border-[#C4B8CC]/40">
-              <span className="font-medium text-[#F8F6FA]">
+            <label className="flex cursor-pointer items-center justify-between rounded-xl border border-[#E5E5E7] bg-[#F4F4F5] px-3 py-2.5 text-xs transition hover:border-[#D4D4D8]">
+              <span className="font-medium text-[#111111]">
                 Maintenance / Coming Soon
               </span>
               <input
@@ -1970,12 +1971,12 @@ export function OverviewOpsSuite({
                 onChange={(e) =>
                   saveControls({ ...controls, maintenanceMode: e.target.checked })
                 }
-                className="h-4 w-4 cursor-pointer accent-[#F5B731]"
+                className="h-4 w-4 cursor-pointer accent-[#111111]"
               />
             </label>
 
-            <label className="flex cursor-pointer items-center justify-between rounded-xl border border-[#472847] bg-[#2E1A2E]/75 px-3 py-2.5 text-xs transition hover:border-[#C4B8CC]/40">
-              <span className="font-medium text-[#F8F6FA]">
+            <label className="flex cursor-pointer items-center justify-between rounded-xl border border-[#E5E5E7] bg-[#F4F4F5] px-3 py-2.5 text-xs transition hover:border-[#D4D4D8]">
+              <span className="font-medium text-[#111111]">
                 Cash on Delivery (COD)
               </span>
               <input
@@ -1984,14 +1985,14 @@ export function OverviewOpsSuite({
                 onChange={(e) =>
                   saveControls({ ...controls, codEnabled: e.target.checked })
                 }
-                className="h-4 w-4 cursor-pointer accent-[#10B981]"
+                className="h-4 w-4 cursor-pointer accent-[#16A34A]"
               />
             </label>
 
-            <div className="rounded-xl border border-[#472847] bg-[#2E1A2E]/75 p-3">
+            <div className="rounded-xl border border-[#E5E5E7] bg-[#F4F4F5] p-3">
               <div className="mb-2 flex items-center justify-between text-[11px]">
-                <span className="inline-flex items-center gap-1.5 font-medium text-[#C4B8CC]">
-                  <Megaphone className="h-3.5 w-3.5 text-[#F5B731]" />
+                <span className="inline-flex items-center gap-1.5 font-medium text-[#52525B]">
+                  <Megaphone className="h-3.5 w-3.5 text-[#D97706]" />
                   Announcement Banner
                 </span>
                 <input
@@ -2003,7 +2004,7 @@ export function OverviewOpsSuite({
                       announcementEnabled: e.target.checked,
                     })
                   }
-                  className="h-3.5 w-3.5 cursor-pointer accent-[#10B981]"
+                  className="h-3.5 w-3.5 cursor-pointer accent-[#16A34A]"
                 />
               </div>
               <div className="flex gap-1.5">
@@ -2017,18 +2018,18 @@ export function OverviewOpsSuite({
                     })
                   }
                   style={{
-                    backgroundColor: "#101316",
-                    color: "#F8F6FA",
-                    borderColor: "#472847",
+                    backgroundColor: "#F4F4F5",
+                    color: "#111111",
+                    borderColor: "#D4D4D8",
                   }}
-                  className="min-w-0 flex-1 rounded-lg border px-2.5 py-1.5 text-xs outline-none transition focus:border-[#F5B731]"
+                  className="min-w-0 flex-1 rounded-lg border px-2.5 py-1.5 text-xs outline-none transition focus:border-[#111111]"
                 />
                 <button
                   type="button"
                   disabled={savingControls}
                   onClick={() => saveControls(controls)}
                   aria-label="Save announcement banner"
-                  className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[#472847] bg-[#101316] px-2.5 py-1.5 text-xs font-medium text-[#F8F6FA] transition hover:border-[#F5B731]/50 hover:text-[#F5B731] disabled:opacity-60"
+                  className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[#D4D4D8] bg-[#FFFFFF] px-2.5 py-1.5 text-xs font-medium text-[#111111] transition hover:bg-[#F4F4F5] disabled:opacity-60"
                 >
                   <Save className="h-3.5 w-3.5" />
                 </button>
@@ -2037,36 +2038,36 @@ export function OverviewOpsSuite({
           </div>
         </div>
 
-        <div className="rounded-2xl border border-[#472847] bg-[#241624] p-4 shadow-[0_10px_28px_rgba(16,19,22,0.28)] sm:p-5">
+        <div className="rounded-2xl border border-[#E5E5E7] bg-[#FFFFFF] p-4 shadow-[0_1px_2px_rgba(17,17,17,0.04)] sm:p-5">
           <div className="flex items-center justify-between gap-2">
-            <h3 className="inline-flex items-center gap-1.5 text-sm font-semibold tracking-tight text-[#F8F6FA]">
-              <Timer className="h-4 w-4 text-[#F5B731]" />
+            <h3 className="inline-flex items-center gap-1.5 text-sm font-semibold tracking-tight text-[#111111]">
+              <Timer className="h-4 w-4 text-[#D97706]" />
               Festival Countdown &amp; Stock
             </h3>
             {onOpenProducts && (
               <button
                 type="button"
                 onClick={onOpenProducts}
-                className="cursor-pointer text-[11px] font-medium text-[#F5B731] hover:underline"
+                className="cursor-pointer text-[11px] font-medium text-[#D97706] hover:underline"
               >
                 Manage
               </button>
             )}
           </div>
 
-          <div className="mt-3.5 rounded-xl border border-[#472847] bg-[#101316]/80 p-3">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#C4B8CC]">
+          <div className="mt-3.5 rounded-xl border border-[#E5E5E7] bg-[#F4F4F5] p-3">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#52525B]">
               Next Major Festival
             </p>
             <div className="mt-1 flex items-baseline justify-between gap-2">
-              <span className="text-base font-semibold tracking-tight text-[#F8F6FA]">
+              <span className="text-base font-semibold tracking-tight text-[#111111]">
                 {festival ? festival.name : "—"}
               </span>
               <span className={`${PILL_BASE} tabular-nums ${getPillToneClass("pass")}`}>
                 {festival ? `${festival.days} days` : "—"}
               </span>
             </div>
-            <p className="mt-0.5 text-[11px] text-[#C4B8CC] tabular-nums">
+            <p className="mt-0.5 text-[11px] text-[#52525B] tabular-nums">
               {festival ? festival.dateLabel : "Calculating date…"}
             </p>
           </div>
@@ -2074,7 +2075,7 @@ export function OverviewOpsSuite({
           <div className="mt-3 space-y-1.5">
             {opsAlerts.outOfStock.length === 0 &&
             opsAlerts.lowStock.length === 0 ? (
-              <div className="rounded-xl border border-[#10B981]/25 bg-[#10B981]/10 px-3 py-2 text-xs text-[#10B981]">
+              <div className="rounded-xl border border-[#BBF7D0] bg-[#ECFDF5] px-3 py-2 text-xs text-[#16A34A]">
                 <span className="inline-flex items-center gap-1.5 font-medium">
                   <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
                   Inventory looks healthy across active products
@@ -2085,7 +2086,7 @@ export function OverviewOpsSuite({
                 {opsAlerts.outOfStock.slice(0, 3).map((item) => (
                   <div
                     key={item.name}
-                    className="flex items-center justify-between gap-2 rounded-lg border border-red-500/30 bg-red-500/10 px-2.5 py-1.5 text-xs text-red-300"
+                    className="flex items-center justify-between gap-2 rounded-lg border border-[#FECACA] bg-[#FEF2F2] px-2.5 py-1.5 text-xs text-[#B91C1C]"
                   >
                     <span className="truncate">{item.name}</span>
                     <span className={`${PILL_BASE} ${getPillToneClass("critical")}`}>
@@ -2096,7 +2097,7 @@ export function OverviewOpsSuite({
                 {opsAlerts.lowStock.slice(0, 3).map((item) => (
                   <div
                     key={item.name}
-                    className="flex items-center justify-between gap-2 rounded-lg border border-[#F5B731]/25 bg-[#F5B731]/10 px-2.5 py-1.5 text-xs text-[#F5B731]"
+                    className="flex items-center justify-between gap-2 rounded-lg border border-[#FDE68A] bg-[#FFFBEB] px-2.5 py-1.5 text-xs text-[#D97706]"
                   >
                     <span className="inline-flex min-w-0 items-center gap-1.5 truncate">
                       <Package className="h-3 w-3 shrink-0" />
@@ -2112,17 +2113,17 @@ export function OverviewOpsSuite({
           </div>
         </div>
 
-        <div className="rounded-2xl border border-[#472847] bg-[#241624] p-4 shadow-[0_10px_28px_rgba(16,19,22,0.28)] sm:p-5">
+        <div className="rounded-2xl border border-[#E5E5E7] bg-[#FFFFFF] p-4 shadow-[0_1px_2px_rgba(17,17,17,0.04)] sm:p-5">
           <div className="flex items-center justify-between gap-2">
-            <h3 className="inline-flex items-center gap-1.5 text-sm font-semibold tracking-tight text-[#F8F6FA]">
-              <Clock className="h-4 w-4 text-[#F5B731]" />
+            <h3 className="inline-flex items-center gap-1.5 text-sm font-semibold tracking-tight text-[#111111]">
+              <Clock className="h-4 w-4 text-[#D97706]" />
               Pending UTR Aging Alerts
             </h3>
             {onOpenOrders && (
               <button
                 type="button"
                 onClick={onOpenOrders}
-                className="cursor-pointer text-[11px] font-medium text-[#F5B731] hover:underline"
+                className="cursor-pointer text-[11px] font-medium text-[#D97706] hover:underline"
               >
                 All Orders
               </button>
@@ -2131,7 +2132,7 @@ export function OverviewOpsSuite({
 
           <div className="mt-3.5 space-y-2">
             {opsAlerts.agingUtrs.length === 0 ? (
-              <div className="rounded-xl border border-[#10B981]/25 bg-[#10B981]/10 p-3 text-xs text-[#10B981]">
+              <div className="rounded-xl border border-[#BBF7D0] bg-[#ECFDF5] p-3 text-xs text-[#16A34A]">
                 <span className="inline-flex items-center gap-1.5 font-medium">
                   <CheckCircle2 className="h-4 w-4 shrink-0" />
                   Zero delayed UTR verifications right now
@@ -2141,13 +2142,13 @@ export function OverviewOpsSuite({
               opsAlerts.agingUtrs.slice(0, 3).map((u) => (
                 <div
                   key={u.id}
-                  className="flex items-center justify-between gap-2 rounded-xl border border-[#F5B731]/30 bg-[#F5B731]/10 p-2.5 text-xs"
+                  className="flex items-center justify-between gap-2 rounded-xl border border-[#FDE68A] bg-[#FFFBEB] p-2.5 text-xs"
                 >
                   <div className="min-w-0">
-                    <p className="truncate font-medium text-[#F8F6FA] tabular-nums">
+                    <p className="truncate font-medium text-[#111111] tabular-nums">
                       {u.customerName} · ₹{Math.round(u.amount).toLocaleString("en-IN")}
                     </p>
-                    <p className="mt-0.5 text-[10px] text-[#F5B731] tabular-nums">
+                    <p className="mt-0.5 text-[10px] text-[#D97706] tabular-nums">
                       <AlertTriangle className="mr-1 inline h-3 w-3" />
                       Pending{" "}
                       {u.ageMin >= 60 ? `${Math.floor(u.ageMin / 60)}h+` : "now"}
@@ -2160,7 +2161,7 @@ export function OverviewOpsSuite({
                       )}`}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#10B981] px-2.5 py-1 text-[11px] font-semibold text-[#101316] transition hover:brightness-105"
+                      className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#16A34A] px-2.5 py-1 text-[11px] font-semibold text-[#FFFFFF] transition hover:bg-[#15803D]"
                     >
                       <MessageCircle className="h-3 w-3" />
                       WA
@@ -2171,12 +2172,12 @@ export function OverviewOpsSuite({
             )}
 
             <a
-              href="/cart"
+              href="/checkout"
               target="_blank"
               rel="noreferrer"
-              className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-xl border border-[#472847] bg-[#2E1A2E] px-3 py-2 text-xs font-medium text-[#F8F6FA] transition hover:border-[#C4B8CC]/50 hover:bg-[#101316]"
+              className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-xl border border-[#D4D4D8] bg-[#FFFFFF] px-3 py-2 text-xs font-medium text-[#111111] transition hover:bg-[#F4F4F5]"
             >
-              <ExternalLink className="h-3.5 w-3.5 text-[#C4B8CC]" />
+              <ExternalLink className="h-3.5 w-3.5 text-[#52525B]" />
               Test Live Checkout Flow
             </a>
           </div>

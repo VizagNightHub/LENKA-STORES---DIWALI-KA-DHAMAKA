@@ -172,24 +172,24 @@ function getCategoryBadge(t: MailThreadDoc): {
   if (isReplyThread(t)) {
     return {
       label: "Reply",
-      className: "bg-amber-500/15 text-amber-400 border-amber-500/30",
+      className: "bg-[#FFFBEB] text-[#B45309] border-[#FDE68A]",
     };
   }
   if (isRtoThread(t)) {
     return {
       label: "RTO / Refund",
-      className: "bg-rose-500/15 text-rose-400 border-rose-500/30",
+      className: "bg-[#FEF2F2] text-[#B91C1C] border-[#FECACA]",
     };
   }
   if (isOrderThread(t)) {
     return {
       label: "Order",
-      className: "bg-purple-500/15 text-purple-400 border-purple-500/30",
+      className: "bg-[#F4F4F5] text-[#111111] border-[#D4D4D8]",
     };
   }
   return {
     label: "Sent",
-    className: "bg-emerald-500/15 text-emerald-400 border-emerald-500/30",
+    className: "bg-[#ECFDF5] text-[#15803D] border-[#BBF7D0]",
   };
 }
 
@@ -575,7 +575,7 @@ export function MailCenter({ orders = [] }: { orders?: MailOrderLike[] }) {
       >
         <div>
           <div className="flex items-center gap-2">
-            <Mail className="w-5 h-5" style={{ color: "#FF8C1A" }} />
+            <Mail className="w-5 h-5" style={{ color: "#111111" }} />
             <h2
               className="text-lg font-bold"
               style={{ color: "var(--admin-text)" }}
@@ -605,9 +605,9 @@ export function MailCenter({ orders = [] }: { orders?: MailOrderLike[] }) {
             }}
             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border cursor-pointer"
             style={{
-              background: "rgba(255,140,26,0.12)",
-              borderColor: "rgba(255,140,26,0.4)",
-              color: "#FF8C1A",
+              background: "#F4F4F5",
+              borderColor: "#D4D4D8",
+              color: "#111111",
             }}
           >
             <Sparkles className="w-3.5 h-3.5" />
@@ -616,7 +616,7 @@ export function MailCenter({ orders = [] }: { orders?: MailOrderLike[] }) {
           <button
             onClick={() => setShowCompose(true)}
             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold text-white cursor-pointer"
-            style={{ background: "#472847" }}
+            style={{ background: "#111111", color: "#FFFFFF" }}
           >
             <Plus className="w-3.5 h-3.5" />
             Compose Mail
@@ -626,7 +626,7 @@ export function MailCenter({ orders = [] }: { orders?: MailOrderLike[] }) {
 
       {/* Visible Firestore Read Error Banner */}
       {listenerError && (
-        <div className="rounded-xl px-4 py-3 text-xs font-semibold border border-rose-500/40 bg-rose-500/10 text-rose-400 flex items-start gap-2">
+        <div className="rounded-xl px-4 py-3 text-xs font-semibold border border-[#FECACA] bg-[#FEF2F2] text-[#B91C1C] flex items-start gap-2">
           <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
           <div>
             <strong>Mail Sync Error:</strong> {listenerError}
@@ -638,8 +638,8 @@ export function MailCenter({ orders = [] }: { orders?: MailOrderLike[] }) {
         <div
           className={`rounded-xl px-4 py-2.5 text-xs font-semibold border flex items-center gap-2 ${
             toast.type === "error"
-              ? "border-rose-500/40 bg-rose-500/10 text-rose-400"
-              : "border-emerald-500/35 bg-emerald-500/10 text-emerald-400"
+              ? "border-[#FECACA] bg-[#FEF2F2] text-[#B91C1C]"
+              : "border-[#BBF7D0] bg-[#ECFDF5] text-[#15803D]"
           }`}
         >
           {toast.type === "error" ? (
@@ -674,10 +674,10 @@ export function MailCenter({ orders = [] }: { orders?: MailOrderLike[] }) {
               className="px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer border transition"
               style={{
                 background:
-                  filter === key ? "#472847" : "var(--admin-surface-2)",
+                  filter === key ? "#111111" : "var(--admin-surface-2)",
                 color: filter === key ? "#ffffff" : "var(--admin-text)",
                 borderColor:
-                  filter === key ? "#472847" : "var(--admin-border)",
+                  filter === key ? "#111111" : "var(--admin-border)",
               }}
             >
               {label}
@@ -708,13 +708,13 @@ export function MailCenter({ orders = [] }: { orders?: MailOrderLike[] }) {
                 style={{
                   background:
                     sentSubFilter === key
-                      ? "rgba(255,140,26,0.16)"
+                      ? "#111111"
                       : "var(--admin-surface)",
                   color:
-                    sentSubFilter === key ? "#FF8C1A" : "var(--admin-text)",
+                    sentSubFilter === key ? "#FFFFFF" : "var(--admin-text)",
                   borderColor:
                     sentSubFilter === key
-                      ? "rgba(255,140,26,0.5)"
+                      ? "#111111"
                       : "var(--admin-border)",
                 }}
               >
@@ -744,7 +744,7 @@ export function MailCenter({ orders = [] }: { orders?: MailOrderLike[] }) {
                 return (
                   <div
                     key={t.id}
-                    className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-white/[0.03]"
+                    className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-[#F4F4F5]"
                     style={{
                       background: t.unread
                         ? "rgba(239,68,68,0.06)"
@@ -783,7 +783,7 @@ export function MailCenter({ orders = [] }: { orders?: MailOrderLike[] }) {
                           {badge.label}
                         </span>
                         {t.orderId && (
-                          <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-purple-500/15 text-purple-400 shrink-0">
+                          <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold border border-[#D4D4D8] bg-[#F4F4F5] text-[#111111] shrink-0">
                             {t.orderId}
                           </span>
                         )}
@@ -816,7 +816,7 @@ export function MailCenter({ orders = [] }: { orders?: MailOrderLike[] }) {
                       onClick={() => handleDeleteThread(t)}
                       disabled={deletingId === t.id}
                       title="Delete thread"
-                      className="p-1.5 rounded-lg text-rose-400 hover:bg-rose-500/15 cursor-pointer shrink-0 disabled:opacity-50"
+                      className="p-1.5 rounded-lg text-[#DC2626] hover:bg-[#FEF2F2] cursor-pointer shrink-0 disabled:opacity-50"
                     >
                       {deletingId === t.id ? (
                         <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -872,7 +872,7 @@ export function MailCenter({ orders = [] }: { orders?: MailOrderLike[] }) {
               <button
                 onClick={() => handleDeleteThread(selectedThread)}
                 disabled={deletingId === selectedThread.id}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold border border-rose-500/40 bg-rose-500/10 text-rose-400 hover:bg-rose-500/20 cursor-pointer shrink-0 disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold border border-[#FECACA] bg-[#FEF2F2] text-[#B91C1C] hover:bg-[#FEE2E2] cursor-pointer shrink-0 disabled:opacity-50"
               >
                 <Trash2 className="w-3.5 h-3.5" />
                 Delete Thread
@@ -890,10 +890,10 @@ export function MailCenter({ orders = [] }: { orders?: MailOrderLike[] }) {
                     style={{
                       background: isInbound
                         ? "var(--admin-surface-2)"
-                        : "rgba(71,40,71,0.18)",
+                        : "#FFFFFF",
                       borderColor: isInbound
                         ? "var(--admin-border)"
-                        : "rgba(71,40,71,0.45)",
+                        : "#D4D4D8",
                       color: "var(--admin-text)",
                     }}
                   >
@@ -913,7 +913,7 @@ export function MailCenter({ orders = [] }: { orders?: MailOrderLike[] }) {
                       <button
                         onClick={() => handleDeleteMessage(m.id)}
                         title="Delete message"
-                        className="text-rose-400 opacity-70 hover:opacity-100 cursor-pointer"
+                        className="text-[#DC2626] opacity-70 hover:opacity-100 cursor-pointer"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -946,7 +946,7 @@ export function MailCenter({ orders = [] }: { orders?: MailOrderLike[] }) {
                   onClick={handleSendReply}
                   disabled={sending || !replyText.trim()}
                   className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold text-white cursor-pointer disabled:opacity-50"
-                  style={{ background: "#472847" }}
+                  style={{ background: "#111111", color: "#FFFFFF" }}
                 >
                   {sending ? (
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -1091,7 +1091,7 @@ export function MailCenter({ orders = [] }: { orders?: MailOrderLike[] }) {
                 onClick={handleComposeSend}
                 disabled={sending}
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold text-white cursor-pointer disabled:opacity-50"
-                style={{ background: "#472847" }}
+                style={{ background: "#111111", color: "#FFFFFF" }}
               >
                 {sending ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -1117,7 +1117,7 @@ export function MailCenter({ orders = [] }: { orders?: MailOrderLike[] }) {
           >
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <Sparkles className="w-4 h-4" style={{ color: "#FF8C1A" }} />
+                <Sparkles className="w-4 h-4" style={{ color: "#111111" }} />
                 <h3
                   className="text-sm font-bold"
                   style={{ color: "var(--admin-text)" }}
@@ -1162,7 +1162,7 @@ export function MailCenter({ orders = [] }: { orders?: MailOrderLike[] }) {
                 <div style={{ color: "var(--admin-muted)" }}>
                   Approved (3 Working Days)
                 </div>
-                <div className="text-lg font-bold mt-0.5 text-amber-400">
+                <div className="text-lg font-bold mt-0.5 text-[#D97706]">
                   {rtoBatch.groups.REFUND_PENDING.length}
                 </div>
               </div>
@@ -1176,14 +1176,14 @@ export function MailCenter({ orders = [] }: { orders?: MailOrderLike[] }) {
                 <div style={{ color: "var(--admin-muted)" }}>
                   Refunded (With UTR)
                 </div>
-                <div className="text-lg font-bold mt-0.5 text-emerald-400">
+                <div className="text-lg font-bold mt-0.5 text-[#16A34A]">
                   {rtoBatch.groups.REFUNDED.length}
                 </div>
               </div>
             </div>
 
             {rtoBatch.missingEmail.length > 0 && (
-              <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-300 flex items-start gap-2">
+              <div className="rounded-xl border border-[#FDE68A] bg-[#FFFBEB] p-3 text-xs text-[#B45309] flex items-start gap-2">
                 <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
                 <div>
                   <strong>{rtoBatch.missingEmail.length} RTO orders</strong> are
@@ -1215,7 +1215,7 @@ export function MailCenter({ orders = [] }: { orders?: MailOrderLike[] }) {
             </div>
 
             {batchResult && (
-              <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-3 text-xs font-semibold text-emerald-400">
+              <div className="rounded-xl border border-[#BBF7D0] bg-[#ECFDF5] p-3 text-xs font-semibold text-[#15803D]">
                 Completed: {batchResult.sent} sent, {batchResult.failed} failed.
               </div>
             )}
@@ -1235,7 +1235,7 @@ export function MailCenter({ orders = [] }: { orders?: MailOrderLike[] }) {
                 onClick={handleConfirmRtoBatchSend}
                 disabled={batchSending || rtoBatch.totalSendable === 0}
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold text-white cursor-pointer disabled:opacity-50"
-                style={{ background: "#FF8C1A" }}
+                style={{ background: "#111111", color: "#FFFFFF" }}
               >
                 {batchSending ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />

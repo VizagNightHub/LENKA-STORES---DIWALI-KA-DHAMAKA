@@ -38,7 +38,7 @@ import {
   query,
   setDoc,
 } from "firebase/firestore";
-import { Eye, EyeOff, Menu, Moon, Sun } from "lucide-react";
+import { Eye, EyeOff, Menu } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { AdminSidebar, type AdminTab } from "@/components/admin/AdminSidebar";
 import { AdminStats } from "@/components/admin/AdminStats";
@@ -207,7 +207,6 @@ function toMs(val: unknown): number {
 
 export default function AdminDashboardPage() {
   const [user, setUser] = useState<User | null>(null);
-  const [darkMode, setDarkMode] = useState(false);
   const [authLoading, setAuthLoading] = useState(true);
   const [signingIn, setSigningIn] = useState(false);
   const [email, setEmail] = useState("");
@@ -255,8 +254,6 @@ export default function AdminDashboardPage() {
 
   useEffect(() => {
     try {
-      const saved = window.localStorage.getItem("lenka_admin_theme");
-      if (saved === "dark") setDarkMode(true);
       const savedEntered = window.sessionStorage.getItem("lenka_admin_entered");
       if (savedEntered === "1") setEnteredDashboard(true);
       const savedTab = window.sessionStorage.getItem("lenka_admin_tab");
@@ -275,21 +272,6 @@ export default function AdminDashboardPage() {
     } catch {
       // Ignore storage errors
     }
-  };
-
-  const toggleTheme = () => {
-    setDarkMode((prev) => {
-      const next = !prev;
-      try {
-        window.localStorage.setItem(
-          "lenka_admin_theme",
-          next ? "dark" : "light"
-        );
-      } catch {
-        // Ignore storage errors
-      }
-      return next;
-    });
   };
 
   useEffect(() => {
@@ -819,23 +801,23 @@ export default function AdminDashboardPage() {
         visual: (
           <div className="flex h-full flex-col justify-between">
             <div className="flex items-baseline justify-between gap-2">
-              <span className="text-xl font-bold text-[var(--admin-text)]">
+              <span className="text-xl font-bold tabular-nums text-[var(--admin-text)]">
                 ₹{collectedCash.toLocaleString("en-IN")}
               </span>
-              <span className="rounded-full border border-[var(--admin-border)] bg-[var(--admin-surface-2)] px-2 py-0.5 text-[10px] font-semibold text-[var(--admin-muted)]">
+              <span className="rounded-full border border-[var(--admin-success-border)] bg-[var(--admin-success-bg)] px-2 py-0.5 text-[10px] font-semibold text-[var(--admin-success-text)]">
                 LIVE
               </span>
             </div>
             <div className="mt-2 space-y-1.5 text-xs">
               <div className="flex items-center justify-between text-[var(--admin-muted)]">
                 <span>Pending UTR</span>
-                <span className="font-semibold text-[var(--admin-warning-text)]">
+                <span className="font-semibold tabular-nums text-[var(--admin-warning-text)]">
                   ₹{pendingCash.toLocaleString("en-IN")}
                 </span>
               </div>
               <div className="flex items-center justify-between text-[var(--admin-muted)]">
                 <span>Completed</span>
-                <span className="font-semibold text-[var(--admin-success-text)]">
+                <span className="font-semibold tabular-nums text-[var(--admin-success-text)]">
                   {completedOrders.length} orders
                 </span>
               </div>
@@ -851,7 +833,7 @@ export default function AdminDashboardPage() {
         visual: (
           <div className="flex h-full flex-col justify-between">
             <div className="flex items-baseline justify-between">
-              <span className="text-lg font-bold text-[var(--admin-text)]">
+              <span className="text-lg font-bold tabular-nums text-[var(--admin-text)]">
                 {orders.length} Orders
               </span>
               <span className="text-[11px] text-[var(--admin-muted)]">
@@ -873,8 +855,8 @@ export default function AdminDashboardPage() {
                     <div
                       className={`w-full rounded-t ${
                         day.amount > 0
-                          ? "bg-[var(--admin-accent)]"
-                          : "bg-[var(--admin-border-strong)]"
+                          ? "bg-[#16A34A]"
+                          : "bg-[#E5E5E7]"
                       }`}
                       style={{ height: `${pct}%` }}
                     />
@@ -1078,11 +1060,11 @@ export default function AdminDashboardPage() {
           className="w-full max-w-sm space-y-4 rounded-2xl border border-[var(--admin-border)] bg-[var(--admin-surface)] p-7 shadow-sm"
         >
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-lg border border-[var(--admin-border)] bg-[var(--admin-surface-2)]">
+            <div className="flex h-10 w-auto items-center justify-center overflow-hidden rounded-lg border border-[var(--admin-border)] bg-[#101518] px-1.5">
               <img
                 src="/images/lenka-stores.png"
                 alt="Lenka Stores"
-                className="h-full w-full object-contain p-1"
+                className="h-8 w-auto object-contain"
               />
             </div>
             <div>
@@ -1105,7 +1087,7 @@ export default function AdminDashboardPage() {
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             required
-            className="w-full rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface-2)] px-4 py-3 text-sm text-[var(--admin-text)] outline-none transition focus:border-[var(--admin-accent)]"
+            className="w-full rounded-xl border border-[var(--admin-border-strong)] bg-[var(--admin-surface-2)] px-4 py-3 text-sm text-[var(--admin-text)] outline-none transition focus:border-[#111111]"
           />
           <input
             type="password"
@@ -1113,12 +1095,12 @@ export default function AdminDashboardPage() {
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             required
-            className="w-full rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface-2)] px-4 py-3 text-sm text-[var(--admin-text)] outline-none transition focus:border-[var(--admin-accent)]"
+            className="w-full rounded-xl border border-[var(--admin-border-strong)] bg-[var(--admin-surface-2)] px-4 py-3 text-sm text-[var(--admin-text)] outline-none transition focus:border-[#111111]"
           />
           <button
             type="submit"
             disabled={signingIn}
-            className="w-full cursor-pointer rounded-xl bg-[var(--admin-accent)] py-3 text-sm font-semibold text-[var(--admin-accent-text)] transition hover:opacity-90 disabled:opacity-60"
+            className="w-full cursor-pointer rounded-xl bg-[#111111] py-3 text-sm font-semibold text-[#FFFFFF] transition hover:bg-[#27272A] disabled:opacity-60"
           >
             {signingIn ? "Signing In..." : "Sign In"}
           </button>
@@ -1144,11 +1126,7 @@ export default function AdminDashboardPage() {
   }
 
   return (
-    <div
-      className={`lenka-admin min-h-screen transition-colors duration-200 ${
-        darkMode ? "lenka-admin-dark" : "lenka-admin-light"
-      }`}
-    >
+    <div className="lenka-admin lenka-admin-light min-h-screen">
       <AdminSidebar
         activeTab={tab}
         onSelectTab={selectTab}
@@ -1213,12 +1191,10 @@ export default function AdminDashboardPage() {
               title="Click to switch Normal / Dropship / Hybrid Mode on Overview"
               className={`hidden cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider transition hover:opacity-85 sm:inline-flex ${
                 storePaused
-                  ? "border-rose-500/50 bg-rose-500/15 text-rose-400"
+                  ? "border-[var(--admin-danger-border)] bg-[var(--admin-danger-bg)] text-[var(--admin-danger-text)]"
                   : catalogMode === "DROPSHIP"
-                    ? "border-sky-500/50 bg-sky-500/15 text-sky-400"
-                    : catalogMode === "HYBRID"
-                      ? "border-purple-500/50 bg-purple-500/15 text-purple-400"
-                      : "border-[var(--admin-border)] bg-[var(--admin-surface-2)] text-[var(--admin-text)]"
+                    ? "border-[var(--admin-warning-border)] bg-[var(--admin-warning-bg)] text-[var(--admin-warning-text)]"
+                    : "border-[var(--admin-border-strong)] bg-[var(--admin-surface-2)] text-[var(--admin-text)]"
               }`}
             >
               ● {storePaused ? "PAUSED" : `${catalogMode} MODE`}
@@ -1227,14 +1203,6 @@ export default function AdminDashboardPage() {
               orders={orders as never[]}
               onNavigateTab={(target) => selectTab(target)}
             />
-            <button
-              type="button"
-              onClick={toggleTheme}
-              className="flex cursor-pointer items-center gap-1.5 rounded-full border border-[var(--admin-border)] bg-[var(--admin-surface-2)] px-3 py-1.5 text-[11px] font-semibold text-[var(--admin-text)] transition hover:opacity-85"
-            >
-              {darkMode ? <Sun size={13} /> : <Moon size={13} />}
-              {darkMode ? "Light" : "Dark"}
-            </button>
             <span className="shrink-0 rounded-full border border-[var(--admin-success-border)] bg-[var(--admin-success-bg)] px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-[var(--admin-success-text)]">
               ● Live Sync
             </span>
@@ -1265,6 +1233,7 @@ export default function AdminDashboardPage() {
                   }}
                 />
                 <MagicBento
+                  theme="light"
                   items={bentoItems}
                   columns={4}
                   rowHeight={195}

@@ -838,7 +838,7 @@ export function LiveSiteMonitor() {
             Open Bugs / Hidden
           </p>
           <p className="text-xl font-bold tabular-nums text-[var(--admin-text)]">
-            <span className={stats.openBugs > 0 ? "text-rose-500" : "text-emerald-500"}>
+            <span className={stats.openBugs > 0 ? "text-[#DC2626]" : "text-[#16A34A]"}>
               {stats.openBugs}
             </span>
             <span className="mx-1.5 text-sm text-[var(--admin-muted)]">/</span>
@@ -867,7 +867,7 @@ export function LiveSiteMonitor() {
                       active
                         ? "border-[var(--admin-accent)] bg-[var(--admin-accent)] text-[var(--admin-accent-text)]"
                         : pg.hidden
-                          ? "border-amber-500/40 bg-amber-500/10 text-amber-500 hover:bg-amber-500/20"
+                          ? "border-[#FDE68A] bg-[#FFFBEB] text-[#B45309] hover:bg-[#FEF3C7]"
                           : "border-[var(--admin-border)] bg-[var(--admin-surface-2)] text-[var(--admin-text)] hover:opacity-85"
                     }`}
                   >
@@ -971,7 +971,7 @@ export function LiveSiteMonitor() {
 
           {/* Hidden Category Alert */}
           {activePageMeta?.hidden && (
-            <div className="flex items-center gap-2 border-b border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[11px] font-medium text-amber-500">
+            <div className="flex items-center gap-2 border-b border-[#FDE68A] bg-[#FFFBEB] px-3 py-2 text-[11px] font-medium text-[#B45309]">
               <EyeOff className="h-3.5 w-3.5 shrink-0" />
               <span>
                 This category page is currently <strong>HIDDEN</strong> from
@@ -983,10 +983,10 @@ export function LiveSiteMonitor() {
           {/* Tight Scaled Frame */}
           <div
             ref={stageRef}
-            className="flex justify-center bg-[#0c0e12] p-1 overflow-hidden"
+            className="flex justify-center bg-[#F4F4F5] p-2 overflow-hidden"
           >
             <div
-              className="relative overflow-hidden bg-[#101316]"
+              className="relative overflow-hidden rounded-lg border border-[#E5E5E7] bg-[#FFFFFF]"
               style={{ width: scaledWidth, height: scaledHeight }}
             >
               <iframe
@@ -1082,10 +1082,10 @@ export function LiveSiteMonitor() {
                     <span
                       className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold shrink-0 ${
                         latestReport.score >= 85
-                          ? "bg-emerald-500/15 text-emerald-500"
+                          ? "border border-[#BBF7D0] bg-[#ECFDF5] text-[#15803D]"
                           : latestReport.score >= 60
-                            ? "bg-amber-500/15 text-amber-500"
-                            : "bg-rose-500/15 text-rose-500"
+                            ? "border border-[#FDE68A] bg-[#FFFBEB] text-[#B45309]"
+                            : "border border-[#FECACA] bg-[#FEF2F2] text-[#B91C1C]"
                       }`}
                     >
                       {latestReport.score >= 85
@@ -1103,13 +1103,13 @@ export function LiveSiteMonitor() {
                         className="flex items-start gap-2 rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface-2)]/60 p-2.5"
                       >
                         {chk.status === "pass" ? (
-                          <CheckCircle2 className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
+                          <CheckCircle2 className="h-4 w-4 text-[#16A34A] shrink-0 mt-0.5" />
                         ) : chk.status === "info" ? (
                           <Info className="h-4 w-4 text-[var(--admin-muted)] shrink-0 mt-0.5" />
                         ) : chk.status === "warn" ? (
-                          <AlertTriangle className="h-4 w-4 text-amber-500 shrink-0 mt-0.5" />
+                          <AlertTriangle className="h-4 w-4 text-[#D97706] shrink-0 mt-0.5" />
                         ) : (
-                          <XCircle className="h-4 w-4 text-rose-500 shrink-0 mt-0.5" />
+                          <XCircle className="h-4 w-4 text-[#DC2626] shrink-0 mt-0.5" />
                         )}
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-1.5">
@@ -1161,8 +1161,8 @@ export function LiveSiteMonitor() {
                 const statusBadge = !res
                   ? "border-[var(--admin-border)] bg-[var(--admin-surface-2)] text-[var(--admin-muted)]"
                   : res.ok
-                    ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-400"
-                    : "border-rose-500/30 bg-rose-500/10 text-rose-400";
+                    ? "border-[#BBF7D0] bg-[#ECFDF5] text-[#15803D]"
+                    : "border-[#FECACA] bg-[#FEF2F2] text-[#B91C1C]";
                 return (
                   <div
                     key={routePath}
@@ -1225,10 +1225,10 @@ export function LiveSiteMonitor() {
                 servicePings.map((svc) => {
                   const badgeCls =
                     svc.state === "online"
-                      ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-400"
+                      ? "border-[#BBF7D0] bg-[#ECFDF5] text-[#15803D]"
                       : svc.state === "reachable"
                         ? "border-[var(--admin-border-strong)] bg-[var(--admin-surface)] text-[var(--admin-text)]"
-                        : "border-rose-500/30 bg-rose-500/10 text-rose-400";
+                        : "border-[#FECACA] bg-[#FEF2F2] text-[#B91C1C]";
                   return (
                     <div
                       key={svc.id}
@@ -1302,7 +1302,7 @@ export function LiveSiteMonitor() {
                       className={`rounded-xl border p-2.5 space-y-1.5 ${
                         group.isResolved
                           ? "border-[var(--admin-border)] bg-[var(--admin-surface-2)] opacity-60"
-                          : "border-rose-500/30 bg-rose-500/5"
+                          : "border-[#FECACA] bg-[#FEF2F2]"
                       }`}
                     >
                       <div className="flex items-start justify-between gap-2">
@@ -1336,7 +1336,7 @@ export function LiveSiteMonitor() {
                           >
                             {isCopied ? (
                               <>
-                                <Check className="h-3 w-3 text-emerald-400" />
+                                <Check className="h-3 w-3 text-[#16A34A]" />
                                 Copied
                               </>
                             ) : (
@@ -1361,7 +1361,7 @@ export function LiveSiteMonitor() {
                             type="button"
                             onClick={() => removeErrorGroup(group)}
                             title="Delete error group"
-                            className="rounded border border-[var(--admin-border)] bg-[var(--admin-surface)] p-0.5 text-[var(--admin-muted)] hover:text-rose-500"
+                            className="rounded border border-[var(--admin-border)] bg-[var(--admin-surface)] p-0.5 text-[var(--admin-muted)] hover:text-[#DC2626]"
                           >
                             <Trash2 className="h-3 w-3" />
                           </button>
@@ -1378,15 +1378,15 @@ export function LiveSiteMonitor() {
 
       {/* Fullscreen Preview Modal */}
       {fullscreen && (
-        <div className="fixed inset-0 z-50 flex flex-col bg-black/95">
-          <div className="flex items-center justify-between border-b border-slate-800 px-4 py-3 text-slate-100">
+        <div className="fixed inset-0 z-50 flex flex-col bg-[#FFFFFF]">
+          <div className="flex items-center justify-between border-b border-[#E5E5E7] bg-[#FFFFFF] px-4 py-3 text-[#111111]">
             <span className="text-xs font-bold">
               Live Storefront · {previewPath}
             </span>
             <button
               type="button"
               onClick={() => setFullscreen(false)}
-              className="rounded-lg border border-slate-700 p-1.5"
+              className="cursor-pointer rounded-lg border border-[#D4D4D8] bg-[#FFFFFF] p-1.5 text-[#111111] hover:bg-[#F4F4F5]"
             >
               <X className="h-4 w-4" />
             </button>
@@ -1395,7 +1395,7 @@ export function LiveSiteMonitor() {
             src={iframeSrc}
             title="Live Fullscreen"
             sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox"
-            className="flex-1 w-full border-0 bg-[#101316]"
+            className="flex-1 w-full border-0 bg-[#F7F7F8]"
           />
         </div>
       )}

@@ -1805,24 +1805,24 @@ export function DropshippingHub() {
                     }
                     setSupplierPlatform(val);
                   }}
-                  className="w-full rounded-xl border border-[#472847] bg-[#1A0E1D] px-3 py-2.5 text-xs text-[#F8F6FA] outline-none transition focus:border-[var(--admin-accent)]"
-                  style={{ colorScheme: "dark" }}
+                  className="w-full rounded-xl border border-[#D4D4D8] bg-[#FFFFFF] px-3 py-2.5 text-xs text-[#111111] outline-none transition focus:border-[var(--admin-accent)]"
+                  style={{ colorScheme: "light" }}
                 >
-                  <option value="" className="bg-[#1A0E1D] text-[#C4B8CC]">
+                  <option value="" className="bg-[#FFFFFF] text-[#52525B]">
                     Select platform...
                   </option>
                   {platformOptions.map((pl) => (
                     <option
                       key={pl}
                       value={pl}
-                      className="bg-[#1A0E1D] text-[#F8F6FA]"
+                      className="bg-[#FFFFFF] text-[#111111]"
                     >
                       {pl}
                     </option>
                   ))}
                   <option
                     value={ADD_PLATFORM_OPTION_VALUE}
-                    className="bg-[#2B0B3D] font-semibold text-[#F8F6FA]"
+                    className="bg-[#F4F4F5] font-semibold text-[#111111]"
                   >
                     + Add New Platform...
                   </option>
@@ -1833,7 +1833,7 @@ export function DropshippingHub() {
                     setShowAddPlatform((prev) => !prev);
                     if (showAddPlatform) setNewPlatformName("");
                   }}
-                  className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-xl border border-[#472847] bg-[#1A0E1D] px-3 py-2.5 text-xs font-bold text-[#F8F6FA] transition hover:border-[var(--admin-accent)]"
+                  className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-xl border border-[#D4D4D8] bg-[#FFFFFF] px-3 py-2.5 text-xs font-bold text-[#111111] transition hover:border-[var(--admin-accent)]"
                   title="Add a new sourcing platform"
                 >
                   <Plus className="h-3.5 w-3.5 text-[var(--admin-accent)]" />
@@ -1841,7 +1841,7 @@ export function DropshippingHub() {
                 </button>
               </div>
               {showAddPlatform && (
-                <div className="mt-2 flex items-center gap-2 rounded-xl border border-[#472847] bg-[#1A0E1D]/80 p-2">
+                <div className="mt-2 flex items-center gap-2 rounded-xl border border-[#E5E5E7] bg-[#F4F4F5] p-2">
                   <input
                     type="text"
                     autoFocus
@@ -1857,7 +1857,7 @@ export function DropshippingHub() {
                       }
                     }}
                     placeholder="e.g. Baapstore, Shop101"
-                    className="w-full rounded-lg border border-[#472847] bg-[#101316] px-2.5 py-1.5 text-xs text-[#F8F6FA] placeholder:text-[#C4B8CC]/60 outline-none focus:border-[var(--admin-accent)]"
+                    className="w-full rounded-lg border border-[#D4D4D8] bg-[#F4F4F5] px-2.5 py-1.5 text-xs text-[#111111] placeholder:text-[#71717A] outline-none focus:border-[var(--admin-accent)]"
                   />
                   <button
                     type="button"
@@ -1873,7 +1873,7 @@ export function DropshippingHub() {
                       setShowAddPlatform(false);
                       setNewPlatformName("");
                     }}
-                    className="cursor-pointer rounded-lg border border-[#472847] p-1.5 text-[#C4B8CC] transition hover:text-[#F8F6FA]"
+                    className="cursor-pointer rounded-lg border border-[#D4D4D8] p-1.5 text-[#52525B] transition hover:text-[#111111]"
                     title="Cancel"
                   >
                     <X className="h-3.5 w-3.5" />
@@ -2439,9 +2439,9 @@ export function DropshippingHub() {
         </div>
 
         {/* 3D MODEL UPLOAD (.glb / .gltf / .fbx / .obj) via Cloudinary */}
-        <div className="space-y-2.5 rounded-xl border border-purple-500/35 bg-purple-500/10 p-4">
+        <div className="space-y-2.5 rounded-xl border border-[#E5E5E7] bg-[#F4F4F5] p-4">
           <div className="flex items-center justify-between">
-            <p className="flex items-center gap-1.5 text-xs font-bold text-purple-500">
+            <p className="flex items-center gap-1.5 text-xs font-bold text-[#111111]">
               <Box className="h-4 w-4" />
               3D Model File (.glb / .gltf / .fbx / .obj — Optional)
             </p>
@@ -2457,8 +2457,8 @@ export function DropshippingHub() {
           </div>
 
           <div className="grid gap-2.5 sm:grid-cols-2">
-            <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-purple-500/45 bg-[var(--admin-surface)] px-4 py-2.5 text-xs font-bold hover:border-purple-500">
-              <Upload className="h-4 w-4 text-purple-500" />
+            <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-[#D4D4D8] bg-[#FFFFFF] px-4 py-2.5 text-xs font-bold text-[#111111] hover:border-[#111111]">
+              <Upload className="h-4 w-4 text-[#111111]" />
               <span>
                 {modelUploading
                   ? `Uploading 3D Model... ${modelUploadPct}%`
@@ -2486,7 +2486,7 @@ export function DropshippingHub() {
           {modelUploading && (
             <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--admin-surface)]">
               <div
-                className="h-full rounded-full bg-purple-500 transition-all"
+                className="h-full rounded-full bg-[#111111] transition-all"
                 style={{ width: `${modelUploadPct}%` }}
               />
             </div>
@@ -2776,7 +2776,7 @@ export function DropshippingHub() {
                                 </span>
                               )}
                               {p.model3dUrl && (
-                                <span className="rounded bg-purple-500/15 px-1 text-[8px] font-bold text-purple-500">
+                                <span className="rounded border border-[#D4D4D8] bg-[#F4F4F5] px-1 text-[8px] font-bold text-[#111111]">
                                   3D Model
                                 </span>
                               )}

@@ -1765,9 +1765,9 @@ export const CatalogManager = () => {
         </div>
 
         {/* 3D Model (.glb / .gltf / .fbx / .obj) Upload via Cloudinary */}
-        <div className="space-y-2.5 rounded-xl border border-purple-500/35 bg-purple-500/10 p-4">
+        <div className="space-y-2.5 rounded-xl border border-[#E5E5E7] bg-[#F4F4F5] p-4">
           <div className="flex items-center justify-between">
-            <p className="flex items-center gap-1.5 text-xs font-bold text-purple-500">
+            <p className="flex items-center gap-1.5 text-xs font-bold text-[#111111]">
               <Box className="h-4 w-4" />
               3D Model File (.glb / .gltf / .fbx / .obj — Optional)
             </p>
@@ -1783,8 +1783,8 @@ export const CatalogManager = () => {
           </div>
 
           <div className="grid gap-2.5 sm:grid-cols-2">
-            <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-purple-500/45 bg-[var(--admin-surface)] px-4 py-2.5 text-xs font-bold hover:border-purple-500">
-              <Upload className="h-4 w-4 text-purple-500" />
+            <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-[#D4D4D8] bg-[#FFFFFF] px-4 py-2.5 text-xs font-bold text-[#111111] hover:border-[#111111]">
+              <Upload className="h-4 w-4 text-[#111111]" />
               <span>
                 {modelUploading
                   ? `Uploading 3D Model... ${modelUploadPct}%`
@@ -1812,7 +1812,7 @@ export const CatalogManager = () => {
           {modelUploading && (
             <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--admin-surface)]">
               <div
-                className="h-full rounded-full bg-purple-500 transition-all"
+                className="h-full rounded-full bg-[#111111] transition-all"
                 style={{ width: `${modelUploadPct}%` }}
               />
             </div>
@@ -1978,7 +1978,7 @@ export const CatalogManager = () => {
                           </span>
                         )}
                         {p.model3dUrl && (
-                          <span className="rounded-full bg-purple-500/15 px-2 py-0.5 text-[9px] font-bold text-purple-500">
+                          <span className="rounded-full border border-[#D4D4D8] bg-[#F4F4F5] px-2 py-0.5 text-[9px] font-bold text-[#111111]">
                             3D Model
                           </span>
                         )}

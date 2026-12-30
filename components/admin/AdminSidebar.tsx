@@ -267,28 +267,38 @@ export function AdminSidebar({
                     key={item.id}
                     type="button"
                     onClick={() => handleSelect(item.id)}
-                    className={`group flex w-full items-center justify-between rounded-xl px-2.5 py-2.5 text-left transition-all ${
+                    className={`group relative flex w-full items-center justify-between rounded-xl px-2.5 py-2.5 text-left transition-all ${
                       isActive
-                        ? "bg-[var(--admin-accent)] text-[var(--admin-accent-text)] shadow-sm"
-                        : "text-[var(--admin-text)] hover:bg-[var(--admin-surface-2)]"
+                        ? "bg-[var(--admin-surface-2)] text-[var(--admin-text)]"
+                        : "text-[var(--admin-text-secondary,#52525B)] hover:bg-[var(--admin-surface-2)]/70 hover:text-[var(--admin-text)]"
                     }`}
                   >
-                    <div className="flex items-center gap-3 min-w-0">
+                    {isActive && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute left-0 top-2 bottom-2 w-[3px] rounded-r-full bg-[#111111]"
+                      />
+                    )}
+                    <div className="flex min-w-0 items-center gap-3 pl-1">
                       <Icon
                         className={`h-4 w-4 shrink-0 ${
                           isActive
-                            ? "text-[var(--admin-accent-text)]"
+                            ? "text-[#111111]"
                             : "text-[var(--admin-muted)] group-hover:text-[var(--admin-text)]"
                         }`}
                       />
                       <div className="min-w-0 leading-tight">
-                        <p className="truncate text-[13px] font-semibold">
+                        <p
+                          className={`truncate text-[13px] ${
+                            isActive ? "font-bold text-[#111111]" : "font-semibold"
+                          }`}
+                        >
                           {item.label}
                         </p>
                         <p
                           className={`truncate text-[10.5px] ${
                             isActive
-                              ? "opacity-75"
+                              ? "text-[#52525B]"
                               : "text-[var(--admin-muted)]"
                           }`}
                         >
@@ -299,12 +309,12 @@ export function AdminSidebar({
 
                     {typeof badgeVal === "number" && (
                       <span
-                        className={`ml-2 shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                        className={`ml-2 shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold tabular-nums ${
                           isActive
-                            ? "bg-white/20 text-[var(--admin-accent-text)]"
+                            ? "bg-[#111111] text-[#FFFFFF]"
                             : showAmber
                               ? "border border-[var(--admin-warning-border)] bg-[var(--admin-warning-bg)] text-[var(--admin-warning-text)]"
-                              : "border border-[var(--admin-border)] bg-[var(--admin-surface-2)] text-[var(--admin-muted)]"
+                              : "border border-[var(--admin-border)] bg-[var(--admin-surface-2)] text-[var(--admin-text-secondary,#52525B)]"
                         }`}
                       >
                         {badgeVal}

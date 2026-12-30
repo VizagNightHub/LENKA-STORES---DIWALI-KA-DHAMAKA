@@ -133,14 +133,14 @@ export function ProfitAndPackingSlip({
   };
 
   return (
-    <div className="space-y-4 rounded-2xl border-[1.5px] border-[#1F2937] bg-white p-5 text-[#111827] shadow-sm">
+    <div className="space-y-4 rounded-2xl border border-[#E5E5E7] bg-[#FFFFFF] p-5 text-[#111111] shadow-[0_1px_2px_rgba(17,17,17,0.04)]">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 className="flex items-center gap-2 text-base font-bold text-[#111827]">
-            <Calculator size={16} className="text-[#2563EB]" />
+          <h2 className="flex items-center gap-2 text-base font-bold text-[#111111]">
+            <Calculator size={16} className="text-[#111111]" />
             Net Profit Tracker &amp; Packing Slip
           </h2>
-          <p className="text-xs text-[#6B7280]">
+          <p className="text-xs text-[#71717A]">
             Estimate real profit margins and print shipping labels in 1 click
           </p>
         </div>
@@ -149,7 +149,7 @@ export function ProfitAndPackingSlip({
           type="button"
           disabled={orders.length === 0}
           onClick={handlePrintSlip}
-          className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[#111827] px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-[#1F2937] disabled:opacity-40"
+          className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[#111111] px-3.5 py-2 text-xs font-semibold text-[#FFFFFF] transition hover:bg-[#27272A] disabled:opacity-40"
         >
           <Printer size={14} />
           Print Packing Slip
@@ -159,42 +159,42 @@ export function ProfitAndPackingSlip({
       {/* Cost Inputs */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
         <label className="space-y-1 text-xs">
-          <span className="font-medium text-[#4B5563]">Product Cost (%)</span>
+          <span className="font-medium text-[#52525B]">Product Cost (%)</span>
           <input
             type="number"
             min={0}
             max={100}
             value={unitCostPct}
             onChange={(e) => setUnitCostPct(Number(e.target.value) || 0)}
-            className="w-full rounded-lg border border-[#1F2937]/40 bg-[#F9FAFB] px-3 py-1.5 text-xs text-[#111827] outline-none focus:border-[#2563EB]"
+            className="w-full rounded-lg border border-[#E5E5E7] bg-[#F4F4F5] px-3 py-1.5 text-xs text-[#111111] outline-none focus:border-[#111111]"
           />
         </label>
         <label className="space-y-1 text-xs">
-          <span className="font-medium text-[#4B5563]">Packing / Order (₹)</span>
+          <span className="font-medium text-[#52525B]">Packing / Order (₹)</span>
           <input
             type="number"
             min={0}
             value={packingCost}
             onChange={(e) => setPackingCost(Number(e.target.value) || 0)}
-            className="w-full rounded-lg border border-[#1F2937]/40 bg-[#F9FAFB] px-3 py-1.5 text-xs text-[#111827] outline-none focus:border-[#2563EB]"
+            className="w-full rounded-lg border border-[#E5E5E7] bg-[#F4F4F5] px-3 py-1.5 text-xs text-[#111111] outline-none focus:border-[#111111]"
           />
         </label>
         <label className="space-y-1 text-xs">
-          <span className="font-medium text-[#4B5563]">Shipping / Order (₹)</span>
+          <span className="font-medium text-[#52525B]">Shipping / Order (₹)</span>
           <input
             type="number"
             min={0}
             value={shippingCost}
             onChange={(e) => setShippingCost(Number(e.target.value) || 0)}
-            className="w-full rounded-lg border border-[#1F2937]/40 bg-[#F9FAFB] px-3 py-1.5 text-xs text-[#111827] outline-none focus:border-[#2563EB]"
+            className="w-full rounded-lg border border-[#E5E5E7] bg-[#F4F4F5] px-3 py-1.5 text-xs text-[#111111] outline-none focus:border-[#111111]"
           />
         </label>
         <label className="space-y-1 text-xs">
-          <span className="font-medium text-[#4B5563]">Select Order to Print</span>
+          <span className="font-medium text-[#52525B]">Select Order to Print</span>
           <select
             value={selectedId}
             onChange={(e) => setSelectedId(e.target.value)}
-            className="w-full rounded-lg border border-[#1F2937]/40 bg-[#F9FAFB] px-3 py-1.5 text-xs text-[#111827] outline-none focus:border-[#2563EB]"
+            className="w-full rounded-lg border border-[#E5E5E7] bg-[#F4F4F5] px-3 py-1.5 text-xs text-[#111111] outline-none focus:border-[#111111]"
           >
             {orders.length === 0 ? (
               <option value="">No orders yet</option>
@@ -211,27 +211,27 @@ export function ProfitAndPackingSlip({
 
       {/* Live Profit Cards */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <div className="rounded-xl border border-[#1F2937]/40 bg-[#F9FAFB] p-3">
-          <p className="text-[11px] text-[#6B7280]">Confirmed Revenue</p>
-          <p className="mt-1 flex items-center text-base font-bold text-[#111827]">
+        <div className="rounded-xl border border-[#E5E5E7] bg-[#F4F4F5] p-3">
+          <p className="text-[11px] text-[#71717A]">Confirmed Revenue</p>
+          <p className="mt-1 flex items-center text-base font-bold text-[#111111]">
             <IndianRupee size={14} />
             {metrics.revenue.toLocaleString("en-IN")}
           </p>
         </div>
-        <div className="rounded-xl border border-[#1F2937]/40 bg-[#F9FAFB] p-3">
-          <p className="text-[11px] text-[#6B7280]">Est. Product Cost</p>
+        <div className="rounded-xl border border-[#E5E5E7] bg-[#F4F4F5] p-3">
+          <p className="text-[11px] text-[#71717A]">Est. Product Cost</p>
           <p className="mt-1 text-base font-bold text-[#D97706]">
             ₹{metrics.productCost.toLocaleString("en-IN")}
           </p>
         </div>
-        <div className="rounded-xl border border-[#1F2937]/40 bg-[#F9FAFB] p-3">
-          <p className="text-[11px] text-[#6B7280]">Packing + Shipping</p>
-          <p className="mt-1 text-base font-bold text-[#374151]">
+        <div className="rounded-xl border border-[#E5E5E7] bg-[#F4F4F5] p-3">
+          <p className="text-[11px] text-[#71717A]">Packing + Shipping</p>
+          <p className="mt-1 text-base font-bold text-[#52525B]">
             ₹{metrics.fulfillment.toLocaleString("en-IN")}
           </p>
         </div>
-        <div className="rounded-xl border border-[#1F2937]/40 bg-[#F9FAFB] p-3">
-          <p className="text-[11px] text-[#6B7280]">
+        <div className="rounded-xl border border-[#E5E5E7] bg-[#F4F4F5] p-3">
+          <p className="text-[11px] text-[#71717A]">
             Net Profit ({metrics.marginPct}%)
           </p>
           <p

@@ -63,14 +63,14 @@ export function MissedSalesRadar({
   const totalAlerts = outOfStock.length + lowStock.length + hidden.length;
 
   return (
-    <div className="space-y-4 rounded-2xl border-[1.5px] border-[#1F2937] bg-white p-5 text-[#111827] shadow-sm">
+    <div className="space-y-4 rounded-2xl border border-[#E5E5E7] bg-[#FFFFFF] p-5 text-[#111111] shadow-[0_1px_2px_rgba(17,17,17,0.04)]">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 className="flex items-center gap-2 text-base font-bold text-[#111827]">
+          <h2 className="flex items-center gap-2 text-base font-bold text-[#111111]">
             <Flame size={16} className="text-[#D97706]" />
             Hot-Product &amp; Missed-Sales Radar
           </h2>
-          <p className="text-xs text-[#6B7280]">
+          <p className="text-xs text-[#71717A]">
             Spots out-of-stock, low-stock &amp; hidden items that could cost you orders
           </p>
         </div>
@@ -79,7 +79,7 @@ export function MissedSalesRadar({
           <button
             type="button"
             onClick={onOpenCoupons}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[#2563EB] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#1D4ED8]"
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[#111111] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#27272A]"
           >
             <Tag size={13} />
             Create Flash Coupon
@@ -103,11 +103,11 @@ export function MissedSalesRadar({
             {lowStock.length}
           </p>
         </div>
-        <div className="rounded-xl border border-[#1F2937]/30 bg-[#F9FAFB] p-3">
-          <p className="text-[11px] font-medium text-[#4B5563]">
+        <div className="rounded-xl border border-[#E5E5E7] bg-[#F4F4F5] p-3">
+          <p className="text-[11px] font-medium text-[#52525B]">
             Hidden on Storefront
           </p>
-          <p className="mt-0.5 text-xl font-bold text-[#111827]">
+          <p className="mt-0.5 text-xl font-bold text-[#111111]">
             {hidden.length}
           </p>
         </div>
@@ -126,20 +126,20 @@ export function MissedSalesRadar({
             return (
               <div
                 key={p.id}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#1F2937]/30 bg-[#F9FAFB] px-3.5 py-2.5 text-xs"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E5E5E7] bg-[#F4F4F5] px-3.5 py-2.5 text-xs"
               >
                 <div className="flex items-center gap-2">
                   {isHidden ? (
-                    <EyeOff size={14} className="text-[#6B7280]" />
+                    <EyeOff size={14} className="text-[#71717A]" />
                   ) : (
                     <AlertTriangle
                       size={14}
                       className={stock <= 0 ? "text-[#DC2626]" : "text-[#D97706]"}
                     />
                   )}
-                  <span className="font-semibold text-[#111827]">{label}</span>
+                  <span className="font-semibold text-[#111111]">{label}</span>
                   {p.category && (
-                    <span className="text-[11px] text-[#6B7280]">
+                    <span className="text-[11px] text-[#71717A]">
                       ({p.category})
                     </span>
                   )}
@@ -148,7 +148,7 @@ export function MissedSalesRadar({
                 <span
                   className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
                     isHidden
-                      ? "bg-[#E5E7EB] text-[#374151]"
+                      ? "bg-[#E5E7EB] text-[#52525B]"
                       : stock <= 0
                         ? "bg-[#FEE2E2] text-[#DC2626]"
                         : "bg-[#FEF3C7] text-[#D97706]"

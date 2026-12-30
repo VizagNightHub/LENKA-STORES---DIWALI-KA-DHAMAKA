@@ -218,14 +218,14 @@ export const CouponsAndCharges = () => {
       {/* Packing & Delivery Charges */}
       <form
         onSubmit={handleSaveCharges}
-        className="space-y-4 rounded-2xl border border-white/10 bg-zinc-900/80 p-6 lg:col-span-5"
+        className="space-y-4 rounded-2xl border border-[#E5E5E7] bg-[#FFFFFF] shadow-[0_1px_2px_rgba(17,17,17,0.04)] p-6 lg:col-span-5"
       >
-        <h2 className="text-lg font-semibold text-white">
+        <h2 className="text-lg font-semibold text-[#111111]">
           Packing &amp; Delivery Charges (From KPHB)
         </h2>
 
         <div>
-          <label className="mb-1 block text-xs text-zinc-400">
+          <label className="mb-1 block text-xs text-[#52525B]">
             Packing Charges (₹)
           </label>
           <input
@@ -235,13 +235,13 @@ export const CouponsAndCharges = () => {
             onChange={(e) =>
               setCharges({ ...charges, packingCharge: Number(e.target.value) })
             }
-            className="w-full rounded-xl border border-white/15 bg-black/50 px-4 py-2.5 text-sm text-white outline-none focus:border-[#FFD54A]"
+            className="w-full rounded-xl border border-[#D4D4D8] bg-[#F4F4F5] px-4 py-2.5 text-sm text-[#111111] outline-none focus:border-[#111111]"
           />
         </div>
 
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <label className="mb-1 block text-xs text-zinc-400">
+            <label className="mb-1 block text-xs text-[#52525B]">
               Hyderabad (500xxx)
             </label>
             <input
@@ -254,11 +254,11 @@ export const CouponsAndCharges = () => {
                   hyderabadLocal: Number(e.target.value),
                 })
               }
-              className="w-full rounded-xl border border-white/15 bg-black/50 px-4 py-2.5 text-sm text-white outline-none focus:border-[#FFD54A]"
+              className="w-full rounded-xl border border-[#D4D4D8] bg-[#F4F4F5] px-4 py-2.5 text-sm text-[#111111] outline-none focus:border-[#111111]"
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs text-zinc-400">
+            <label className="mb-1 block text-xs text-[#52525B]">
               TS Outskirts
             </label>
             <input
@@ -271,11 +271,11 @@ export const CouponsAndCharges = () => {
                   telanganaNear: Number(e.target.value),
                 })
               }
-              className="w-full rounded-xl border border-white/15 bg-black/50 px-4 py-2.5 text-sm text-white outline-none focus:border-[#FFD54A]"
+              className="w-full rounded-xl border border-[#D4D4D8] bg-[#F4F4F5] px-4 py-2.5 text-sm text-[#111111] outline-none focus:border-[#111111]"
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs text-zinc-400">
+            <label className="mb-1 block text-xs text-[#52525B]">
               Rest of Telangana
             </label>
             <input
@@ -288,11 +288,11 @@ export const CouponsAndCharges = () => {
                   telanganaRest: Number(e.target.value),
                 })
               }
-              className="w-full rounded-xl border border-white/15 bg-black/50 px-4 py-2.5 text-sm text-white outline-none focus:border-[#FFD54A]"
+              className="w-full rounded-xl border border-[#D4D4D8] bg-[#F4F4F5] px-4 py-2.5 text-sm text-[#111111] outline-none focus:border-[#111111]"
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs text-zinc-400">
+            <label className="mb-1 block text-xs text-[#52525B]">
               AP Central/South
             </label>
             <input
@@ -302,11 +302,11 @@ export const CouponsAndCharges = () => {
               onChange={(e) =>
                 setCharges({ ...charges, apCentral: Number(e.target.value) })
               }
-              className="w-full rounded-xl border border-white/15 bg-black/50 px-4 py-2.5 text-sm text-white outline-none focus:border-[#FFD54A]"
+              className="w-full rounded-xl border border-[#D4D4D8] bg-[#F4F4F5] px-4 py-2.5 text-sm text-[#111111] outline-none focus:border-[#111111]"
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs text-zinc-400">
+            <label className="mb-1 block text-xs text-[#52525B]">
               Vizag &amp; North AP
             </label>
             <input
@@ -316,11 +316,11 @@ export const CouponsAndCharges = () => {
               onChange={(e) =>
                 setCharges({ ...charges, apNorthVizag: Number(e.target.value) })
               }
-              className="w-full rounded-xl border border-white/15 bg-black/50 px-4 py-2.5 text-sm text-white outline-none focus:border-[#FFD54A]"
+              className="w-full rounded-xl border border-[#D4D4D8] bg-[#F4F4F5] px-4 py-2.5 text-sm text-[#111111] outline-none focus:border-[#111111]"
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs text-zinc-400">
+            <label className="mb-1 block text-xs text-[#52525B]">
               South India (KA/TN/KL)
             </label>
             <input
@@ -330,13 +330,13 @@ export const CouponsAndCharges = () => {
               onChange={(e) =>
                 setCharges({ ...charges, southIndia: Number(e.target.value) })
               }
-              className="w-full rounded-xl border border-white/15 bg-black/50 px-4 py-2.5 text-sm text-white outline-none focus:border-[#FFD54A]"
+              className="w-full rounded-xl border border-[#D4D4D8] bg-[#F4F4F5] px-4 py-2.5 text-sm text-[#111111] outline-none focus:border-[#111111]"
             />
           </div>
         </div>
 
         <div>
-          <label className="mb-1 block text-xs text-zinc-400">
+          <label className="mb-1 block text-xs text-[#52525B]">
             Rest of India (Pan-India)
           </label>
           <input
@@ -346,14 +346,14 @@ export const CouponsAndCharges = () => {
             onChange={(e) =>
               setCharges({ ...charges, restOfIndia: Number(e.target.value) })
             }
-            className="w-full rounded-xl border border-white/15 bg-black/50 px-4 py-2.5 text-sm text-white outline-none focus:border-[#FFD54A]"
+            className="w-full rounded-xl border border-[#D4D4D8] bg-[#F4F4F5] px-4 py-2.5 text-sm text-[#111111] outline-none focus:border-[#111111]"
           />
         </div>
 
         {chargesMsg && (
           <p
             className={`text-xs font-semibold ${
-              chargesErr ? "text-red-400" : "text-emerald-400"
+              chargesErr ? "text-[#DC2626]" : "text-[#16A34A]"
             }`}
           >
             {chargesMsg}
@@ -363,7 +363,7 @@ export const CouponsAndCharges = () => {
         <button
           type="submit"
           disabled={savingCharges}
-          className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#FFD54A] py-3 text-sm font-bold text-black hover:bg-[#ffdf70] disabled:opacity-50"
+          className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#111111] py-3 text-sm font-bold text-[#FFFFFF] hover:bg-[#27272A] disabled:opacity-50"
         >
           <Save className="h-4 w-4" />
           {savingCharges ? "Saving..." : "Save Charges"}
@@ -374,11 +374,11 @@ export const CouponsAndCharges = () => {
       <div className="space-y-6 lg:col-span-7">
         <form
           onSubmit={handleSaveCoupon}
-          className="space-y-4 rounded-2xl border border-white/10 bg-zinc-900/80 p-6"
+          className="space-y-4 rounded-2xl border border-[#E5E5E7] bg-[#FFFFFF] shadow-[0_1px_2px_rgba(17,17,17,0.04)] p-6"
         >
           <div className="flex items-center justify-between">
-            <h2 className="flex items-center gap-2 text-lg font-semibold text-white">
-              <Tag className="h-5 w-5 text-[#FFD54A]" />
+            <h2 className="flex items-center gap-2 text-lg font-semibold text-[#111111]">
+              <Tag className="h-5 w-5 text-[#111111]" />
               {editingCode
                 ? `Edit Coupon: ${editingCode}`
                 : "Create & Activate Coupon Code"}
@@ -387,7 +387,7 @@ export const CouponsAndCharges = () => {
               <button
                 type="button"
                 onClick={resetCouponForm}
-                className="inline-flex cursor-pointer items-center gap-1 text-xs text-red-400 hover:underline"
+                className="inline-flex cursor-pointer items-center gap-1 text-xs text-[#DC2626] hover:underline"
               >
                 <X className="h-3.5 w-3.5" /> Cancel Edit
               </button>
@@ -407,8 +407,8 @@ export const CouponsAndCharges = () => {
                 onClick={() => setCouponType(opt.id as CouponType)}
                 className={`cursor-pointer rounded-xl border px-3 py-2 text-xs font-semibold transition ${
                   couponType === opt.id
-                    ? "border-[#FFD54A] bg-[#FFD54A] text-black"
-                    : "border-white/15 bg-black/40 text-zinc-300 hover:border-white/30"
+                    ? "border-[#111111] bg-[#111111] text-[#FFFFFF]"
+                    : "border-[#D4D4D8] bg-[#FFFFFF] text-[#52525B] hover:bg-[#F4F4F5] hover:text-[#111111]"
                 }`}
               >
                 {opt.label}
@@ -424,7 +424,7 @@ export const CouponsAndCharges = () => {
               onChange={(e) => setCode(e.target.value.toUpperCase())}
               disabled={Boolean(editingCode)}
               required
-              className="w-full rounded-xl border border-white/15 bg-black/50 px-4 py-3 text-sm uppercase text-white outline-none focus:border-[#FFD54A] disabled:opacity-60"
+              className="w-full rounded-xl border border-[#D4D4D8] bg-[#F4F4F5] px-4 py-3 text-sm uppercase text-[#111111] outline-none focus:border-[#111111] disabled:opacity-60"
             />
 
             {couponType === "FLAT" || couponType === "PERCENT" ? (
@@ -439,10 +439,10 @@ export const CouponsAndCharges = () => {
                 }
                 value={discountVal}
                 onChange={(e) => setDiscountVal(e.target.value)}
-                className="w-full rounded-xl border border-white/15 bg-black/50 px-4 py-3 text-sm text-white outline-none focus:border-[#FFD54A]"
+                className="w-full rounded-xl border border-[#D4D4D8] bg-[#F4F4F5] px-4 py-3 text-sm text-[#111111] outline-none focus:border-[#111111]"
               />
             ) : (
-              <div className="flex items-center rounded-xl border border-emerald-500/20 bg-emerald-950/20 px-4 py-3 text-xs font-semibold text-emerald-300">
+              <div className="flex items-center rounded-xl border border-emerald-500/20 bg-emerald-950/20 px-4 py-3 text-xs font-semibold text-[#15803D]">
                 {couponType === "FREE_DELIVERY"
                   ? "Automatically sets Delivery Charge to ₹0"
                   : "Automatically sets Packaging Charge to ₹0"}
@@ -455,13 +455,13 @@ export const CouponsAndCharges = () => {
             placeholder="Custom Offer / Free Gift Note (Optional, e.g. Free Sparkler Box)"
             value={offerNote}
             onChange={(e) => setOfferNote(e.target.value)}
-            className="w-full rounded-xl border border-white/15 bg-black/50 px-4 py-3 text-sm text-white outline-none focus:border-[#FFD54A]"
+            className="w-full rounded-xl border border-[#D4D4D8] bg-[#F4F4F5] px-4 py-3 text-sm text-[#111111] outline-none focus:border-[#111111]"
           />
 
           {couponMsg && (
             <p
               className={`text-xs font-semibold ${
-                couponErr ? "text-red-400" : "text-emerald-400"
+                couponErr ? "text-[#DC2626]" : "text-[#16A34A]"
               }`}
             >
               {couponMsg}
@@ -471,7 +471,7 @@ export const CouponsAndCharges = () => {
           <button
             type="submit"
             disabled={savingCoupon}
-            className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#E1E0CC] py-3 text-sm font-bold text-black hover:bg-white disabled:opacity-50"
+            className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#111111] py-3 text-sm font-bold text-[#FFFFFF] hover:bg-[#27272A] disabled:opacity-50"
           >
             <Plus className="h-4 w-4" />
             {savingCoupon
@@ -483,19 +483,19 @@ export const CouponsAndCharges = () => {
         </form>
 
         <div className="space-y-3">
-          <h3 className="text-sm font-semibold text-zinc-300">
+          <h3 className="text-sm font-semibold text-[#52525B]">
             All Coupons ({coupons.length})
           </h3>
           {coupons.map((c) => (
             <div
               key={c.id}
-              className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 bg-zinc-900/70 p-4"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E5E5E7] bg-[#FFFFFF] shadow-[0_1px_2px_rgba(17,17,17,0.04)] p-4"
             >
               <div>
-                <p className="font-mono text-sm font-bold text-[#FFD54A]">
+                <p className="font-mono text-sm font-bold text-[#111111]">
                   {c.code || c.id}
                 </p>
-                <p className="text-xs text-zinc-400">{formatCouponBadge(c)}</p>
+                <p className="text-xs text-[#52525B]">{formatCouponBadge(c)}</p>
               </div>
 
               <div className="flex items-center gap-2">
@@ -504,8 +504,8 @@ export const CouponsAndCharges = () => {
                   onClick={() => toggleCouponActive(c)}
                   className={`cursor-pointer rounded-full px-3 py-1 text-xs font-semibold ${
                     c.active
-                      ? "bg-emerald-500/20 text-emerald-300"
-                      : "bg-zinc-800 text-zinc-400"
+                      ? "border border-[#BBF7D0] bg-[#ECFDF5] text-[#15803D]"
+                      : "border border-[#E5E5E7] bg-[#F4F4F5] text-[#52525B]"
                   }`}
                 >
                   {c.active ? "Active ✓" : "Paused"}
@@ -513,14 +513,14 @@ export const CouponsAndCharges = () => {
                 <button
                   type="button"
                   onClick={() => startEditCoupon(c)}
-                  className="cursor-pointer rounded-lg border border-white/10 bg-white/5 p-2 text-[#FFD54A] hover:bg-white/10"
+                  className="cursor-pointer rounded-lg border border-[#D4D4D8] bg-[#FFFFFF] p-2 text-[#111111] hover:bg-[#F4F4F5]"
                 >
                   <Pencil className="h-4 w-4" />
                 </button>
                 <button
                   type="button"
                   onClick={() => handleDeleteCoupon(c.id)}
-                  className="cursor-pointer rounded-lg border border-red-500/20 bg-red-500/10 p-2 text-red-400 hover:bg-red-500/20"
+                  className="cursor-pointer rounded-lg border border-red-500/20 bg-red-500/10 p-2 text-[#DC2626] hover:bg-red-500/20"
                 >
                   <Trash2 className="h-4 w-4" />
                 </button>

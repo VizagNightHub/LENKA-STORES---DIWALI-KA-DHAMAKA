@@ -435,7 +435,7 @@ export function CustomerCareDesk({
                         </p>
                         <div className="mt-1.5 flex flex-wrap items-center gap-1">
                           {t.needsHuman && (
-                            <span className="inline-flex items-center gap-0.5 rounded bg-rose-500/20 px-1.5 py-0.5 text-[9px] font-bold text-rose-400 border border-rose-500/40">
+                            <span className="inline-flex items-center gap-0.5 rounded bg-[#FEF2F2] px-1.5 py-0.5 text-[9px] font-bold text-[#B91C1C] border border-[#FECACA]">
                               <AlertTriangle className="h-2.5 w-2.5" />
                               LIVE ALERT
                             </span>
@@ -452,7 +452,7 @@ export function CustomerCareDesk({
                         deleteTicket(t.id, t.customerName || "Guest Shopper")
                       }
                       title="Delete chat"
-                      className="shrink-0 cursor-pointer rounded-lg p-1.5 text-rose-400 hover:bg-rose-500/15"
+                      className="shrink-0 cursor-pointer rounded-lg p-1.5 text-[#DC2626] hover:bg-[#FEF2F2]"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
@@ -499,7 +499,7 @@ export function CustomerCareDesk({
                       )
                     }
                     title="Delete entire chat"
-                    className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-rose-500/40 bg-rose-500/10 px-2.5 py-1.5 text-xs font-bold text-rose-400 hover:bg-rose-500/20"
+                    className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-2.5 py-1.5 text-xs font-bold text-[#B91C1C] hover:bg-[#FEE2E2]"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                     Delete
@@ -523,7 +523,7 @@ export function CustomerCareDesk({
                             : role === "ADMIN"
                               ? "bg-[var(--admin-accent)] text-[var(--admin-accent-text)]"
                               : role === "BOT"
-                                ? "border border-purple-500/40 bg-purple-500/10 text-[var(--admin-text)]"
+                                ? "border border-[#D4D4D8] bg-[#F4F4F5] text-[#111111]"
                                 : "border border-[var(--admin-border)] bg-[var(--admin-surface)] text-[var(--admin-text)]"
                         }`}
                       >
@@ -542,7 +542,7 @@ export function CustomerCareDesk({
                             type="button"
                             onClick={() => deleteMessage(m.id)}
                             title="Delete message"
-                            className="cursor-pointer opacity-60 hover:opacity-100 text-rose-400"
+                            className="cursor-pointer opacity-60 hover:opacity-100 text-[#DC2626]"
                           >
                             <Trash2 className="h-3 w-3" />
                           </button>
@@ -601,7 +601,7 @@ export function CustomerCareDesk({
                     onClick={() => setNoteMode((n) => !n)}
                     className={`inline-flex cursor-pointer items-center gap-1 rounded-lg border px-2.5 py-1 text-[10px] font-bold ${
                       noteMode
-                        ? "border-amber-400 bg-amber-500/20 text-amber-300"
+                        ? "border-[#FDE68A] bg-[#FFFBEB] text-[#B45309]"
                         : "border-[var(--admin-border)] bg-[var(--admin-surface-2)] text-[var(--admin-muted)]"
                     }`}
                   >
@@ -663,7 +663,7 @@ export function CustomerCareDesk({
                   </p>
                 </div>
                 {typeof activeTicket.rating === "number" && activeTicket.rating > 0 && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-bold text-amber-400">
+                  <span className="inline-flex items-center gap-1 rounded-full border border-[#FDE68A] bg-[#FFFBEB] px-2 py-0.5 text-[11px] font-bold text-[#B45309]">
                     <Star className="h-3 w-3 fill-amber-400" />
                     {activeTicket.rating}/5
                   </span>

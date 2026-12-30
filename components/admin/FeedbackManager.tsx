@@ -45,7 +45,7 @@ export const FeedbackManager = () => {
   return (
     <div className="mt-8 space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-lg font-semibold text-white">
+        <h2 className="text-lg font-semibold text-[#111111]">
           Customer Feedback &amp; Emails ({rows.length})
         </h2>
 
@@ -55,8 +55,8 @@ export const FeedbackManager = () => {
             onClick={() => setFilter("ALL")}
             className={`cursor-pointer rounded-xl border px-3 py-1.5 text-xs font-semibold ${
               filter === "ALL"
-                ? "border-[#FFD54A] bg-[#FFD54A]/15 text-[#FFD54A]"
-                : "border-white/10 bg-zinc-900 text-zinc-400"
+                ? "border-[#111111] bg-[#F4F4F5] text-[#111111]"
+                : "border-[#D4D4D8] bg-[#FFFFFF] text-[#52525B] hover:bg-[#F4F4F5] hover:text-[#111111]"
             }`}
           >
             All ({rows.length})
@@ -66,8 +66,8 @@ export const FeedbackManager = () => {
             onClick={() => setFilter("FEEDBACK")}
             className={`cursor-pointer rounded-xl border px-3 py-1.5 text-xs font-semibold ${
               filter === "FEEDBACK"
-                ? "border-[#FFD54A] bg-[#FFD54A]/15 text-[#FFD54A]"
-                : "border-white/10 bg-zinc-900 text-zinc-400"
+                ? "border-[#111111] bg-[#F4F4F5] text-[#111111]"
+                : "border-[#D4D4D8] bg-[#FFFFFF] text-[#52525B] hover:bg-[#F4F4F5] hover:text-[#111111]"
             }`}
           >
             With Feedback ({withFeedback.length})
@@ -76,7 +76,7 @@ export const FeedbackManager = () => {
       </div>
 
       {visible.length === 0 ? (
-        <div className="rounded-2xl border border-white/10 bg-zinc-900/60 p-8 text-center text-sm text-zinc-400">
+        <div className="rounded-2xl border border-[#E5E5E7] bg-[#FFFFFF] shadow-[0_1px_2px_rgba(17,17,17,0.04)] p-8 text-center text-sm text-[#52525B]">
           No customer emails or feedback yet.
         </div>
       ) : (
@@ -84,27 +84,27 @@ export const FeedbackManager = () => {
           {visible.map((r) => (
             <div
               key={r.id}
-              className="flex items-start justify-between gap-3 rounded-2xl border border-white/10 bg-zinc-900/70 p-4"
+              className="flex items-start justify-between gap-3 rounded-2xl border border-[#E5E5E7] bg-[#FFFFFF] shadow-[0_1px_2px_rgba(17,17,17,0.04)] p-4"
             >
               <div className="min-w-0 space-y-1.5">
-                <p className="flex items-center gap-1.5 truncate text-sm font-bold text-[#FFD54A]">
+                <p className="flex items-center gap-1.5 truncate text-sm font-bold text-[#111111]">
                   <Mail className="h-3.5 w-3.5 shrink-0" />
                   {r.email}
                 </p>
                 {r.feedback ? (
-                  <p className="flex items-start gap-1.5 text-xs leading-relaxed text-zinc-200">
-                    <MessageSquareText className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                  <p className="flex items-start gap-1.5 text-xs leading-relaxed text-[#111111]">
+                    <MessageSquareText className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#16A34A]" />
                     <span>{r.feedback}</span>
                   </p>
                 ) : (
-                  <p className="text-[11px] text-zinc-500">Subscribed for offers</p>
+                  <p className="text-[11px] text-[#71717A]">Subscribed for offers</p>
                 )}
               </div>
 
               <button
                 type="button"
                 onClick={() => handleDelete(r.id)}
-                className="shrink-0 cursor-pointer rounded-lg border border-red-500/20 bg-red-500/10 p-2 text-red-400 hover:bg-red-500/20"
+                className="shrink-0 cursor-pointer rounded-lg border border-red-500/20 bg-red-500/10 p-2 text-[#DC2626] hover:bg-red-500/20"
               >
                 <Trash2 className="h-4 w-4" />
               </button>

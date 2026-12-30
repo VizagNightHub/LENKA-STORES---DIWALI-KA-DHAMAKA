@@ -126,7 +126,8 @@ export function AdminCommandPalette({
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Jump to tab, Order ID, UTR, phone..."
-                className="w-full bg-transparent text-sm text-[var(--admin-text)] outline-none placeholder:text-[var(--admin-muted)]"
+                style={{ backgroundColor: "transparent", borderColor: "transparent" }}
+                className="w-full text-sm text-[var(--admin-text)] outline-none placeholder:text-[var(--admin-muted)]"
               />
               <button
                 type="button"
@@ -196,7 +197,7 @@ export function AdminCommandPalette({
                           {o.utrNumber ? `UTR: ${o.utrNumber}` : o.phone || "No UTR"}
                         </p>
                       </div>
-                      <span className="ml-2 shrink-0 text-xs font-bold text-[var(--admin-text)]">
+                      <span className="ml-2 shrink-0 text-xs font-bold tabular-nums text-[var(--admin-text)]">
                         ₹{Number(o.totalAmount || 0).toLocaleString("en-IN")}
                       </span>
                     </button>

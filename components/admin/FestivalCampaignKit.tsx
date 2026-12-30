@@ -119,19 +119,19 @@ export function FestivalCampaignKit({
   };
 
   return (
-    <div className="space-y-4 rounded-2xl border-[1.5px] border-[#1F2937] bg-white p-5 text-[#111827] shadow-sm">
+    <div className="space-y-4 rounded-2xl border border-[#E5E5E7] bg-[#FFFFFF] p-5 text-[#111111] shadow-[0_1px_2px_rgba(17,17,17,0.04)]">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 className="flex items-center gap-2 text-base font-bold text-[#111827]">
-            <Sparkles size={16} className="text-[#2563EB]" />
+          <h2 className="flex items-center gap-2 text-base font-bold text-[#111111]">
+            <Sparkles size={16} className="text-[#111111]" />
             1-Click Festival Campaign Kit
           </h2>
-          <p className="text-xs text-[#6B7280]">
+          <p className="text-xs text-[#71717A]">
             Ready banner headline, coupon code &amp; WhatsApp/Instagram caption drafts
           </p>
         </div>
 
-        <span className="inline-flex items-center gap-1 rounded-full border border-[#2563EB]/40 bg-[#EFF6FF] px-3 py-1 text-[11px] font-semibold text-[#2563EB]">
+        <span className="inline-flex items-center gap-1 rounded-full border border-[#D4D4D8] bg-[#F4F4F5] px-3 py-1 text-[11px] font-semibold text-[#111111]">
           <Calendar size={12} />
           Next: {sorted[0].name} ({sorted[0].days}d)
         </span>
@@ -146,8 +146,8 @@ export function FestivalCampaignKit({
             onClick={() => setSelectedId(f.id)}
             className={`cursor-pointer rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
               f.id === active.id
-                ? "border-[#2563EB] bg-[#EFF6FF] text-[#2563EB]"
-                : "border-[#1F2937]/30 bg-[#F9FAFB] text-[#374151] hover:bg-[#F3F4F6]"
+                ? "border-[#111111] bg-[#F4F4F5] text-[#111111]"
+                : "border-[#E5E5E7] bg-[#F4F4F5] text-[#52525B] hover:bg-[#F4F4F5]"
             }`}
           >
             {f.name} · {f.days}d
@@ -157,61 +157,61 @@ export function FestivalCampaignKit({
 
       {/* Campaign Cards */}
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-        <div className="rounded-xl border border-[#1F2937]/40 bg-[#F9FAFB] p-3.5">
+        <div className="rounded-xl border border-[#E5E5E7] bg-[#F4F4F5] p-3.5">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-semibold uppercase tracking-wide text-[#6B7280]">
+            <span className="text-[11px] font-semibold uppercase tracking-wide text-[#71717A]">
               Banner Headline
             </span>
             <button
               type="button"
               onClick={() => copyText("headline", active.headline)}
-              className="inline-flex cursor-pointer items-center gap-1 text-[11px] font-semibold text-[#2563EB]"
+              className="inline-flex cursor-pointer items-center gap-1 text-[11px] font-semibold text-[#111111]"
             >
               {copiedKey === "headline" ? <Check size={12} /> : <Copy size={12} />}
               {copiedKey === "headline" ? "Copied" : "Copy"}
             </button>
           </div>
-          <p className="mt-1.5 text-sm font-bold text-[#111827]">
+          <p className="mt-1.5 text-sm font-bold text-[#111111]">
             {active.headline}
           </p>
         </div>
 
-        <div className="rounded-xl border border-[#1F2937]/40 bg-[#F9FAFB] p-3.5">
+        <div className="rounded-xl border border-[#E5E5E7] bg-[#F4F4F5] p-3.5">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-semibold uppercase tracking-wide text-[#6B7280]">
+            <span className="text-[11px] font-semibold uppercase tracking-wide text-[#71717A]">
               Suggested Coupon
             </span>
             <button
               type="button"
               onClick={() => copyText("coupon", active.couponCode)}
-              className="inline-flex cursor-pointer items-center gap-1 text-[11px] font-semibold text-[#2563EB]"
+              className="inline-flex cursor-pointer items-center gap-1 text-[11px] font-semibold text-[#111111]"
             >
               {copiedKey === "coupon" ? <Check size={12} /> : <Copy size={12} />}
               {copiedKey === "coupon" ? "Copied" : "Copy"}
             </button>
           </div>
-          <p className="mt-1.5 font-mono text-sm font-bold text-[#111827]">
+          <p className="mt-1.5 font-mono text-sm font-bold text-[#111111]">
             {active.couponCode}
           </p>
-          <p className="text-[11px] text-[#6B7280]">{active.discountHint}</p>
+          <p className="text-[11px] text-[#71717A]">{active.discountHint}</p>
         </div>
       </div>
 
-      <div className="rounded-xl border border-[#1F2937]/40 bg-[#F9FAFB] p-3.5">
+      <div className="rounded-xl border border-[#E5E5E7] bg-[#F4F4F5] p-3.5">
         <div className="flex items-center justify-between">
-          <span className="text-[11px] font-semibold uppercase tracking-wide text-[#6B7280]">
+          <span className="text-[11px] font-semibold uppercase tracking-wide text-[#71717A]">
             WhatsApp / Instagram Caption
           </span>
           <button
             type="button"
             onClick={() => copyText("caption", active.caption)}
-            className="inline-flex cursor-pointer items-center gap-1 text-[11px] font-semibold text-[#2563EB]"
+            className="inline-flex cursor-pointer items-center gap-1 text-[11px] font-semibold text-[#111111]"
           >
             {copiedKey === "caption" ? <Check size={12} /> : <Copy size={12} />}
             {copiedKey === "caption" ? "Copied" : "Copy"}
           </button>
         </div>
-        <p className="mt-1.5 text-xs leading-relaxed text-[#374151]">
+        <p className="mt-1.5 text-xs leading-relaxed text-[#52525B]">
           {active.caption}
         </p>
       </div>
@@ -222,7 +222,7 @@ export function FestivalCampaignKit({
             <button
               type="button"
               onClick={onOpenAds}
-              className="cursor-pointer rounded-lg bg-[#2563EB] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#1D4ED8]"
+              className="cursor-pointer rounded-lg bg-[#111111] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#27272A]"
             >
               Open Ads Page
             </button>
@@ -231,7 +231,7 @@ export function FestivalCampaignKit({
             <button
               type="button"
               onClick={onOpenCoupons}
-              className="cursor-pointer rounded-lg border border-[#1F2937] bg-white px-3.5 py-2 text-xs font-semibold text-[#111827] hover:bg-[#F3F4F6]"
+              className="cursor-pointer rounded-lg border border-[#D4D4D8] bg-[#FFFFFF] px-3.5 py-2 text-xs font-semibold text-[#111111] hover:bg-[#F4F4F5]"
             >
               Open Coupons Page
             </button>

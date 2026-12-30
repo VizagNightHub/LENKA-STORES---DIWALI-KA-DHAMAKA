@@ -304,13 +304,13 @@ export function PaymentSheets({ orders = [] }: { orders?: PaymentOrderRow[] }) {
   };
 
   return (
-    <div className="space-y-4 rounded-2xl border-[1.5px] border-[#1F2937] bg-white p-5 text-[#111827] shadow-sm">
+    <div className="space-y-4 rounded-2xl border border-[#E5E5E7] bg-[#FFFFFF] p-5 text-[#111111] shadow-[0_1px_2px_rgba(17,17,17,0.04)]">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-base font-bold text-[#111827]">
+          <h2 className="text-base font-bold text-[#111111]">
             Payment Verification Sheets
           </h2>
-          <p className="text-xs text-[#6B7280]">
+          <p className="text-xs text-[#71717A]">
             Excel-style ledger with duplicate UTR detection, RTO separation &amp; AI screenshot verification
           </p>
         </div>
@@ -318,7 +318,7 @@ export function PaymentSheets({ orders = [] }: { orders?: PaymentOrderRow[] }) {
         <button
           type="button"
           onClick={handleExport}
-          className="flex cursor-pointer items-center gap-1.5 rounded-lg bg-[#2563EB] px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-[#1D4ED8]"
+          className="flex cursor-pointer items-center gap-1.5 rounded-lg bg-[#111111] px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-[#27272A]"
         >
           <Download size={14} />
           Export Excel
@@ -358,11 +358,11 @@ export function PaymentSheets({ orders = [] }: { orders?: PaymentOrderRow[] }) {
               className={`flex cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
                 active
                   ? tab.id === "rto"
-                    ? "border-[#EA580C] bg-[#FFF7ED] text-[#C2410C]"
-                    : "border-[#2563EB] bg-[#EFF6FF] text-[#2563EB]"
+                    ? "border-[#D97706] bg-[#FFFBEB] text-[#B45309]"
+                    : "border-[#111111] bg-[#F4F4F5] text-[#111111]"
                   : tab.id === "rto" && rto.length > 0
-                    ? "border-[#FDBA74] bg-[#FFF7ED] text-[#C2410C] hover:bg-[#FFEDD5]"
-                    : "border-[#1F2937]/40 bg-white text-[#4B5563] hover:bg-[#F3F4F6]"
+                    ? "border-[#FDE68A] bg-[#FFFBEB] text-[#B45309] hover:bg-[#FEF3C7]"
+                    : "border-[#D4D4D8] bg-[#FFFFFF] text-[#52525B] hover:bg-[#F4F4F5]"
               }`}
             >
               <Icon size={13} />
@@ -397,16 +397,16 @@ export function PaymentSheets({ orders = [] }: { orders?: PaymentOrderRow[] }) {
 
       {sheet === "summary" ? (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="rounded-xl border border-[#1F2937]/50 bg-[#F9FAFB] p-4">
-            <p className="text-[11px] font-medium text-[#6B7280]">
+          <div className="rounded-xl border border-[#1F2937]/50 bg-[#F4F4F5] p-4">
+            <p className="text-[11px] font-medium text-[#71717A]">
               Confirmed Revenue
             </p>
             <p className="mt-1 text-xl font-bold text-[#16A34A]">
               ₹{totalConfirmed.toLocaleString("en-IN")}
             </p>
           </div>
-          <div className="rounded-xl border border-[#1F2937]/50 bg-[#F9FAFB] p-4">
-            <p className="text-[11px] font-medium text-[#6B7280]">
+          <div className="rounded-xl border border-[#1F2937]/50 bg-[#F4F4F5] p-4">
+            <p className="text-[11px] font-medium text-[#71717A]">
               Pending Verification
             </p>
             <p className="mt-1 text-xl font-bold text-[#D97706]">
@@ -421,8 +421,8 @@ export function PaymentSheets({ orders = [] }: { orders?: PaymentOrderRow[] }) {
               ₹{totalRto.toLocaleString("en-IN")}
             </p>
           </div>
-          <div className="rounded-xl border border-[#1F2937]/50 bg-[#F9FAFB] p-4">
-            <p className="text-[11px] font-medium text-[#6B7280]">
+          <div className="rounded-xl border border-[#1F2937]/50 bg-[#F4F4F5] p-4">
+            <p className="text-[11px] font-medium text-[#71717A]">
               Duplicate UTR Alerts
             </p>
             <p className="mt-1 text-xl font-bold text-[#DC2626]">
@@ -432,19 +432,19 @@ export function PaymentSheets({ orders = [] }: { orders?: PaymentOrderRow[] }) {
         </div>
       ) : (
         <>
-          <div className="flex items-center gap-2 rounded-lg border border-[#1F2937]/50 bg-[#F9FAFB] px-3 py-2">
-            <Search size={14} className="text-[#6B7280]" />
+          <div className="flex items-center gap-2 rounded-lg border border-[#1F2937]/50 bg-[#F4F4F5] px-3 py-2">
+            <Search size={14} className="text-[#71717A]" />
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search Order ID, Customer, Phone, or UTR..."
-              className="w-full bg-transparent text-xs text-[#111827] placeholder-[#9CA3AF] outline-none"
+              className="w-full bg-transparent text-xs text-[#111111] placeholder-[#9CA3AF] outline-none"
             />
           </div>
 
           <div className="overflow-x-auto rounded-xl border border-[#1F2937]/50">
             <table className="w-full text-left text-xs">
-              <thead className="bg-[#F9FAFB] text-[#374151]">
+              <thead className="bg-[#F4F4F5] text-[#52525B]">
                 <tr>
                   <th className="px-3.5 py-2.5 font-semibold">Order ID</th>
                   <th className="px-3.5 py-2.5 font-semibold">Customer</th>
@@ -462,7 +462,7 @@ export function PaymentSheets({ orders = [] }: { orders?: PaymentOrderRow[] }) {
                   <tr>
                     <td
                       colSpan={7}
-                      className="px-3.5 py-8 text-center text-[#6B7280]"
+                      className="px-3.5 py-8 text-center text-[#71717A]"
                     >
                       No records in this sheet right now.
                     </td>
@@ -482,22 +482,22 @@ export function PaymentSheets({ orders = [] }: { orders?: PaymentOrderRow[] }) {
                     const ai = aiResults[o.id];
 
                     return (
-                      <tr key={o.id} className="hover:bg-[#F9FAFB]">
-                        <td className="px-3.5 py-2.5 font-mono font-semibold text-[#111827]">
+                      <tr key={o.id} className="hover:bg-[#F4F4F5]">
+                        <td className="px-3.5 py-2.5 font-mono font-semibold text-[#111111]">
                           {o.orderId || o.id}
                         </td>
                         <td className="px-3.5 py-2.5">
-                          <div className="font-medium text-[#111827]">
+                          <div className="font-medium text-[#111111]">
                             {o.customerName || "-"}
                           </div>
-                          <div className="text-[11px] text-[#6B7280]">
+                          <div className="text-[11px] text-[#71717A]">
                             {o.phone || ""}
                           </div>
                         </td>
-                        <td className="px-3.5 py-2.5 font-semibold text-[#111827]">
+                        <td className="px-3.5 py-2.5 font-semibold text-[#111111]">
                           ₹{getAmount(o).toLocaleString("en-IN")}
                         </td>
-                        <td className="px-3.5 py-2.5 font-mono text-[#374151]">
+                        <td className="px-3.5 py-2.5 font-mono text-[#52525B]">
                           {getUtr(o) || "-"}
                           {isDupe && (
                             <span className="ml-1.5 rounded bg-[#FEE2E2] px-1.5 py-0.5 text-[10px] font-semibold text-[#DC2626]">
@@ -528,13 +528,13 @@ export function PaymentSheets({ orders = [] }: { orders?: PaymentOrderRow[] }) {
                                   o.refundStatus === "REFUNDED"
                                     ? "bg-[#DCFCE7] text-[#16A34A]"
                                     : o.refundStatus === "NO_REFUND_NEEDED"
-                                      ? "bg-[#E5E7EB] text-[#4B5563]"
+                                      ? "bg-[#E5E7EB] text-[#52525B]"
                                       : "bg-[#FEF3C7] text-[#B45309]"
                                 }`}
                               >
                                 {o.refundStatus || "APPEAL_REVIEW"}
                               </span>
-                              <div className="text-[10px] text-[#6B7280]">
+                              <div className="text-[10px] text-[#71717A]">
                                 {o.cancelledBy ? `By: ${o.cancelledBy}` : ""}
                                 {o.refundUtr ? ` · UTR: ${o.refundUtr}` : ""}
                               </div>
@@ -551,7 +551,7 @@ export function PaymentSheets({ orders = [] }: { orders?: PaymentOrderRow[] }) {
                                 {ai.status}
                               </span>
                               {ai.extractedAmount !== null && (
-                                <div className="text-[10px] text-[#6B7280]">
+                                <div className="text-[10px] text-[#71717A]">
                                   ₹{ai.extractedAmount} · {ai.paymentApp}
                                 </div>
                               )}
@@ -561,7 +561,7 @@ export function PaymentSheets({ orders = [] }: { orders?: PaymentOrderRow[] }) {
                               type="button"
                               disabled={verifyingId === o.id}
                               onClick={() => handleAiVerify(o)}
-                              className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[#2563EB] bg-[#EFF6FF] px-2.5 py-1 text-[10px] font-semibold text-[#2563EB] transition hover:bg-[#DBEAFE] disabled:opacity-50"
+                              className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[#111111] bg-[#F4F4F5] px-2.5 py-1 text-[10px] font-semibold text-[#111111] transition hover:bg-[#DBEAFE] disabled:opacity-50"
                             >
                               {verifyingId === o.id ? (
                                 <Loader2 size={11} className="animate-spin" />
@@ -576,7 +576,7 @@ export function PaymentSheets({ orders = [] }: { orders?: PaymentOrderRow[] }) {
                             </span>
                           )}
                         </td>
-                        <td className="px-3.5 py-2.5 text-[11px] text-[#6B7280]">
+                        <td className="px-3.5 py-2.5 text-[11px] text-[#71717A]">
                           {formatDate(o.createdAt)}
                         </td>
                       </tr>

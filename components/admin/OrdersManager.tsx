@@ -692,16 +692,16 @@ export const OrdersManager = ({ orders }: { orders: OrderRecord[] }) => {
 
   const statusBadgeClass = (s?: string) => {
     if (s === "COMPLETED")
-      return "border border-emerald-500/30 bg-emerald-500/15 text-emerald-600 dark:text-emerald-300";
+      return "border border-[#BBF7D0] bg-[#ECFDF5] text-[#15803D]";
     if (s === "CONFIRMED")
-      return "border border-sky-500/30 bg-sky-500/15 text-sky-600 dark:text-sky-300";
+      return "border border-[#D4D4D8] bg-[#F4F4F5] text-[#111111]";
     if (s === "DISPATCHED" || s === "IN_TRANSIT")
-      return "border border-purple-500/30 bg-purple-500/15 text-purple-600 dark:text-purple-300";
+      return "border border-[#D4D4D8] bg-[#FFFFFF] text-[#111111]";
     if (s === "RTO")
-      return "border border-orange-500/30 bg-orange-500/15 text-orange-600 dark:text-orange-300";
+      return "border border-[#FDE68A] bg-[#FFFBEB] text-[#B45309]";
     if (s === "CANCELLED")
-      return "border border-red-500/30 bg-red-500/15 text-red-600 dark:text-red-300";
-    return "border border-amber-500/30 bg-amber-500/15 text-amber-600 dark:text-amber-300";
+      return "border border-[#FECACA] bg-[#FEF2F2] text-[#B91C1C]";
+    return "border border-[#FDE68A] bg-[#FFFBEB] text-[#B45309]";
   };
 
   return (

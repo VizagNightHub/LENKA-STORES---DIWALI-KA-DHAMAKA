@@ -131,7 +131,7 @@ export const CustomersManager = () => {
     <div className="mt-8 space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
-          <h2 className="mr-2 text-lg font-semibold text-white">
+          <h2 className="mr-2 text-lg font-semibold text-[#111111]">
             Customers ({customers.length})
           </h2>
           {[
@@ -145,8 +145,8 @@ export const CustomersManager = () => {
               onClick={() => setFilter(f.id as "ALL" | "ACTIVE" | "BLOCKED")}
               className={`cursor-pointer rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
                 filter === f.id
-                  ? "border-[#FFD54A] bg-[#FFD54A]/15 text-[#FFD54A]"
-                  : "border-white/10 bg-zinc-900/60 text-zinc-400 hover:text-white"
+                  ? "border-[#111111] bg-[#F4F4F5] text-[#111111]"
+                  : "border-[#D4D4D8] bg-[#FFFFFF] text-[#52525B] hover:bg-[#F4F4F5] hover:text-[#111111]"
               }`}
             >
               {f.label}
@@ -156,20 +156,20 @@ export const CustomersManager = () => {
 
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative w-56 sm:w-64">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#71717A]" />
             <input
               type="text"
               placeholder="Search name, phone, city..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="w-full rounded-full border border-white/15 bg-zinc-900 py-1.5 pl-9 pr-3 text-xs text-white outline-none focus:border-[#FFD54A]"
+              className="w-full rounded-full border border-[#D4D4D8] bg-[#F4F4F5] py-1.5 pl-9 pr-3 text-xs text-[#111111] outline-none focus:border-[#111111]"
             />
           </div>
 
           <button
             type="button"
             onClick={handleExportPdf}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-[#FFD54A] px-3.5 py-1.5 text-xs font-bold text-black hover:bg-[#ffdf70]"
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-[#111111] px-3.5 py-1.5 text-xs font-bold text-[#FFFFFF] hover:bg-[#27272A]"
           >
             <FileDown className="h-3.5 w-3.5" />
             Export PDF
@@ -178,7 +178,7 @@ export const CustomersManager = () => {
       </div>
 
       {filtered.length === 0 ? (
-        <div className="rounded-2xl border border-white/10 bg-zinc-900/60 p-8 text-center text-sm text-zinc-400">
+        <div className="rounded-2xl border border-[#E5E5E7] bg-[#FFFFFF] shadow-[0_1px_2px_rgba(17,17,17,0.04)] p-8 text-center text-sm text-[#52525B]">
           No customers in this view.
         </div>
       ) : (
@@ -189,7 +189,7 @@ export const CustomersManager = () => {
               className={`flex items-start justify-between gap-3 rounded-2xl border p-4 ${
                 c.blocked
                   ? "border-red-500/35 bg-red-950/15"
-                  : "border-white/10 bg-zinc-900/70"
+                  : "border-[#E5E5E7] bg-[#FFFFFF]"
               }`}
             >
               <div className="flex min-w-0 items-start gap-3">
@@ -197,27 +197,27 @@ export const CustomersManager = () => {
                   <img
                     src={c.photo}
                     alt={c.name || "User"}
-                    className="h-11 w-11 shrink-0 rounded-full border border-[#FFD54A]/40 object-cover"
+                    className="h-11 w-11 shrink-0 rounded-full border border-[#D4D4D8] object-cover"
                   />
                 ) : (
-                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white/10 text-[#FFD54A]">
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[#E5E5E7] bg-[#F4F4F5] text-[#111111]">
                     <UserIcon className="h-5 w-5" />
                   </div>
                 )}
                 <div className="min-w-0 space-y-1 text-xs">
                   <div className="flex items-center gap-2">
-                    <p className="truncate text-sm font-bold text-white">{c.name}</p>
+                    <p className="truncate text-sm font-bold text-[#111111]">{c.name}</p>
                     {c.blocked && (
-                      <span className="rounded-full bg-red-500/20 px-2 py-0.5 text-[10px] font-bold text-red-300">
+                      <span className="rounded-full bg-red-500/20 px-2 py-0.5 text-[10px] font-bold text-[#B91C1C]">
                         BLOCKED
                       </span>
                     )}
                   </div>
-                  <p className="font-mono text-[#FFD54A]">+91 {c.phone}</p>
-                  <p className="text-zinc-400">
+                  <p className="font-mono text-[#111111]">+91 {c.phone}</p>
+                  <p className="text-[#52525B]">
                     {c.email || "No email"} {c.dob ? `• DOB: ${c.dob}` : ""}
                   </p>
-                  <p className="text-zinc-400">
+                  <p className="text-[#52525B]">
                     {[c.address, c.streetRoad, c.city, c.district, c.state, c.pincode]
                       .filter(Boolean)
                       .join(", ") || "Address not saved yet"}
@@ -231,8 +231,8 @@ export const CustomersManager = () => {
                   onClick={() => toggleBlock(c)}
                   className={`inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition ${
                     c.blocked
-                      ? "border-emerald-500/30 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25"
-                      : "border-red-500/30 bg-red-500/15 text-red-300 hover:bg-red-500/25"
+                      ? "border-emerald-500/30 border border-[#BBF7D0] bg-[#ECFDF5] text-[#15803D] hover:bg-emerald-500/25"
+                      : "border-red-500/30 border border-[#FECACA] bg-[#FEF2F2] text-[#B91C1C] hover:bg-red-500/25"
                   }`}
                 >
                   {c.blocked ? (
@@ -249,7 +249,7 @@ export const CustomersManager = () => {
                   type="button"
                   onClick={() => deleteCustomer(c)}
                   title="Delete customer profile"
-                  className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-red-500/35 bg-red-600/20 px-2.5 py-1.5 text-xs font-semibold text-red-300 hover:bg-red-600/35"
+                  className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-red-500/35 bg-red-600/20 px-2.5 py-1.5 text-xs font-semibold text-[#B91C1C] hover:bg-red-600/35"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                   Delete

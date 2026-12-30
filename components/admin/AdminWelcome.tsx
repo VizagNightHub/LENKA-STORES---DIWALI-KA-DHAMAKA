@@ -2,8 +2,6 @@
 
 import React from "react";
 import { ArrowRight } from "lucide-react";
-import LightRays from "@/components/ui/LightRays";
-import SpecularButton from "@/components/ui/SpecularButton";
 
 interface AdminWelcomeProps {
   onEnter?: () => void;
@@ -22,31 +20,31 @@ const BRAND_LOGOS: BrandBanner[] = [
   {
     name: "Lenka Ventures",
     src: "/images/lenka-ventures.png",
-    bgClass: "bg-white",
+    bgClass: "bg-white border border-[#E5E5E7]",
     paddingClass: "px-5 py-2.5",
   },
   {
     name: "Lenka Stores",
     src: "/images/lenka-stores.png",
-    bgClass: "bg-[#121016] border border-[#472847]",
+    bgClass: "bg-[#101518] border border-[#E5E5E7]",
     paddingClass: "px-5 py-2.5",
   },
   {
     name: "Lenka Capital",
     src: "/images/lenka-capital.png",
-    bgClass: "bg-white",
+    bgClass: "bg-white border border-[#E5E5E7]",
     paddingClass: "px-5 py-2.5",
   },
   {
     name: "Lenka Ascend",
     src: "/images/lenka-ascend.png",
-    bgClass: "bg-white",
+    bgClass: "bg-white border border-[#E5E5E7]",
     paddingClass: "px-5 py-2.5",
   },
   {
     name: "Lenka Design Studios",
     src: "/images/lenka-design-studios.png",
-    bgClass: "bg-white",
+    bgClass: "bg-white border border-[#E5E5E7]",
     paddingClass: "px-5 py-2.5",
   },
 ];
@@ -72,56 +70,34 @@ export function AdminWelcome({
   const handleStart = onEnter || onGetStarted || (() => {});
 
   return (
-    <div className="relative min-h-screen w-full overflow-x-hidden bg-[#0E0D13] text-[#F8F6FA] flex flex-col">
-      {/* Full-Screen Animated Light Rays (Always above base background) */}
-      <div
-        className="fixed inset-0 w-screen h-screen pointer-events-none"
-        style={{ zIndex: 1 }}
-      >
-        <LightRays
-          raysOrigin="top-center"
-          raysColor="#C084FC"
-          raysSpeed={1}
-          lightSpread={0.65}
-          rayLength={3}
-          glow={0.75}
-          haze={0.28}
-          intensity={1.15}
-          followMouse
-          mouseInfluence={0.12}
-        />
-      </div>
-
+    <div className="relative min-h-screen w-full overflow-x-hidden bg-[#F7F7F8] text-[#111111] flex flex-col">
       {/* Main Content */}
-      <div
-        className="relative flex-1 w-full flex flex-col justify-between px-4 sm:px-8 lg:px-12 py-6 sm:py-8 gap-6"
-        style={{ zIndex: 10 }}
-      >
+      <div className="relative z-10 flex-1 w-full flex flex-col justify-between px-4 sm:px-8 lg:px-12 py-6 sm:py-8 gap-6">
         {/* Top Heading */}
         <header className="text-center flex flex-col items-center gap-2 pt-1">
-          <span className="text-[11px] sm:text-xs font-semibold uppercase tracking-[0.28em] text-[#FFD54A]/90">
+          <span className="inline-flex items-center rounded-full border border-[#E5E5E7] bg-[#FFFFFF] px-3 py-1 text-[11px] sm:text-xs font-semibold uppercase tracking-[0.22em] text-[#52525B]">
             Lenka Ventures • Private Operations
           </span>
-          <h1 className="text-3xl sm:text-4xl lg:text-5xl font-black tracking-tight text-[#F8F6FA] drop-shadow-[0_0_24px_rgba(192,132,252,0.45)]">
+          <h1 className="text-3xl sm:text-4xl lg:text-5xl font-black tracking-tight text-[#111111]">
             LENKA STORES ADMIN PANEL
           </h1>
-          <p className="text-xs sm:text-sm text-[#D8CEE0]/85 max-w-xl">
+          <p className="text-xs sm:text-sm text-[#52525B] max-w-xl">
             Unified command hub for your brands, live orders, 3D catalog &amp; ads.
             {userEmail ? (
-              <span className="block sm:inline sm:ml-2 text-[#FFD54A]/90 font-medium">
+              <span className="block sm:inline sm:ml-2 text-[#111111] font-medium">
                 • {userEmail}
               </span>
             ) : null}
           </p>
         </header>
 
-        {/* Center Ecosystem Beam (Natural Rectangular Banners + Animated Beams) */}
-        <section className="w-full max-w-[1550px] mx-auto rounded-3xl border border-[#472847]/80 bg-[#18121E]/55 backdrop-blur-md px-4 sm:px-8 lg:px-12 py-7 sm:py-10 shadow-[0_24px_80px_rgba(0,0,0,0.45)]">
+        {/* Center Ecosystem Beam (Natural Rectangular Banners + Subtle Monochrome Beams) */}
+        <section className="w-full max-w-[1550px] mx-auto rounded-3xl border border-[#E5E5E7] bg-[#FFFFFF] px-4 sm:px-8 lg:px-12 py-7 sm:py-10 shadow-[0_1px_3px_rgba(17,17,17,0.05)]">
           <div className="text-center mb-6 sm:mb-8">
-            <p className="text-[10px] sm:text-[11px] uppercase tracking-[0.25em] text-[#C4B8CC]/80 font-semibold">
+            <p className="text-[10px] sm:text-[11px] uppercase tracking-[0.25em] text-[#71717A] font-semibold">
               Lenka Ventures Ecosystem
             </p>
-            <h2 className="text-lg sm:text-2xl font-bold text-[#F8F6FA] mt-1">
+            <h2 className="text-lg sm:text-2xl font-bold text-[#111111] mt-1">
               Unified Brands Powered by One Vision
             </h2>
           </div>
@@ -136,28 +112,25 @@ export function AdminWelcome({
             >
               <defs>
                 <linearGradient id="lenkaBeamPulse" x1="0%" y1="0%" x2="100%" y2="0%">
-                  <stop offset="0%" stopColor="#A855F7" stopOpacity="0" />
-                  <stop offset="50%" stopColor="#F3E8FF" stopOpacity="1" />
-                  <stop offset="100%" stopColor="#C084FC" stopOpacity="0" />
+                  <stop offset="0%" stopColor="#111111" stopOpacity="0" />
+                  <stop offset="50%" stopColor="#111111" stopOpacity="0.65" />
+                  <stop offset="100%" stopColor="#71717A" stopOpacity="0" />
                 </linearGradient>
               </defs>
 
               {BEAM_PATHS.map((beam, i) => (
                 <g key={i}>
-                  {/* Base line */}
                   <path
                     d={beam.d}
                     fill="none"
-                    stroke="#A855F7"
-                    strokeOpacity="0.28"
-                    strokeWidth="1.6"
+                    stroke="#D4D4D8"
+                    strokeWidth="1.5"
                   />
-                  {/* Moving glowing pulse */}
                   <path
                     d={beam.d}
                     fill="none"
                     stroke="url(#lenkaBeamPulse)"
-                    strokeWidth="2.6"
+                    strokeWidth="2.4"
                     strokeLinecap="round"
                     strokeDasharray="60 280"
                   >
@@ -177,25 +150,25 @@ export function AdminWelcome({
             {/* Left Column */}
             <div className="relative z-10 flex flex-col items-center lg:items-end justify-center gap-6">
               <div className="flex flex-col items-center gap-2">
-                <div className="w-48 sm:w-56 h-20 rounded-2xl bg-[#121016] border border-[#472847] px-4 py-2.5 flex items-center justify-center shadow-[0_10px_30px_rgba(0,0,0,0.45)] hover:border-[#C084FC]/60 transition-colors">
+                <div className="w-48 sm:w-56 h-20 rounded-2xl bg-[#101518] border border-[#E5E5E7] px-4 py-2.5 flex items-center justify-center shadow-[0_1px_2px_rgba(17,17,17,0.06)] hover:border-[#111111] transition-colors">
                   <img
                     src="/images/lenka-stores.png"
                     alt="Lenka Stores"
                     className="max-h-full max-w-full object-contain"
                   />
                 </div>
-                <span className="text-[11px] font-semibold text-[#D8CEE0]">
+                <span className="text-[11px] font-semibold text-[#52525B]">
                   Lenka Stores
                 </span>
               </div>
 
               <div className="flex flex-col items-center gap-2">
-                <div className="w-48 sm:w-56 h-20 rounded-2xl bg-[#121016]/90 border border-[#472847] border-dashed px-4 py-2.5 flex flex-col items-center justify-center shadow-[0_10px_30px_rgba(0,0,0,0.35)]">
-                  <span className="text-sm font-bold tracking-wider text-[#F8F6FA]">
+                <div className="w-48 sm:w-56 h-20 rounded-2xl bg-[#F4F4F5] border border-[#D4D4D8] border-dashed px-4 py-2.5 flex flex-col items-center justify-center">
+                  <span className="text-sm font-bold tracking-wider text-[#111111]">
                     ? LSE
                   </span>
                 </div>
-                <span className="text-[11px] font-semibold text-[#C4B8CC]/80">
+                <span className="text-[11px] font-semibold text-[#71717A]">
                   Coming Soon
                 </span>
               </div>
@@ -203,14 +176,14 @@ export function AdminWelcome({
 
             {/* Center Hub */}
             <div className="relative z-10 flex flex-col items-center justify-center gap-3 px-2">
-              <div className="w-60 sm:w-72 h-28 sm:h-32 rounded-3xl bg-white px-6 py-4 flex items-center justify-center shadow-[0_0_50px_rgba(192,132,252,0.55)] ring-2 ring-[#E9D5FF]/60">
+              <div className="w-60 sm:w-72 h-28 sm:h-32 rounded-3xl bg-[#FFFFFF] border-2 border-[#111111] px-6 py-4 flex items-center justify-center shadow-[0_6px_24px_rgba(17,17,17,0.08)]">
                 <img
                   src="/images/lenka-ventures.png"
                   alt="Lenka Ventures"
                   className="max-h-full max-w-full object-contain"
                 />
               </div>
-              <span className="px-4 py-1 rounded-full bg-[#121016]/90 border border-[#472847] text-[11px] font-bold tracking-[0.2em] text-[#F8F6FA]">
+              <span className="px-4 py-1 rounded-full bg-[#111111] text-[11px] font-bold tracking-[0.2em] text-[#FFFFFF]">
                 LENKA VENTURES
               </span>
             </div>
@@ -226,14 +199,14 @@ export function AdminWelcome({
                 },
               ].map((brand) => (
                 <div key={brand.name} className="flex flex-col items-center gap-1.5">
-                  <div className="w-48 sm:w-56 h-20 rounded-2xl bg-white px-4 py-2.5 flex items-center justify-center shadow-[0_10px_30px_rgba(0,0,0,0.4)] hover:scale-[1.03] transition-transform">
+                  <div className="w-48 sm:w-56 h-20 rounded-2xl bg-[#FFFFFF] border border-[#E5E5E7] px-4 py-2.5 flex items-center justify-center shadow-[0_1px_2px_rgba(17,17,17,0.05)] hover:border-[#D4D4D8] hover:scale-[1.02] transition-all">
                     <img
                       src={brand.src}
                       alt={brand.name}
                       className="max-h-full max-w-full object-contain"
                     />
                   </div>
-                  <span className="text-[11px] font-semibold text-[#D8CEE0]">
+                  <span className="text-[11px] font-semibold text-[#52525B]">
                     {brand.name}
                   </span>
                 </div>
@@ -242,7 +215,7 @@ export function AdminWelcome({
           </div>
         </section>
 
-        {/* Animated Letter-by-Letter Welcome Banner (Fills Middle Space) */}
+        {/* Animated Welcome Banner */}
         <div className="w-full text-center py-2 sm:py-3">
           <h2
             aria-label={WELCOME_TEXT}
@@ -255,8 +228,8 @@ export function AdminWelcome({
                   char === " "
                     ? "w-2 sm:w-4"
                     : idx >= 13
-                    ? "text-[#FFD54A] drop-shadow-[0_0_18px_rgba(255,213,74,0.45)]"
-                    : "text-[#F8F6FA] drop-shadow-[0_0_18px_rgba(192,132,252,0.45)]"
+                    ? "text-[#52525B]"
+                    : "text-[#111111]"
                 }`}
                 style={{ animationDelay: `${idx * 55}ms` }}
               >
@@ -266,20 +239,19 @@ export function AdminWelcome({
           </h2>
         </div>
 
-        {/* Seamless Full-Width Larger Logo Marquee */}
-        <div className="w-full rounded-2xl border border-[#472847]/70 bg-[#18121E]/55 backdrop-blur-md py-4 sm:py-5 overflow-hidden">
-          <p className="text-center text-[10px] sm:text-[11px] uppercase tracking-[0.25em] text-[#C4B8CC]/80 font-semibold mb-3.5">
+        {/* Seamless Full-Width Logo Marquee */}
+        <div className="w-full rounded-2xl border border-[#E5E5E7] bg-[#FFFFFF] py-4 sm:py-5 overflow-hidden">
+          <p className="text-center text-[10px] sm:text-[11px] uppercase tracking-[0.25em] text-[#71717A] font-semibold mb-3.5">
             Lenka Ventures Ecosystem • Powered by One Vision
           </p>
 
           <div className="lenka-eco-marquee-mask">
             <div className="lenka-eco-marquee-track">
-              {/* Group 1 */}
               <div className="lenka-eco-marquee-group">
                 {MARQUEE_GROUP.map((brand, idx) => (
                   <div
                     key={`g1-${brand.name}-${idx}`}
-                    className={`h-16 sm:h-20 w-44 sm:w-52 shrink-0 rounded-2xl ${brand.bgClass} ${brand.paddingClass ?? "px-4 py-2"} flex items-center justify-center shadow-[0_6px_20px_rgba(0,0,0,0.35)]`}
+                    className={`h-16 sm:h-20 w-44 sm:w-52 shrink-0 rounded-2xl ${brand.bgClass} ${brand.paddingClass ?? "px-4 py-2"} flex items-center justify-center shadow-[0_1px_2px_rgba(17,17,17,0.05)]`}
                   >
                     <img
                       src={brand.src}
@@ -290,12 +262,11 @@ export function AdminWelcome({
                 ))}
               </div>
 
-              {/* Group 2 (Exact Duplicate for Zero-Gap Loop) */}
               <div className="lenka-eco-marquee-group" aria-hidden="true">
                 {MARQUEE_GROUP.map((brand, idx) => (
                   <div
                     key={`g2-${brand.name}-${idx}`}
-                    className={`h-16 sm:h-20 w-44 sm:w-52 shrink-0 rounded-2xl ${brand.bgClass} ${brand.paddingClass ?? "px-4 py-2"} flex items-center justify-center shadow-[0_6px_20px_rgba(0,0,0,0.35)]`}
+                    className={`h-16 sm:h-20 w-44 sm:w-52 shrink-0 rounded-2xl ${brand.bgClass} ${brand.paddingClass ?? "px-4 py-2"} flex items-center justify-center shadow-[0_1px_2px_rgba(17,17,17,0.05)]`}
                   >
                     <img
                       src={brand.src}
@@ -311,29 +282,14 @@ export function AdminWelcome({
 
         {/* Bottom CTA Button */}
         <div className="flex justify-center pb-2">
-          <SpecularButton
-            size="lg"
-            radius={18}
-            tint="#ffffff"
-            tintOpacity={0.06}
-            textColor="#f5f5f5"
-            lineColor="#e9d5ff"
-            baseColor="#472847"
-            intensity={1}
-            idleIntensity={0.4}
-            shineSize={10}
-            shineFade={34}
-            thickness={1.25}
-            glow={1}
-            followMouse
-            proximity={250}
+          <button
+            type="button"
             onClick={handleStart}
+            className="inline-flex cursor-pointer items-center gap-2 rounded-2xl bg-[#111111] px-10 py-4 text-base font-semibold tracking-wide text-[#FFFFFF] shadow-sm transition hover:bg-[#27272A]"
           >
-            <span className="inline-flex items-center gap-2 font-semibold tracking-wide">
-              Get Started
-              <ArrowRight className="w-4 h-4" />
-            </span>
-          </SpecularButton>
+            Get Started
+            <ArrowRight className="w-4 h-4" />
+          </button>
         </div>
       </div>
     </div>

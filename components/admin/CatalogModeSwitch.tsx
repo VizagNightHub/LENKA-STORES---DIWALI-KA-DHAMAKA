@@ -195,8 +195,8 @@ export function CatalogModeSwitch() {
       total: normalProds.length,
       icon: <Package className="h-4 w-4" />,
       activeClass:
-        "border-emerald-500 bg-emerald-500/15 text-emerald-500 shadow-sm ring-1 ring-emerald-500/40",
-      dotClass: "bg-emerald-500",
+        "border-[#16A34A] bg-[#ECFDF5] text-[#15803D] shadow-sm ring-1 ring-[#BBF7D0]",
+      dotClass: "bg-[#16A34A]",
     },
     {
       id: "DROPSHIP",
@@ -206,8 +206,8 @@ export function CatalogModeSwitch() {
       total: dropshipProds.length,
       icon: <Globe className="h-4 w-4" />,
       activeClass:
-        "border-sky-500 bg-sky-500/15 text-sky-500 shadow-sm ring-1 ring-sky-500/40",
-      dotClass: "bg-sky-500",
+        "border-[#D97706] bg-[#FFFBEB] text-[#B45309] shadow-sm ring-1 ring-[#FDE68A]",
+      dotClass: "bg-[#D97706]",
     },
     {
       id: "HYBRID",
@@ -217,8 +217,8 @@ export function CatalogModeSwitch() {
       total: products.length,
       icon: <Layers className="h-4 w-4" />,
       activeClass:
-        "border-purple-500 bg-purple-500/15 text-purple-500 shadow-sm ring-1 ring-purple-500/40",
-      dotClass: "bg-purple-500",
+        "border-[#111111] bg-[#F4F4F5] text-[#111111] shadow-sm ring-1 ring-[#111111]/20",
+      dotClass: "bg-[#111111]",
     },
   ];
 
@@ -239,7 +239,7 @@ export function CatalogModeSwitch() {
         </div>
 
         {toast && (
-          <div className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-500/15 px-3 py-1 text-[11px] font-bold text-emerald-500">
+          <div className="inline-flex items-center gap-1.5 rounded-full border border-[#BBF7D0] bg-[#ECFDF5] px-3 py-1 text-[11px] font-bold text-[#15803D]">
             <CheckCircle2 className="h-3.5 w-3.5" />
             {toast}
           </div>
@@ -310,16 +310,16 @@ export function CatalogModeSwitch() {
           onClick={() => toggleGroup("NORMAL")}
           className={`flex cursor-pointer items-center justify-between gap-3 rounded-xl border px-4 py-3 text-left transition-all disabled:cursor-not-allowed disabled:opacity-45 ${
             normalIsLive
-              ? "border-emerald-500/50 bg-emerald-500/10 hover:bg-emerald-500/15"
-              : "border-rose-500/40 bg-rose-500/10 hover:bg-rose-500/15"
+              ? "border-[#BBF7D0] bg-[#ECFDF5] hover:bg-[#D1FAE5]"
+              : "border-[#FECACA] bg-[#FEF2F2] hover:bg-[#FEE2E2]"
           }`}
         >
           <div className="flex items-center gap-3">
             <div
               className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${
                 normalIsLive
-                  ? "bg-emerald-500 text-white"
-                  : "bg-rose-500 text-white"
+                  ? "bg-[#16A34A] text-white"
+                  : "bg-[#DC2626] text-white"
               }`}
             >
               {busyKey === "bulk-NORMAL" ? (
@@ -334,7 +334,7 @@ export function CatalogModeSwitch() {
               <p className="text-xs font-bold">Normal Products &amp; Categories</p>
               <p
                 className={`text-[11px] font-semibold ${
-                  normalIsLive ? "text-emerald-500" : "text-rose-500"
+                  normalIsLive ? "text-[#15803D]" : "text-[#B91C1C]"
                 }`}
               >
                 {normalProds.length === 0
@@ -348,7 +348,7 @@ export function CatalogModeSwitch() {
 
           <span
             className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
-              normalIsLive ? "bg-emerald-500" : "bg-rose-500/70"
+              normalIsLive ? "bg-[#16A34A]" : "bg-[#DC2626]"
             }`}
           >
             <span
@@ -367,8 +367,8 @@ export function CatalogModeSwitch() {
             dropshipProds.length === 0
               ? "border-[var(--admin-border)] bg-[var(--admin-surface-2)]"
               : dropshipIsLive
-                ? "border-emerald-500/50 bg-emerald-500/10 hover:bg-emerald-500/15"
-                : "border-rose-500/40 bg-rose-500/10 hover:bg-rose-500/15"
+                ? "border-[#BBF7D0] bg-[#ECFDF5] hover:bg-[#D1FAE5]"
+                : "border-[#FECACA] bg-[#FEF2F2] hover:bg-[#FEE2E2]"
           }`}
         >
           <div className="flex items-center gap-3">
@@ -377,8 +377,8 @@ export function CatalogModeSwitch() {
                 dropshipProds.length === 0
                   ? "bg-[var(--admin-surface)] text-[var(--admin-muted)]"
                   : dropshipIsLive
-                    ? "bg-emerald-500 text-white"
-                    : "bg-rose-500 text-white"
+                    ? "bg-[#16A34A] text-white"
+                    : "bg-[#DC2626] text-white"
               }`}
             >
               {busyKey === "bulk-DROPSHIP" ? (
@@ -396,8 +396,8 @@ export function CatalogModeSwitch() {
                   dropshipProds.length === 0
                     ? "text-[var(--admin-muted)]"
                     : dropshipIsLive
-                      ? "text-emerald-500"
-                      : "text-rose-500"
+                      ? "text-[#15803D]"
+                      : "text-[#B91C1C]"
                 }`}
               >
                 {dropshipProds.length === 0
@@ -414,8 +414,8 @@ export function CatalogModeSwitch() {
               dropshipProds.length === 0
                 ? "bg-[var(--admin-border-strong)]"
                 : dropshipIsLive
-                  ? "bg-emerald-500"
-                  : "bg-rose-500/70"
+                  ? "bg-[#16A34A]"
+                  : "bg-[#DC2626]"
             }`}
           >
             <span
