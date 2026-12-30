@@ -220,30 +220,27 @@ export function AdminSidebar({
 
   const sidebarContent = (
     <aside className="flex h-full w-[264px] flex-col border-r border-[var(--admin-border)] bg-[var(--admin-surface)] text-[var(--admin-text)]">
-      <div className="flex items-center justify-between border-b border-[var(--admin-border)] px-5 py-4">
-        <div className="flex items-center gap-3">
-          <div className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-lg border border-[var(--admin-border)] bg-[var(--admin-surface-2)]">
+      <div className="flex items-start justify-between gap-2 border-b border-[var(--admin-border)] px-5 py-4">
+        <div className="flex min-w-0 flex-col items-start gap-1.5">
+          <div className="inline-flex max-w-full overflow-hidden rounded-lg border border-[var(--admin-border)] bg-[#101518]">
             <img
               src="/images/lenka-stores.png"
               alt="Lenka Stores"
-              className="h-full w-full object-contain p-1"
+              width={469}
+              height={169}
+              className="block h-11 w-auto max-w-full object-contain"
             />
           </div>
-          <div className="leading-tight">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--admin-muted)]">
-              Private Ops
-            </p>
-            <p className="text-sm font-bold tracking-tight text-[var(--admin-text)]">
-              Lenka Stores
-            </p>
-          </div>
+          <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--admin-muted)]">
+            Private Ops
+          </p>
         </div>
 
         {onCloseMobile && (
           <button
             type="button"
             onClick={onCloseMobile}
-            className="rounded-lg p-1.5 text-[var(--admin-muted)] hover:bg-[var(--admin-surface-2)] hover:text-[var(--admin-text)] lg:hidden"
+            className="shrink-0 rounded-lg p-1.5 text-[var(--admin-muted)] hover:bg-[var(--admin-surface-2)] hover:text-[var(--admin-text)] lg:hidden"
             aria-label="Close menu"
           >
             <X className="h-4 w-4" />
