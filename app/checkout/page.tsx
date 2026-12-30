@@ -19,15 +19,20 @@ import {
   LocateFixed,
   Lock,
   MessageCircle,
+  Minus,
+  Plus,
   Printer,
   ShieldCheck,
+  ShoppingBag,
   Smartphone,
   Tag,
+  Trash2,
   Upload,
   UserCheck,
 } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useCart } from "@/components/cart/CartProvider";
 import { LenkaLogo } from "@/components/ui/LenkaLogo";
 import { PayNowButton } from "@/components/ui/PayNowButton";
 import { STORE_CONFIG } from "@/data/storeConfig";
@@ -146,8 +151,12 @@ function compressImage(file: File): Promise<string> {
 }
 
 export default function CheckoutPage() {
+  const { updateQty } = useCart();
   const [cart, setCart] = useState<CartItem[]>([]);
   const [cartReady, setCartReady] = useState(false);
+  const [productImages, setProductImages] = useState<Record<string, string>>({});
+  const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({});
+  const fetchedImageIdsRef = useRef<Set<string>>(new Set());
   const [rates, setRates] = useState<DeliveryRates>(DEFAULT_RATES);
   const [customerUid, setCustomerUid] = useState<string | null>(null);
 
@@ -180,6 +189,8 @@ export default function CheckoutPage() {
 
   const [utr, setUtr] = useState("");
   const [screenshot, setScreenshot] = useState<string>("");
+  const [screenshotName, setScreenshotName] = useState<string>("");
+  const screenshotInputRef = useRef<HTMLInputElement | null>(null);
   const [copiedUpi, setCopiedUpi] = useState(false);
   const [copiedAmt, setCopiedAmt] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -256,6 +267,66 @@ export default function CheckoutPage() {
       unsubAuth();
     };
   }, []);
+
+  // Resolve real product thumbnail URLs from Firestore for items in the order
+  useEffect(() => {
+    const missingIds = Array.from(
+      new Set(
+        cart
+          .map((item) => item.id)
+          .filter((id) => Boolean(id) && !fetchedImageIdsRef.current.has(id))
+      )
+    );
+    if (missingIds.length === 0) return;
+
+    missingIds.forEach((id) => fetchedImageIdsRef.current.add(id));
+    let cancelled = false;
+
+    Promise.allSettled(
+      missingIds.map(async (id) => {
+        const snap = await getDoc(doc(db, "products", id));
+        if (!snap.exists()) return null;
+        const data = snap.data();
+        const updates: Record<string, string> = {};
+
+        const primaryImage =
+          Array.isArray(data.images) && typeof data.images[0] === "string" && data.images[0].trim()
+            ? data.images[0].trim()
+            : typeof data.image === "string" && data.image.trim()
+            ? data.image.trim()
+            : "";
+
+        if (primaryImage) {
+          updates[id] = primaryImage;
+        }
+
+        if (Array.isArray(data.variants)) {
+          for (const v of data.variants as { label?: string; image?: string }[]) {
+            if (v?.label && typeof v.image === "string" && v.image.trim()) {
+              updates[`${id}::${v.label}`] = v.image.trim();
+            }
+          }
+        }
+
+        return updates;
+      })
+    ).then((results) => {
+      if (cancelled) return;
+      const merged: Record<string, string> = {};
+      for (const r of results) {
+        if (r.status === "fulfilled" && r.value) {
+          Object.assign(merged, r.value);
+        }
+      }
+      if (Object.keys(merged).length > 0) {
+        setProductImages((prev) => ({ ...prev, ...merged }));
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [cart]);
 
   // Watch submitted order status live (no refresh needed!)
   useEffect(() => {
@@ -491,9 +562,12 @@ export default function CheckoutPage() {
     try {
       const compressed = await compressImage(file);
       setScreenshot(compressed);
+      setScreenshotName(file.name);
       setError("");
     } catch {
       setError("Could not read screenshot. Please try another image.");
+    } finally {
+      e.target.value = "";
     }
   };
 
@@ -875,13 +949,21 @@ export default function CheckoutPage() {
             <NewtonsCradleLoader label="Loading your cart..." />
           </div>
         ) : cart.length === 0 ? (
-          <div className="mt-8 rounded-3xl border border-[#472847] bg-[#2E1A2E] p-10 text-center shadow-sm">
-            <p className="text-sm text-[#C4B8CC]">Your cart is empty.</p>
+          <div className="mx-auto mt-8 max-w-md rounded-3xl border-2 border-[#472847] bg-[#2E1A2E] p-10 text-center shadow-[0_12px_36px_rgba(0,0,0,0.35)]">
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-[#472847] bg-[#241624]">
+              <ShoppingBag className="h-7 w-7 text-[#F5B731]" />
+            </div>
+            <h2 className="mt-4 text-lg font-extrabold text-[#F8F6FA]">
+              Your cart is empty
+            </h2>
+            <p className="mt-1.5 text-xs text-[#C4B8CC]">
+              Add products to your cart before proceeding to prepaid UPI checkout.
+            </p>
             <Link
-              href="/"
-              className="mt-4 inline-block rounded-full border border-[#472847] bg-[#2B0B3D] px-6 py-2.5 text-sm font-bold text-[#F8F6FA] hover:bg-[#3B1254]"
+              href="/shop"
+              className="mt-5 inline-flex items-center justify-center rounded-full border border-[#F5B731]/50 bg-[#241624] px-6 py-2.5 text-sm font-bold text-[#F8F6FA] transition hover:border-[#F5B731] hover:bg-[#3B1254]"
             >
-              Browse Store
+              Browse Shop
             </Link>
           </div>
         ) : (
@@ -1067,41 +1149,95 @@ export default function CheckoutPage() {
 
               {/* Cart Items Preview + Trust Card */}
               <div className="rounded-3xl border-2 border-[#472847] bg-[#2E1A2E]/85 p-5 sm:p-6">
-                <p className={labelCls}>Items In Your Order ({cart.length})</p>
+                <p className={labelCls}>
+                  Items In Your Order ({cart.reduce((s, item) => s + getItemQty(item), 0)})
+                </p>
                 <div className="mt-3 space-y-2.5">
-                  {cart.map((c, idx) => (
-                    <div
-                      key={`${c.id}-${c.variant || idx}`}
-                      className="flex items-center justify-between gap-3 rounded-2xl border border-[#472847] bg-[#101316]/70 p-3"
-                    >
-                      <div className="flex items-center gap-3">
-                        <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[#472847] bg-[#2E1A2E]">
-                          {c.image ? (
+                  {cart.map((c, idx) => {
+                    const qty = getItemQty(c);
+                    const imgKey = `${c.id}::${c.variant || ""}`;
+                    const rawImg =
+                      (c.variant && productImages[`${c.id}::${c.variant}`]) ||
+                      c.image ||
+                      productImages[c.id] ||
+                      "";
+                    const displayImg = rawImg && !brokenImages[imgKey] ? rawImg : "";
+
+                    return (
+                      <div
+                        key={`${c.id}-${c.variant || idx}`}
+                        className="flex items-start gap-3 rounded-2xl border border-[#472847] bg-[#101316]/75 p-3 sm:items-center"
+                      >
+                        <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-[#472847] bg-[#241624]">
+                          {displayImg ? (
                             <img
-                              src={c.image}
+                              src={displayImg}
                               alt={c.name}
+                              onError={() =>
+                                setBrokenImages((prev) => ({ ...prev, [imgKey]: true }))
+                              }
                               className="h-full w-full object-cover"
                             />
                           ) : (
-                            <span className="text-xs font-extrabold text-amber-300">
+                            <span className="text-xs font-extrabold tracking-wider text-[#F5B731]">
                               LS
                             </span>
                           )}
                         </div>
-                        <div>
-                          <p className="text-sm font-bold text-[#F8F6FA]">
-                            {c.name}
-                          </p>
-                          <p className="text-[11px] text-[#C4B8CC]">
-                            {c.variant ? `${c.variant} • ` : ""}Qty: {getItemQty(c)}
-                          </p>
+
+                        <div className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-bold text-[#F8F6FA]">
+                              {c.name}
+                            </p>
+                            <p className="text-[11px] text-[#C4B8CC] tabular-nums">
+                              {c.variant ? `${c.variant} • ` : ""}₹
+                              {c.price.toLocaleString("en-IN")} each
+                            </p>
+                          </div>
+
+                          <div className="flex items-center justify-between gap-2.5 sm:shrink-0 sm:justify-end">
+                            <div className="flex items-center gap-1.5">
+                              <div className="inline-flex items-center rounded-lg border border-[#472847] bg-[#241624]">
+                                <button
+                                  type="button"
+                                  aria-label={`Decrease quantity of ${c.name}`}
+                                  onClick={() => updateQty(c.id, c.variant, -1)}
+                                  className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-l-lg text-[#C4B8CC] transition hover:bg-[#2E1A2E] hover:text-[#F8F6FA]"
+                                >
+                                  <Minus className="h-3 w-3" />
+                                </button>
+                                <span className="min-w-[1.6rem] text-center text-xs font-bold text-[#F8F6FA] tabular-nums">
+                                  {qty}
+                                </span>
+                                <button
+                                  type="button"
+                                  aria-label={`Increase quantity of ${c.name}`}
+                                  onClick={() => updateQty(c.id, c.variant, 1)}
+                                  className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-r-lg text-[#C4B8CC] transition hover:bg-[#2E1A2E] hover:text-[#F8F6FA]"
+                                >
+                                  <Plus className="h-3 w-3" />
+                                </button>
+                              </div>
+                              <button
+                                type="button"
+                                aria-label={`Remove ${c.name}`}
+                                title="Remove item"
+                                onClick={() => updateQty(c.id, c.variant, -qty)}
+                                className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-[#472847] bg-[#241624] text-[#C4B8CC]/80 transition hover:border-rose-500/50 hover:bg-rose-500/15 hover:text-rose-300"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+
+                            <p className="min-w-[4.5rem] text-right text-sm font-bold text-[#F8F6FA] tabular-nums">
+                              ₹{(c.price * qty).toLocaleString("en-IN")}
+                            </p>
+                          </div>
                         </div>
                       </div>
-                      <p className="shrink-0 text-sm font-bold text-[#F8F6FA]">
-                        ₹{(c.price * getItemQty(c)).toLocaleString("en-IN")}
-                      </p>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
 
                 {/* Trust Strip */}
@@ -1135,39 +1271,41 @@ export default function CheckoutPage() {
 
               {/* Price Breakdown */}
               <div className="space-y-2 border-b border-[#472847] pb-4 text-xs">
-                <div className="flex justify-between text-[#C4B8CC]">
+                <div className="flex justify-between gap-2 text-[#C4B8CC]">
                   <span>Products Subtotal</span>
-                  <span className="font-medium text-[#F8F6FA]">
+                  <span className="font-medium text-[#F8F6FA] tabular-nums">
                     ₹{subtotal.toLocaleString("en-IN")}
                   </span>
                 </div>
-                <div className="flex justify-between text-[#C4B8CC]">
+                <div className="flex justify-between gap-2 text-[#C4B8CC]">
                   <span>Packing Charges</span>
-                  <span className="font-medium text-[#F8F6FA]">
+                  <span className="font-medium text-[#F8F6FA] tabular-nums">
                     ₹{packingCharge.toLocaleString("en-IN")}
                   </span>
                 </div>
-                <div className="flex justify-between text-[#C4B8CC]">
+                <div className="flex justify-between gap-2 text-[#C4B8CC]">
                   <span>Delivery Charges</span>
-                  <span className="font-medium text-[#F8F6FA]">
+                  <span className="font-medium text-[#F8F6FA] tabular-nums">
                     {deliveryInfo.valid
                       ? `₹${deliveryCharge.toLocaleString("en-IN")}`
                       : "Enter pincode"}
                   </span>
                 </div>
                 {appliedCoupon && (
-                  <div className="flex justify-between font-semibold text-emerald-400">
-                    <span>
+                  <div className="flex justify-between gap-2 font-semibold text-[#10B981]">
+                    <span className="min-w-0 truncate">
                       Coupon ({appliedCoupon.code})
                       {appliedCoupon.offerNote ? ` • ${appliedCoupon.offerNote}` : ""}
                     </span>
-                    <span>-₹{discountAmount.toLocaleString("en-IN")}</span>
+                    <span className="shrink-0 tabular-nums">
+                      -₹{discountAmount.toLocaleString("en-IN")}
+                    </span>
                   </div>
                 )}
-                <div className="mt-2 flex items-center justify-between rounded-2xl border border-amber-400/25 bg-[#101316] px-4 py-3 text-base font-extrabold text-[#F8F6FA]">
+                <div className="mt-2 flex items-center justify-between gap-2 rounded-2xl border border-[#F5B731]/25 bg-[#101316] px-4 py-3 text-base font-extrabold text-[#F8F6FA]">
                   <span>Grand Total</span>
                   <div className="flex items-center gap-2">
-                    <span className="text-amber-300">
+                    <span className="text-[#F5B731] tabular-nums">
                       ₹{grandTotal.toLocaleString("en-IN")}
                     </span>
                     <button
@@ -1214,59 +1352,72 @@ export default function CheckoutPage() {
               </div>
 
               {/* Step 1: Dynamic Scannable QR + UPI App Link */}
-              <div className="rounded-2xl border border-[#472847] bg-[#101316] p-4 text-xs">
-                <div className="flex items-center justify-between gap-2">
+              <div className="w-full min-w-0 overflow-hidden rounded-2xl border border-[#472847] bg-[#101316] p-4 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="font-semibold text-[#F8F6FA]">
                     Step 1: Scan QR or Pay via UPI
                   </p>
-                  <span className="font-mono text-[10px] text-amber-300">
+                  <span className="font-mono text-[10px] text-[#F5B731]">
                     {previewOrderRef}
                   </span>
                 </div>
 
-                <div className="mt-3 flex flex-col items-center gap-3 sm:flex-row">
-                  <div className="shrink-0 overflow-hidden rounded-2xl border-2 border-white bg-white p-1.5 shadow-md">
-                    <img
-                      src={qrCodeUrl}
-                      alt={`UPI QR for ₹${grandTotal}`}
-                      className="h-28 w-28 object-contain"
-                    />
-                  </div>
-                  <div className="w-full flex-1 space-y-2 text-center sm:text-left">
-                    <div className="flex flex-wrap justify-center gap-1.5 sm:justify-start">
-                      {["GPay", "PhonePe", "Paytm", "BHIM"].map((app) => (
-                        <span
-                          key={app}
-                          className="rounded-md border border-[#472847] bg-[#2E1A2E] px-2 py-0.5 text-[10px] font-bold text-[#F8F6FA]"
-                        >
-                          {app}
+                <div className="mt-3 space-y-3">
+                  <div className="flex flex-col items-center gap-3 sm:flex-row sm:items-center">
+                    <div className="shrink-0 overflow-hidden rounded-2xl border-2 border-white bg-white p-1.5 shadow-md">
+                      <img
+                        src={qrCodeUrl}
+                        alt={`UPI QR for ₹${grandTotal}`}
+                        className="h-28 w-28 object-contain"
+                      />
+                    </div>
+                    <div className="w-full min-w-0 flex-1 space-y-2 text-center sm:text-left">
+                      <p className="text-[11px] leading-snug text-[#C4B8CC]">
+                        Scan with any UPI app or tap below to pay{" "}
+                        <span className="font-bold text-[#F5B731] tabular-nums">
+                          ₹{grandTotal.toLocaleString("en-IN")}
                         </span>
-                      ))}
+                      </p>
+                      <div className="flex flex-wrap justify-center gap-1.5 sm:justify-start">
+                        {["GPay", "PhonePe", "Paytm", "BHIM"].map((app) => (
+                          <span
+                            key={app}
+                            className="rounded-md border border-[#472847] bg-[#2E1A2E] px-2.5 py-1 text-[10px] font-bold text-[#F8F6FA]"
+                          >
+                            {app}
+                          </span>
+                        ))}
+                      </div>
                     </div>
-                    <div className="flex items-center justify-between gap-2 rounded-xl border border-[#472847] bg-[#2E1A2E]/60 px-3 py-2">
-                      <span className="truncate font-mono text-xs font-bold text-[#F8F6FA]">
-                        {STORE_CONFIG.upiId}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={copyUpi}
-                        className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-[#472847] bg-[#101316] px-2 py-1 text-[10px] font-semibold text-[#F8F6FA] hover:border-amber-400/50"
-                      >
-                        <Copy className="h-3 w-3" />
-                        {copiedUpi ? "Copied" : "Copy"}
-                      </button>
-                    </div>
-                    <a
-                      href={upiLink}
-                      className="flex w-full items-center justify-center gap-2 rounded-xl border border-amber-400/40 bg-[#2B0B3D] py-2.5 text-xs font-bold text-[#F8F6FA] transition hover:bg-[#3B1254]"
-                    >
-                      <Smartphone className="h-4 w-4 text-amber-300" />
-                      Open UPI App (₹{grandTotal.toLocaleString("en-IN")})
-                    </a>
                   </div>
+
+                  <div className="flex w-full min-w-0 items-center justify-between gap-2 rounded-xl border border-[#472847] bg-[#241624] px-3 py-2">
+                    <span
+                      title={STORE_CONFIG.upiId}
+                      className="min-w-0 flex-1 truncate font-mono text-xs font-bold text-[#F8F6FA]"
+                    >
+                      {STORE_CONFIG.upiId}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={copyUpi}
+                      className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-[#472847] bg-[#101316] px-2.5 py-1 text-[10px] font-semibold text-[#F8F6FA] transition hover:border-[#F5B731]/60"
+                    >
+                      <Copy className="h-3 w-3" />
+                      {copiedUpi ? "Copied" : "Copy"}
+                    </button>
+                  </div>
+
+                  <a
+                    href={upiLink}
+                    className="flex w-full items-center justify-center gap-2 rounded-xl border border-[#F5B731]/40 bg-[#2E1A2E] py-2.5 text-xs font-bold text-[#F8F6FA] transition hover:border-[#F5B731]/70 hover:bg-[#3B1254] tabular-nums"
+                  >
+                    <Smartphone className="h-4 w-4 shrink-0 text-[#F5B731]" />
+                    <span>Open UPI App (₹{grandTotal.toLocaleString("en-IN")})</span>
+                  </a>
                 </div>
 
-                <p className="mt-3 rounded-xl border border-amber-400/20 bg-amber-500/5 px-3 py-2 text-[11px] text-amber-200/90">
+                <p className="mt-3 rounded-xl border border-[#F5B731]/20 bg-[#F5B731]/5 px-3 py-2 text-[11px] text-amber-200/90">
                   Paid once? <strong>Do not pay again.</strong> Enter your 12-digit UTR and upload the screenshot below.
                 </p>
               </div>
@@ -1301,31 +1452,50 @@ export default function CheckoutPage() {
                 <label className={labelCls}>
                   Step 3: Upload Payment Screenshot
                 </label>
-                <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-[#472847] bg-[#101316] px-4 py-3 text-xs font-medium text-[#F8F6FA] transition hover:border-amber-400/60">
-                  <Upload className="h-4 w-4 text-amber-300" />
-                  <span>
-                    {screenshot
-                      ? "Screenshot Uploaded ✓ (Click to Change)"
-                      : "Choose Payment Screenshot"}
-                  </span>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    onChange={handleFileChange}
-                    className="hidden"
-                  />
-                </label>
-                {screenshot && (
-                  <div className="mt-2 flex items-center gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-2">
-                    <img
-                      src={screenshot}
-                      alt="Uploaded payment proof"
-                      className="h-12 w-12 rounded-lg object-cover"
-                    />
-                    <div className="text-[11px]">
-                      <p className="font-bold text-emerald-300">Proof attached</p>
-                      <p className="text-[#C4B8CC]">Ready for verification</p>
+                <input
+                  ref={screenshotInputRef}
+                  type="file"
+                  accept="image/*"
+                  onChange={handleFileChange}
+                  className="hidden"
+                />
+                {!screenshot ? (
+                  <button
+                    type="button"
+                    onClick={() => screenshotInputRef.current?.click()}
+                    className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-[#472847] bg-[#101316] px-4 py-3 text-xs font-medium text-[#F8F6FA] transition hover:border-[#F5B731]/60"
+                  >
+                    <Upload className="h-4 w-4 text-[#F5B731]" />
+                    <span>Choose Payment Screenshot</span>
+                  </button>
+                ) : (
+                  <div className="flex w-full min-w-0 items-center justify-between gap-3 rounded-xl border border-[#10B981]/35 bg-[#10B981]/10 p-2.5">
+                    <div className="flex min-w-0 flex-1 items-center gap-3">
+                      <img
+                        src={screenshot}
+                        alt="Uploaded payment proof"
+                        className="h-12 w-12 shrink-0 rounded-lg border border-[#472847] object-cover"
+                      />
+                      <div className="min-w-0 flex-1 text-[11px]">
+                        <div className="flex items-center gap-1.5 font-bold text-[#10B981]">
+                          <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                          <span>Screenshot attached</span>
+                        </div>
+                        <p
+                          title={screenshotName || "payment-screenshot.jpg"}
+                          className="truncate text-[#F8F6FA]/90"
+                        >
+                          {screenshotName || "payment-screenshot.jpg"}
+                        </p>
+                      </div>
                     </div>
+                    <button
+                      type="button"
+                      onClick={() => screenshotInputRef.current?.click()}
+                      className="shrink-0 cursor-pointer rounded-lg border border-[#472847] bg-[#101316] px-2.5 py-1 text-[11px] font-semibold text-[#F5B731] underline-offset-2 transition hover:border-[#F5B731]/60 hover:underline"
+                    >
+                      Change
+                    </button>
                   </div>
                 )}
               </div>
@@ -1356,6 +1526,48 @@ export default function CheckoutPage() {
                   {error}
                 </p>
               )}
+
+              {/* Compact Final Price Breakdown right above Pay & Submit */}
+              <div className="space-y-1.5 rounded-2xl border border-[#472847] bg-[#241624] p-3.5 text-xs">
+                <div className="flex items-center justify-between gap-2 text-[#C4B8CC]">
+                  <span>Subtotal</span>
+                  <span className="font-medium text-[#F8F6FA] tabular-nums">
+                    ₹{subtotal.toLocaleString("en-IN")}
+                  </span>
+                </div>
+                {packingCharge > 0 && (
+                  <div className="flex items-center justify-between gap-2 text-[#C4B8CC]">
+                    <span>Packing</span>
+                    <span className="font-medium text-[#F8F6FA] tabular-nums">
+                      ₹{packingCharge.toLocaleString("en-IN")}
+                    </span>
+                  </div>
+                )}
+                {appliedCoupon && (
+                  <div className="flex items-center justify-between gap-2 font-semibold text-[#10B981]">
+                    <span className="min-w-0 truncate">
+                      Coupon Discount ({appliedCoupon.code})
+                    </span>
+                    <span className="shrink-0 tabular-nums">
+                      -₹{discountAmount.toLocaleString("en-IN")}
+                    </span>
+                  </div>
+                )}
+                <div className="flex items-center justify-between gap-2 text-[#C4B8CC]">
+                  <span>Delivery Charge</span>
+                  <span className="font-medium text-[#F8F6FA] tabular-nums">
+                    {deliveryInfo.valid
+                      ? `₹${deliveryCharge.toLocaleString("en-IN")}`
+                      : "Enter pincode"}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-2 border-t border-[#472847] pt-2 text-sm font-extrabold text-[#F8F6FA]">
+                  <span>Grand Total</span>
+                  <span className="text-[#F5B731] tabular-nums">
+                    ₹{grandTotal.toLocaleString("en-IN")}
+                  </span>
+                </div>
+              </div>
 
               <PayNowButton
                 type="submit"
