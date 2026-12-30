@@ -132,7 +132,7 @@ const PRELAUNCH_KEY = "lenka_gani_prelaunch_mode";
 const SMOKE_TEST_ROUTES = [
   "/",
   "/shop",
-  "/category/electronics",
+  "/category/mobile-accessories",
   "/checkout",
   "/track-order",
   "/help",
