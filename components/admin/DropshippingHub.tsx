@@ -126,8 +126,33 @@ const PLATFORM_SUGGESTIONS = [
   "Amazon",
   "Flipkart",
   "CJ Dropshipping",
+  "DeoDap",
+  "Kakiso",
+  "JvecomB2B",
+  "Bhunel.com",
+  "UniqueBazar",
+  "ResellSetu",
   "Local Wholesale",
 ];
+
+const ADD_PLATFORM_OPTION_VALUE = "__ADD_NEW_PLATFORM__";
+
+function mergePlatforms(...lists: (readonly string[])[]): string[] {
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const list of lists) {
+    for (const raw of list) {
+      const clean = raw.trim();
+      if (!clean) continue;
+      const key = clean.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        result.push(clean);
+      }
+    }
+  }
+  return result;
+}
 
 const COLOR_SUGGESTIONS = [
   "Black",
@@ -321,6 +346,10 @@ export function DropshippingHub() {
 
   // Private Sourcing & Pricing State
   const [supplierPlatform, setSupplierPlatform] = useState("");
+  const [customPlatforms, setCustomPlatforms] = useState<string[]>([]);
+  const [showAddPlatform, setShowAddPlatform] = useState(false);
+  const [newPlatformName, setNewPlatformName] = useState("");
+  const [savingPlatform, setSavingPlatform] = useState(false);
   const [supplierUrl, setSupplierUrl] = useState("");
   const [supplierCost, setSupplierCost] = useState("");
   const [sellingPrice, setSellingPrice] = useState("");
@@ -376,6 +405,22 @@ export function DropshippingHub() {
       }
     );
 
+    const unsubPlatforms = onSnapshot(
+      doc(adminDb, "settings", "dropship_platforms"),
+      (snap) => {
+        if (snap.exists()) {
+          const raw = snap.data()?.platforms;
+          if (Array.isArray(raw)) {
+            setCustomPlatforms(
+              mergePlatforms(
+                raw.filter((item): item is string => typeof item === "string")
+              )
+            );
+          }
+        }
+      }
+    );
+
     const unsubProducts = onSnapshot(
       collection(adminDb, "products"),
       (snap) => {
@@ -389,6 +434,7 @@ export function DropshippingHub() {
 
     return () => {
       unsubCats();
+      unsubPlatforms();
       unsubProducts();
     };
   }, []);
@@ -434,12 +480,25 @@ export function DropshippingHub() {
   }, [dropshipProducts, search, platformFilter, categoryFilter]);
 
   const platformOptions = useMemo(() => {
-    const set = new Set<string>(PLATFORM_SUGGESTIONS);
-    dropshipProducts.forEach((p) => {
-      if (p.supplierPlatform) set.add(p.supplierPlatform);
-    });
-    return Array.from(set);
-  }, [dropshipProducts]);
+    const fromProducts = dropshipProducts
+      .map((p) => p.supplierPlatform || "")
+      .filter(Boolean);
+    return mergePlatforms(
+      PLATFORM_SUGGESTIONS,
+      customPlatforms,
+      fromProducts,
+      supplierPlatform ? [supplierPlatform] : []
+    );
+  }, [customPlatforms, dropshipProducts, supplierPlatform]);
+
+  const selectPlatformValue = useMemo(() => {
+    const trimmed = supplierPlatform.trim();
+    if (!trimmed) return "";
+    const match = platformOptions.find(
+      (pl) => pl.toLowerCase() === trimmed.toLowerCase()
+    );
+    return match || trimmed;
+  }, [supplierPlatform, platformOptions]);
 
   // Group variants by Colour so admin edits cleanly (Black -> S, M, L, XL)
   const variantGroups = useMemo(() => {
@@ -870,6 +929,49 @@ export function DropshippingHub() {
     }
   };
 
+  const handleSaveCustomPlatform = async () => {
+    const clean = newPlatformName.trim();
+    if (!clean) {
+      setError("Enter a platform name (e.g. Baapstore, Shop101).");
+      return;
+    }
+    const existing = mergePlatforms(PLATFORM_SUGGESTIONS, customPlatforms).find(
+      (pl) => pl.toLowerCase() === clean.toLowerCase()
+    );
+    if (existing) {
+      setSupplierPlatform(existing);
+      setNewPlatformName("");
+      setShowAddPlatform(false);
+      setError("");
+      showToast(`"${existing}" is already in the list and selected.`);
+      return;
+    }
+    setSavingPlatform(true);
+    setError("");
+    try {
+      const nextCustom = mergePlatforms(customPlatforms, [clean]);
+      await setDoc(
+        doc(adminDb, "settings", "dropship_platforms"),
+        {
+          platforms: nextCustom,
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true }
+      );
+      setCustomPlatforms(nextCustom);
+      setSupplierPlatform(clean);
+      setNewPlatformName("");
+      setShowAddPlatform(false);
+      showToast(`Platform "${clean}" saved & selected!`);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Failed to save custom platform."
+      );
+    } finally {
+      setSavingPlatform(false);
+    }
+  };
+
   const resetForm = () => {
     setEditingId(null);
     setName("");
@@ -885,6 +987,8 @@ export function DropshippingHub() {
     setModelUploadError("");
     setShowOnShelf(false);
     setSupplierPlatform("");
+    setShowAddPlatform(false);
+    setNewPlatformName("");
     setSupplierUrl("");
     setSupplierCost("");
     setSellingPrice("");
@@ -1690,18 +1794,92 @@ export function DropshippingHub() {
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
               <label className={labelCls}>Platform (Order From)</label>
-              <input
-                list="platform-presets"
-                value={supplierPlatform}
-                onChange={(e) => setSupplierPlatform(e.target.value)}
-                placeholder="Meesho, Amazon, GlowRoad..."
-                className={inputCls}
-              />
-              <datalist id="platform-presets">
-                {PLATFORM_SUGGESTIONS.map((pl) => (
-                  <option key={pl} value={pl} />
-                ))}
-              </datalist>
+              <div className="flex items-center gap-2">
+                <select
+                  value={selectPlatformValue}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    if (val === ADD_PLATFORM_OPTION_VALUE) {
+                      setShowAddPlatform(true);
+                      return;
+                    }
+                    setSupplierPlatform(val);
+                  }}
+                  className="w-full rounded-xl border border-[#472847] bg-[#1A0E1D] px-3 py-2.5 text-xs text-[#F8F6FA] outline-none transition focus:border-[var(--admin-accent)]"
+                  style={{ colorScheme: "dark" }}
+                >
+                  <option value="" className="bg-[#1A0E1D] text-[#C4B8CC]">
+                    Select platform...
+                  </option>
+                  {platformOptions.map((pl) => (
+                    <option
+                      key={pl}
+                      value={pl}
+                      className="bg-[#1A0E1D] text-[#F8F6FA]"
+                    >
+                      {pl}
+                    </option>
+                  ))}
+                  <option
+                    value={ADD_PLATFORM_OPTION_VALUE}
+                    className="bg-[#2B0B3D] font-semibold text-[#F8F6FA]"
+                  >
+                    + Add New Platform...
+                  </option>
+                </select>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowAddPlatform((prev) => !prev);
+                    if (showAddPlatform) setNewPlatformName("");
+                  }}
+                  className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-xl border border-[#472847] bg-[#1A0E1D] px-3 py-2.5 text-xs font-bold text-[#F8F6FA] transition hover:border-[var(--admin-accent)]"
+                  title="Add a new sourcing platform"
+                >
+                  <Plus className="h-3.5 w-3.5 text-[var(--admin-accent)]" />
+                  <span className="whitespace-nowrap">Add Platform</span>
+                </button>
+              </div>
+              {showAddPlatform && (
+                <div className="mt-2 flex items-center gap-2 rounded-xl border border-[#472847] bg-[#1A0E1D]/80 p-2">
+                  <input
+                    type="text"
+                    autoFocus
+                    value={newPlatformName}
+                    onChange={(e) => setNewPlatformName(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        void handleSaveCustomPlatform();
+                      } else if (e.key === "Escape") {
+                        setShowAddPlatform(false);
+                        setNewPlatformName("");
+                      }
+                    }}
+                    placeholder="e.g. Baapstore, Shop101"
+                    className="w-full rounded-lg border border-[#472847] bg-[#101316] px-2.5 py-1.5 text-xs text-[#F8F6FA] placeholder:text-[#C4B8CC]/60 outline-none focus:border-[var(--admin-accent)]"
+                  />
+                  <button
+                    type="button"
+                    disabled={savingPlatform || !newPlatformName.trim()}
+                    onClick={() => void handleSaveCustomPlatform()}
+                    className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg bg-[var(--admin-accent)] px-3 py-1.5 text-xs font-bold text-[var(--admin-accent-text)] transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45"
+                  >
+                    {savingPlatform ? "Saving..." : "Save"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowAddPlatform(false);
+                      setNewPlatformName("");
+                    }}
+                    className="cursor-pointer rounded-lg border border-[#472847] p-1.5 text-[#C4B8CC] transition hover:text-[#F8F6FA]"
+                    title="Cancel"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              )}
             </div>
             <div>
               <label className={labelCls}>Platform Product Link (Private)</label>
