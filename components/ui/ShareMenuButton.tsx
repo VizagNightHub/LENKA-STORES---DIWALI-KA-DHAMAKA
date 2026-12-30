@@ -4,42 +4,218 @@
  */
 "use client";
 
+import { doc, onSnapshot } from "firebase/firestore";
 import {
   Cpu,
   Info,
+  LayoutGrid,
   Mail,
   Rocket,
   Shirt,
   ShoppingBag,
   Sparkles,
+  Tag,
   Truck,
   User,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useCart } from "@/components/cart/CartProvider";
+import { CATEGORIES } from "@/data/categories";
+import { db } from "@/lib/firebase";
 
 const SITE_URL = "https://lenka-stores-diwali-ka-dhamaka.vercel.app";
 
-const MENU_LINKS = [
+type CatalogMode = "NORMAL" | "DROPSHIP" | "HYBRID";
+
+interface CategoryConfig {
+  slug: string;
+  title: string;
+  href: string;
+  active: boolean;
+  icon?: string;
+}
+
+interface RawCategoryDoc {
+  slug?: string;
+  title?: string;
+  name?: string;
+  href?: string;
+  active?: boolean;
+  icon?: string | null;
+}
+
+const PRIMARY_LINKS = [
   { href: "/account", label: "My Account", Icon: User },
-  { href: "/diwali-ka-dhamaka", label: "Diwali Ka Dhamaka", Icon: Sparkles },
-  { href: "/fashion-wear", label: "Fashion Wear", Icon: Shirt },
-  { href: "/electronics", label: "Electronics", Icon: Cpu },
-  { href: "/new-launch", label: "New Launch", Icon: Rocket },
+  { href: "/shop", label: "Shop All", Icon: LayoutGrid },
+];
+
+const SECONDARY_LINKS = [
   { href: "/track-order", label: "Track Order", Icon: Truck },
   { href: "/about", label: "About", Icon: Info },
   { href: "/contact", label: "Contact", Icon: Mail },
 ];
 
+function sanitizeCategoryHref(rawHref: string | undefined, slug: string): string {
+  const fallback = `/shop?cat=${encodeURIComponent(slug)}`;
+  if (!rawHref || !rawHref.startsWith("/")) return fallback;
+  if (rawHref.startsWith("/lenka-ops") || rawHref.startsWith("/admin")) {
+    return fallback;
+  }
+  return rawHref;
+}
+
+function renderCategoryIcon(slug: string, icon?: string) {
+  if (icon) {
+    return (
+      <span
+        className="flex h-3.5 w-3.5 shrink-0 items-center justify-center text-xs leading-none"
+        aria-hidden="true"
+      >
+        {icon}
+      </span>
+    );
+  }
+  switch (slug) {
+    case "diwali-ka-dhamaka":
+      return <Sparkles className="h-3.5 w-3.5 shrink-0 text-[#C4B8CC]" />;
+    case "fashion-wear":
+    case "fashion":
+      return <Shirt className="h-3.5 w-3.5 shrink-0 text-[#C4B8CC]" />;
+    case "electronics":
+      return <Cpu className="h-3.5 w-3.5 shrink-0 text-[#C4B8CC]" />;
+    case "new-launch":
+      return <Rocket className="h-3.5 w-3.5 shrink-0 text-[#C4B8CC]" />;
+    default:
+      return <Tag className="h-3.5 w-3.5 shrink-0 text-[#C4B8CC]" />;
+  }
+}
+
 export const ShareMenuButton = () => {
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [catalogMode, setCatalogMode] = useState<CatalogMode>("NORMAL");
+  const [normalCatItems, setNormalCatItems] = useState<
+    Record<string, RawCategoryDoc>
+  >({});
+  const [extraCatItems, setExtraCatItems] = useState<
+    Record<string, RawCategoryDoc>
+  >({});
+  const [modeReady, setModeReady] = useState(false);
+  const [normalReady, setNormalReady] = useState(false);
+  const [extraReady, setExtraReady] = useState(false);
   const { items, openDrawer } = useCart();
   const pathname = usePathname() || "/";
 
   const totalCount = items.reduce((s, i) => s + i.qty, 0);
+
+  useEffect(() => {
+    const unsubMode = onSnapshot(
+      doc(db, "stats", "store_controls"),
+      (snap) => {
+        if (snap.exists()) {
+          const m = String(snap.data()?.catalogMode || "NORMAL").toUpperCase();
+          if (m === "NORMAL" || m === "DROPSHIP" || m === "HYBRID") {
+            setCatalogMode(m);
+          }
+        }
+        setModeReady(true);
+      },
+      () => {
+        setModeReady(true);
+      }
+    );
+
+    const unsubNormalCats = onSnapshot(
+      doc(db, "stats", "categories"),
+      (catSnap) => {
+        if (catSnap.exists()) {
+          setNormalCatItems(
+            (catSnap.data()?.items || {}) as Record<string, RawCategoryDoc>
+          );
+        } else {
+          setNormalCatItems({});
+        }
+        setNormalReady(true);
+      },
+      () => {
+        setNormalReady(true);
+      }
+    );
+
+    const unsubExtraCats = onSnapshot(
+      doc(db, "stats", "dropship_categories"),
+      (catSnap) => {
+        if (catSnap.exists()) {
+          setExtraCatItems(
+            (catSnap.data()?.items || {}) as Record<string, RawCategoryDoc>
+          );
+        } else {
+          setExtraCatItems({});
+        }
+        setExtraReady(true);
+      },
+      () => {
+        setExtraReady(true);
+      }
+    );
+
+    return () => {
+      unsubMode();
+      unsubNormalCats();
+      unsubExtraCats();
+    };
+  }, []);
+
+  const includeNormal = catalogMode === "NORMAL" || catalogMode === "HYBRID";
+  const includeExtra = catalogMode === "DROPSHIP" || catalogMode === "HYBRID";
+  const categoriesReady =
+    modeReady && (!includeNormal || normalReady) && (!includeExtra || extraReady);
+
+  const visibleCategories = useMemo(() => {
+    if (!categoriesReady) return [];
+    const baseMap = new Map<string, CategoryConfig>();
+
+    if (includeNormal) {
+      for (const c of CATEGORIES) {
+        const slug = c.href.replace(/^\//, "");
+        baseMap.set(slug, {
+          slug,
+          title: c.title,
+          href: c.href,
+          active: true,
+        });
+      }
+      for (const [key, row] of Object.entries(normalCatItems)) {
+        const slug = (row.slug || key).replace(/^\//, "");
+        const existing = baseMap.get(slug);
+        baseMap.set(slug, {
+          slug,
+          title: row.title || row.name || existing?.title || slug,
+          href: sanitizeCategoryHref(row.href || existing?.href, slug),
+          active: row.active !== false,
+          icon: row.icon || undefined,
+        });
+      }
+    }
+
+    if (includeExtra) {
+      for (const [key, row] of Object.entries(extraCatItems)) {
+        const slug = (row.slug || key).replace(/^\//, "");
+        const existing = baseMap.get(slug);
+        baseMap.set(slug, {
+          slug,
+          title: row.title || row.name || existing?.title || slug,
+          href: sanitizeCategoryHref(row.href || existing?.href, slug),
+          active: row.active !== false,
+          icon: row.icon || undefined,
+        });
+      }
+    }
+
+    return Array.from(baseMap.values()).filter((d) => d.active);
+  }, [categoriesReady, includeNormal, includeExtra, normalCatItems, extraCatItems]);
 
   const handleShareSite = async () => {
     if (navigator.share) {
@@ -57,6 +233,34 @@ export const ShareMenuButton = () => {
     navigator.clipboard.writeText(SITE_URL);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
+  };
+
+  const renderNavLink = ({
+    href,
+    label,
+    Icon,
+  }: {
+    href: string;
+    label: string;
+    Icon: typeof User;
+  }) => {
+    const isActive = pathname === href || pathname.startsWith(`${href}/`);
+    return (
+      <Link
+        key={href}
+        href={href}
+        onClick={() => setOpen(false)}
+        data-active={isActive ? "true" : "false"}
+        className={`lenka-nav-item gap-2.5 px-3 py-2 font-medium ${
+          isActive
+            ? "bg-[#101316]/85 font-semibold text-[#F8F6FA]"
+            : "text-[#C4B8CC] hover:text-[#F8F6FA]"
+        }`}
+      >
+        <Icon className="h-3.5 w-3.5 shrink-0 text-[#C4B8CC]" />
+        <span>{label}</span>
+      </Link>
+    );
   };
 
   return (
@@ -110,25 +314,36 @@ export const ShareMenuButton = () => {
               </span>
             </button>
 
-            {MENU_LINKS.map(({ href, label, Icon }) => {
-              const isActive = pathname === href || pathname.startsWith(`${href}/`);
-              return (
-                <Link
-                  key={href}
-                  href={href}
-                  onClick={() => setOpen(false)}
-                  data-active={isActive ? "true" : "false"}
-                  className={`lenka-nav-item gap-2.5 px-3 py-2 font-medium ${
-                    isActive
-                      ? "bg-[#101316]/85 font-semibold text-[#F8F6FA]"
-                      : "text-[#C4B8CC] hover:text-[#F8F6FA]"
-                  }`}
-                >
-                  <Icon className="h-3.5 w-3.5 shrink-0 text-[#C4B8CC]" />
-                  <span>{label}</span>
-                </Link>
-              );
-            })}
+            {PRIMARY_LINKS.map(renderNavLink)}
+
+            {visibleCategories.length > 0 && (
+              <div className="-ml-2 flex max-h-60 flex-col gap-1 overflow-y-auto pl-2 pr-1">
+                {visibleCategories.map((cat) => {
+                  const isActive =
+                    !cat.href.includes("?") &&
+                    (pathname === cat.href ||
+                      pathname.startsWith(`${cat.href}/`));
+                  return (
+                    <Link
+                      key={cat.slug}
+                      href={cat.href}
+                      onClick={() => setOpen(false)}
+                      data-active={isActive ? "true" : "false"}
+                      className={`lenka-nav-item gap-2.5 px-3 py-2 font-medium ${
+                        isActive
+                          ? "bg-[#101316]/85 font-semibold text-[#F8F6FA]"
+                          : "text-[#C4B8CC] hover:text-[#F8F6FA]"
+                      }`}
+                    >
+                      {renderCategoryIcon(cat.slug, cat.icon)}
+                      <span className="truncate">{cat.title}</span>
+                    </Link>
+                  );
+                })}
+              </div>
+            )}
+
+            {SECONDARY_LINKS.map(renderNavLink)}
           </div>
 
           <div className="mt-2.5 space-y-2">
