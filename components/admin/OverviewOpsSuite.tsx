@@ -6,20 +6,27 @@ import {
   AlertTriangle,
   Bell,
   BellOff,
+  Calendar,
   CheckCircle2,
   Clock,
+  Database,
   Download,
   ExternalLink,
   Gauge,
+  Info,
   Megaphone,
   MessageCircle,
   Monitor,
   Package,
   Play,
   RefreshCw,
+  Rocket,
   Save,
+  Share2,
   ShieldAlert,
+  ShoppingBag,
   Smartphone,
+  Tag,
   Timer,
   Users,
   Wrench,
@@ -30,14 +37,17 @@ import {
   addDoc,
   collection,
   doc,
+  getDoc,
+  getDocs,
   limit,
   onSnapshot,
   orderBy,
   query,
   serverTimestamp,
   setDoc,
+  where,
 } from "firebase/firestore";
-import { db } from "@/lib/firebase";
+import { adminDb as db } from "@/lib/firebase";
 
 export interface OverviewOpsSuiteProps {
   orders?: Array<Record<string, unknown>>;
@@ -47,6 +57,24 @@ export interface OverviewOpsSuiteProps {
   onOpenLiveTab?: () => void;
   onOpenOrders?: () => void;
   onOpenProducts?: () => void;
+  onOpenBackup?: () => void;
+}
+
+type PillTone = "pass" | "warn" | "info" | "muted" | "critical";
+
+interface ReadinessItem {
+  status: PillTone;
+  label: string;
+  detail: string;
+}
+
+interface ReadinessState {
+  loading: boolean;
+  checkedAtMs: number;
+  backup: ReadinessItem;
+  coupon: ReadinessItem;
+  testOrders: ReadinessItem & { foundIds: string[] };
+  socialLinks: ReadinessItem;
 }
 
 interface AuditCheck {
@@ -118,6 +146,57 @@ const STOREFRONT_PING_PATHS = [
 const AUTO_INTERVAL_SEC = 300; // 5 minutes
 const AUTO_MONITOR_KEY = "lenka_auto_monitor_5m";
 const SPIKE_THRESHOLD_MS = 1500;
+
+// Launch Readiness constants (read-only checks)
+const LAUNCH_TARGET_LABEL = "Jan 1, 2027";
+const LAUNCH_TARGET_MS = Date.parse("2027-01-01T00:00:00+05:30");
+const BACKUP_FRESH_MS = 24 * 60 * 60 * 1000;
+const TEST_COUPON_CODE = "FREE99";
+const TEST_ORDER_IDS = ["LSTS911920", "LSAP135738"] as const;
+
+const PILL_BASE =
+  "inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2 py-0.5 text-[10px] font-semibold tracking-wide";
+
+function getPillToneClass(tone: PillTone): string {
+  switch (tone) {
+    case "pass":
+      return "border-[#10B981]/35 bg-[#10B981]/15 text-[#10B981]";
+    case "warn":
+      return "border-[#F5B731]/35 bg-[#F5B731]/15 text-[#F5B731]";
+    case "critical":
+      return "border-red-500/40 bg-red-500/15 text-red-300";
+    case "info":
+      return "border-[#C4B8CC]/30 bg-[#C4B8CC]/10 text-[#F8F6FA]";
+    default:
+      return "border-[#472847] bg-[#101316]/80 text-[#C4B8CC]";
+  }
+}
+
+const INITIAL_READINESS: ReadinessState = {
+  loading: true,
+  checkedAtMs: 0,
+  backup: {
+    status: "muted",
+    label: "Checking…",
+    detail: "Reading stats/backup_meta",
+  },
+  coupon: {
+    status: "muted",
+    label: "Checking…",
+    detail: `Scanning coupons for ${TEST_COUPON_CODE}`,
+  },
+  testOrders: {
+    status: "muted",
+    label: "Checking…",
+    detail: `Checking ${TEST_ORDER_IDS.join(", ")}`,
+    foundIds: [],
+  },
+  socialLinks: {
+    status: "muted",
+    label: "Checking…",
+    detail: "Reading stats/social_links",
+  },
+};
 
 function toMillis(val: unknown): number {
   if (!val) return 0;
@@ -216,7 +295,9 @@ export function OverviewOpsSuite({
   onOpenLiveTab,
   onOpenOrders,
   onOpenProducts,
+  onOpenBackup,
 }: OverviewOpsSuiteProps) {
+  const [mounted, setMounted] = useState(false);
   const [audits, setAudits] = useState<AuditRecord[]>([]);
   const [liveVisits, setLiveVisits] = useState<VisitRecord[]>([]);
   const [liveErrors, setLiveErrors] = useState<SiteErrorRecord[]>([]);
@@ -228,6 +309,7 @@ export function OverviewOpsSuite({
   const [controlsSavedMsg, setControlsSavedMsg] = useState("");
   const [runningTest, setRunningTest] = useState(false);
   const [lastRunMsg, setLastRunMsg] = useState("");
+  const [readiness, setReadiness] = useState<ReadinessState>(INITIAL_READINESS);
 
   // 5-Min Auto Health Monitor state
   const [autoMonitorEnabled, setAutoMonitorEnabled] = useState(true);
@@ -237,8 +319,9 @@ export function OverviewOpsSuite({
   const prevAvgMsRef = useRef<number>(0);
   const runningRef = useRef(false);
 
-  // Load saved Auto Monitor toggle & notification permission
+  // Client-mounted guard so Date/time math produces zero hydration errors
   useEffect(() => {
+    setMounted(true);
     try {
       const saved = window.localStorage.getItem(AUTO_MONITOR_KEY);
       if (saved === "0") setAutoMonitorEnabled(false);
@@ -249,6 +332,263 @@ export function OverviewOpsSuite({
       // Ignore storage errors
     }
   }, []);
+
+  // Live prop check for known test orders (instant feedback, read-only)
+  const propTestOrderMatches = useMemo(() => {
+    const matched = new Set<string>();
+    for (let i = 0; i < orders.length; i++) {
+      const o = orders[i];
+      const id = String(o.id || "").trim();
+      const orderId = String(o.orderId || "").trim();
+      for (let j = 0; j < TEST_ORDER_IDS.length; j++) {
+        const target = TEST_ORDER_IDS[j];
+        if (id === target || orderId === target) {
+          matched.add(target);
+        }
+      }
+    }
+    return Array.from(matched);
+  }, [orders]);
+
+  // Strictly read-only Launch Readiness checks (Jan 1, 2027)
+  const runReadinessChecks = useCallback(async () => {
+    setReadiness((prev) => ({ ...prev, loading: true }));
+
+    const [backupRes, couponRes, ordersRes, socialRes] = await Promise.allSettled([
+      // 1. Backup metadata (stats/backup_meta)
+      getDoc(doc(db, "stats", "backup_meta")),
+
+      // 2. Promo coupon FREE99 check (doc id + code fallback)
+      (async () => {
+        const directSnap = await getDoc(doc(db, "coupons", TEST_COUPON_CODE));
+        if (directSnap.exists()) {
+          const d = directSnap.data() as Record<string, unknown>;
+          return { found: true, active: d.active !== false };
+        }
+        const qSnap = await getDocs(
+          query(collection(db, "coupons"), where("code", "==", TEST_COUPON_CODE))
+        );
+        if (qSnap.empty) return { found: false, active: false };
+        let anyActive = false;
+        qSnap.forEach((docSnap) => {
+          const d = docSnap.data() as Record<string, unknown>;
+          if (d.active !== false) anyActive = true;
+        });
+        return { found: true, active: anyActive };
+      })(),
+
+      // 3. Test orders existence check (LSTS911920 / LSAP135738)
+      (async () => {
+        const found = new Set<string>();
+        const docSnaps = await Promise.all(
+          TEST_ORDER_IDS.map((id) => getDoc(doc(db, "orders", id)))
+        );
+        docSnaps.forEach((snap, idx) => {
+          if (snap.exists()) found.add(TEST_ORDER_IDS[idx]);
+        });
+        const qSnap = await getDocs(
+          query(collection(db, "orders"), where("orderId", "in", [...TEST_ORDER_IDS]))
+        );
+        qSnap.forEach((docSnap) => {
+          const d = docSnap.data() as Record<string, unknown>;
+          const ordId = String(d.orderId || docSnap.id).trim();
+          if (
+            TEST_ORDER_IDS.includes(ordId as (typeof TEST_ORDER_IDS)[number])
+          ) {
+            found.add(ordId);
+          }
+        });
+        return Array.from(found);
+      })(),
+
+      // 4. Storefront social links check (stats/social_links)
+      getDoc(doc(db, "stats", "social_links")),
+    ]);
+
+    const nowMs = Date.now();
+
+    // Resolve Backup status
+    let backup: ReadinessItem;
+    if (backupRes.status === "fulfilled") {
+      const snap = backupRes.value;
+      if (!snap.exists()) {
+        backup = {
+          status: "warn",
+          label: "No backup recorded",
+          detail: "stats/backup_meta not found yet",
+        };
+      } else {
+        const d = snap.data() as Record<string, unknown>;
+        const summaryObj =
+          d.summary && typeof d.summary === "object"
+            ? (d.summary as Record<string, unknown>)
+            : null;
+        const lastMs = toMillis(d.lastBackupAt ?? d.updatedAt);
+        const totalDocs = Number(d.lastTotalDocs ?? summaryObj?.totalDocs ?? 0);
+        const sizeKb = Number(d.lastSizeKb ?? 0);
+        if (!lastMs) {
+          backup = {
+            status: "warn",
+            label: "Missing timestamp",
+            detail: "Run a fresh snapshot in Data & Backup",
+          };
+        } else {
+          const ageMs = Math.max(0, nowMs - lastMs);
+          const ageHrs = Math.floor(ageMs / 3600000);
+          const metaParts: string[] = [formatAgo(lastMs)];
+          if (totalDocs > 0) metaParts.push(`${totalDocs} docs`);
+          if (sizeKb > 0) metaParts.push(`~${sizeKb} KB`);
+          if (ageMs <= BACKUP_FRESH_MS) {
+            backup = {
+              status: "pass",
+              label: "Recent (≤24h)",
+              detail: metaParts.join(" · "),
+            };
+          } else {
+            backup = {
+              status: "warn",
+              label:
+                ageHrs >= 48
+                  ? `${Math.floor(ageHrs / 24)}d old (>24h)`
+                  : `${ageHrs}h old (>24h)`,
+              detail: metaParts.join(" · "),
+            };
+          }
+        }
+      }
+    } else {
+      backup = {
+        status: "warn",
+        label: "Check failed",
+        detail: "Could not read stats/backup_meta",
+      };
+    }
+
+    // Resolve Coupon FREE99 status
+    let coupon: ReadinessItem;
+    if (couponRes.status === "fulfilled") {
+      const { found, active } = couponRes.value;
+      if (found && active) {
+        coupon = {
+          status: "warn",
+          label: `Test coupon ${TEST_COUPON_CODE} still active`,
+          detail: "Pause or remove before Jan 1 launch",
+        };
+      } else if (found) {
+        coupon = {
+          status: "pass",
+          label: `${TEST_COUPON_CODE} paused`,
+          detail: "Inactive and safe for launch",
+        };
+      } else {
+        coupon = {
+          status: "pass",
+          label: "Clean",
+          detail: `${TEST_COUPON_CODE} not found in coupons`,
+        };
+      }
+    } else {
+      coupon = {
+        status: "muted",
+        label: "Unavailable",
+        detail: "Could not read coupons collection",
+      };
+    }
+
+    // Resolve Test Orders status
+    let testOrders: ReadinessItem & { foundIds: string[] };
+    if (ordersRes.status === "fulfilled") {
+      const foundIds = ordersRes.value;
+      if (foundIds.length > 0) {
+        testOrders = {
+          status: "warn",
+          label: `${foundIds.length} test order${foundIds.length > 1 ? "s" : ""} found`,
+          detail: foundIds.join(", "),
+          foundIds,
+        };
+      } else {
+        testOrders = {
+          status: "pass",
+          label: "Clean",
+          detail: `${TEST_ORDER_IDS.join(" & ")} not found`,
+          foundIds: [],
+        };
+      }
+    } else {
+      testOrders = {
+        status: "muted",
+        label: "Unavailable",
+        detail: "Could not query orders collection",
+        foundIds: [],
+      };
+    }
+
+    // Resolve Social Links status
+    let socialLinks: ReadinessItem;
+    if (socialRes.status === "fulfilled") {
+      const snap = socialRes.value;
+      if (!snap.exists()) {
+        socialLinks = {
+          status: "warn",
+          label: "Not saved",
+          detail: "stats/social_links doc missing",
+        };
+      } else {
+        const d = snap.data() as Record<string, unknown>;
+        const checks = [
+          { key: "instagramUrl", name: "IG" },
+          { key: "youtubeUrl", name: "YT" },
+          { key: "facebookUrl", name: "FB" },
+        ];
+        const savedNames: string[] = [];
+        for (let i = 0; i < checks.length; i++) {
+          const val = d[checks[i].key];
+          if (typeof val === "string" && val.trim().length > 0) {
+            savedNames.push(checks[i].name);
+          }
+        }
+        if (savedNames.length === 3) {
+          socialLinks = {
+            status: "pass",
+            label: "Saved (3/3)",
+            detail: "Instagram, YouTube & Facebook live",
+          };
+        } else if (savedNames.length > 0) {
+          socialLinks = {
+            status: "info",
+            label: `Partial (${savedNames.length}/3)`,
+            detail: `Saved: ${savedNames.join(", ")}`,
+          };
+        } else {
+          socialLinks = {
+            status: "warn",
+            label: "Empty",
+            detail: "No storefront URLs saved yet",
+          };
+        }
+      }
+    } else {
+      socialLinks = {
+        status: "muted",
+        label: "Unavailable",
+        detail: "Could not read stats/social_links",
+      };
+    }
+
+    setReadiness({
+      loading: false,
+      checkedAtMs: nowMs,
+      backup,
+      coupon,
+      testOrders,
+      socialLinks,
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!mounted) return;
+    void runReadinessChecks();
+  }, [mounted, runReadinessChecks]);
 
   const toggleAutoMonitor = () => {
     setAutoMonitorEnabled((prev) => {
@@ -483,7 +823,59 @@ export function OverviewOpsSuite({
   }, []);
 
   const latestAudit = audits[0] || null;
-  const festival = useMemo(() => getNextFestival(), []);
+  const festival = useMemo(
+    () => (mounted ? getNextFestival() : null),
+    [mounted]
+  );
+
+  // Client-mounted Launch Readiness countdown (Jan 1, 2027) — zero hydration errors
+  const launchCountdown = useMemo(() => {
+    if (!mounted) return null;
+    const diffMs = LAUNCH_TARGET_MS - Date.now();
+    if (diffMs <= 0) {
+      return { launched: true, daysLeft: 0, label: "Launch Day" };
+    }
+    const daysLeft = Math.ceil(diffMs / 86400000);
+    return {
+      launched: false,
+      daysLeft,
+      label: `${daysLeft} ${daysLeft === 1 ? "day" : "days"} left`,
+    };
+  }, [mounted]);
+
+  // Merge Firestore test order check with live orders prop for instant accuracy
+  const effectiveTestOrders = useMemo<ReadinessItem & { foundIds: string[] }>(() => {
+    const merged = Array.from(
+      new Set([...readiness.testOrders.foundIds, ...propTestOrderMatches])
+    );
+    if (merged.length > 0) {
+      return {
+        status: "warn",
+        label: `${merged.length} test order${merged.length > 1 ? "s" : ""} found`,
+        detail: merged.join(", "),
+        foundIds: merged,
+      };
+    }
+    return readiness.testOrders;
+  }, [readiness.testOrders, propTestOrderMatches]);
+
+  const readinessSummary = useMemo(() => {
+    const items: ReadinessItem[] = [
+      readiness.backup,
+      readiness.coupon,
+      effectiveTestOrders,
+      readiness.socialLinks,
+    ];
+    let pass = 0;
+    let attention = 0;
+    for (let i = 0; i < items.length; i++) {
+      if (items[i].status === "pass") pass++;
+      else if (items[i].status === "warn" || items[i].status === "info") {
+        attention++;
+      }
+    }
+    return { pass, total: items.length, attention };
+  }, [readiness.backup, readiness.coupon, effectiveTestOrders, readiness.socialLinks]);
 
   // Live Test Audit (shared by Manual Click & 5-Min Auto Monitor)
   const runLiveAudit = useCallback(
@@ -641,10 +1033,10 @@ export function OverviewOpsSuite({
 
   // Derived traffic, speed, device, peak-hour & funnel metrics
   const analytics = useMemo(() => {
-    const now = Date.now();
-    const oneHourAgo = now - 3600000;
-    const fiveMinAgo = now - 300000;
-    const twentyFourHoursAgo = now - 86400000;
+    const now = mounted ? Date.now() : 0;
+    const oneHourAgo = now ? now - 3600000 : Number.MAX_SAFE_INTEGER;
+    const fiveMinAgo = now ? now - 300000 : Number.MAX_SAFE_INTEGER;
+    const twentyFourHoursAgo = now ? now - 86400000 : Number.MAX_SAFE_INTEGER;
 
     let active5m = 0;
     let visits1h = 0;
@@ -744,10 +1136,13 @@ export function OverviewOpsSuite({
           if (ts >= start && ts <= end) cnt++;
         }
         chartPoints.push({
-          label: new Date(end).toLocaleTimeString("en-IN", {
-            hour: "2-digit",
-            minute: "2-digit",
-          }),
+          label:
+            mounted && end > 0
+              ? new Date(end).toLocaleTimeString("en-IN", {
+                  hour: "2-digit",
+                  minute: "2-digit",
+                })
+              : `--:--`,
           users: cnt,
           speedMs: avgTtfbMs || 0,
         });
@@ -774,7 +1169,7 @@ export function OverviewOpsSuite({
       avgLcpMs,
       chartPoints,
     };
-  }, [audits, liveVisits, vitalsList]);
+  }, [audits, liveVisits, mounted, vitalsList]);
 
   // Stock risk & Pending UTR aging (> 1 hour)
   const opsAlerts = useMemo(() => {
@@ -798,7 +1193,7 @@ export function OverviewOpsSuite({
       ageMin: number;
       waPhone: string;
     }> = [];
-    const now = Date.now();
+    const now = mounted ? Date.now() : 0;
     for (let i = 0; i < orders.length; i++) {
       const o = orders[i];
       const status = String(o.status || o.paymentStatus || "").toLowerCase();
@@ -806,7 +1201,8 @@ export function OverviewOpsSuite({
         status.indexOf("pending") >= 0 || status.indexOf("utr") >= 0;
       if (!isPendingUtr) continue;
       const createdMs = toMillis(o.createdAt ?? o.timestamp ?? o.date);
-      const ageMin = createdMs > 0 ? Math.floor((now - createdMs) / 60000) : 0;
+      const ageMin =
+        now > 0 && createdMs > 0 ? Math.floor((now - createdMs) / 60000) : 0;
       if (ageMin >= 60 || ageMin === 0) {
         agingUtrs.push({
           id: String(o.id || o.orderId || `ORD-${i + 1}`),
@@ -828,7 +1224,7 @@ export function OverviewOpsSuite({
     }
 
     return { outOfStock, lowStock, agingUtrs };
-  }, [orders, products]);
+  }, [mounted, orders, products]);
 
   // Save Quick Store Controls
   const saveControls = useCallback(async (next: StoreControls) => {
@@ -871,7 +1267,7 @@ export function OverviewOpsSuite({
       `Out of Stock Products,${opsAlerts.outOfStock.length}`,
       `Low Stock Products (<=5),${opsAlerts.lowStock.length}`,
       `Pending UTR Alerts,${opsAlerts.agingUtrs.length}`,
-      `Next Festival,${festival.name} (${festival.days} days left)`,
+      `Next Festival,${festival ? `${festival.name} (${festival.days} days left)` : "N/A"}`,
     ];
     const blob = new Blob([lines.join("\n")], {
       type: "text/csv;charset=utf-8;",
@@ -957,54 +1353,249 @@ export function OverviewOpsSuite({
     { label: "Orders", count: orders.length },
   ];
 
+  const renderStatusIcon = (tone: PillTone) => {
+    if (tone === "pass") return <CheckCircle2 className="h-3 w-3 shrink-0" />;
+    if (tone === "warn" || tone === "critical")
+      return <AlertTriangle className="h-3 w-3 shrink-0" />;
+    return <Info className="h-3 w-3 shrink-0" />;
+  };
+
   return (
-    <section className="mt-6 space-y-4">
+    <section className="mt-6 space-y-5 text-[#F8F6FA]">
       {/* Spike / Downtime Alert Banner */}
       {spikeAlert && (
         <div
-          className={`flex items-start justify-between gap-3 rounded-2xl border p-3.5 text-xs ${
+          className={`flex items-start justify-between gap-3 rounded-2xl border p-3.5 text-xs shadow-sm ${
             spikeAlert.severity === "critical"
-              ? "border-red-500/40 bg-red-500/10 text-red-400"
-              : "border-amber-500/40 bg-amber-500/10 text-amber-400"
+              ? "border-red-500/40 bg-red-500/10 text-red-300"
+              : "border-[#F5B731]/40 bg-[#F5B731]/10 text-[#F5B731]"
           }`}
         >
           <div className="flex items-start gap-2.5">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
             <div>
-              <p className="font-semibold">{spikeAlert.title}</p>
-              <p className="mt-0.5 opacity-90">{spikeAlert.detail}</p>
+              <p className="font-semibold tracking-tight">{spikeAlert.title}</p>
+              <p className="mt-0.5 tabular-nums opacity-90">{spikeAlert.detail}</p>
             </div>
           </div>
           <button
             type="button"
             onClick={() => setSpikeAlert(null)}
             aria-label="Dismiss alert"
-            className="rounded-md p-1 hover:bg-black/10"
+            className="rounded-lg border border-transparent p-1 transition hover:border-[#472847] hover:bg-[#101316]/50"
           >
             <X className="h-3.5 w-3.5" />
           </button>
         </div>
       )}
 
-      {/* Row 1: Live Site Health & 5-Min Auto Monitor Strip */}
-      <div className="rounded-2xl border border-[var(--admin-border)] bg-[var(--admin-surface)] p-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+      {/* Launch Readiness (Jan 1, 2027) — Compact, Read-Only Executive Card */}
+      <div className="rounded-2xl border border-[#472847] bg-[#241624] p-4 shadow-[0_10px_28px_rgba(16,19,22,0.34)] sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#472847]/70 pb-3.5">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--admin-border-strong)] bg-[var(--admin-bg)]">
-              <Gauge className="h-5 w-5 text-emerald-400" />
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#472847] bg-[#2E1A2E]">
+              <Rocket className="h-4 w-4 text-[#F5B731]" />
             </div>
             <div>
               <div className="flex flex-wrap items-center gap-2">
-                <h3 className="text-sm font-semibold text-[var(--admin-text)]">
+                <h3 className="text-sm font-semibold tracking-tight text-[#F8F6FA]">
+                  Launch Readiness ({LAUNCH_TARGET_LABEL})
+                </h3>
+                <span
+                  className={`${PILL_BASE} tabular-nums ${
+                    launchCountdown?.launched
+                      ? getPillToneClass("pass")
+                      : getPillToneClass("warn")
+                  }`}
+                >
+                  <Calendar className="h-3 w-3 shrink-0" />
+                  {launchCountdown ? launchCountdown.label : "— days"}
+                </span>
+                {!readiness.loading && (
+                  <span
+                    className={`${PILL_BASE} tabular-nums ${
+                      readinessSummary.attention === 0
+                        ? getPillToneClass("pass")
+                        : getPillToneClass("warn")
+                    }`}
+                  >
+                    {readinessSummary.pass}/{readinessSummary.total} ready
+                  </span>
+                )}
+                <span className={`${PILL_BASE} ${getPillToneClass("muted")}`}>
+                  Read-only
+                </span>
+              </div>
+              <p className="mt-0.5 text-[11px] text-[#C4B8CC] tabular-nums">
+                Pre-launch verification checks via isolated admin session
+                {mounted && readiness.checkedAtMs > 0
+                  ? ` · Checked ${formatAgo(readiness.checkedAtMs)}`
+                  : ""}
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => void runReadinessChecks()}
+            disabled={readiness.loading}
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#472847] bg-[#2E1A2E] px-2.5 py-1.5 text-[11px] font-medium text-[#F8F6FA] transition hover:border-[#C4B8CC]/50 hover:bg-[#101316] disabled:opacity-60"
+          >
+            <RefreshCw
+              className={`h-3 w-3 text-[#C4B8CC] ${
+                readiness.loading ? "animate-spin" : ""
+              }`}
+            />
+            {readiness.loading ? "Checking…" : "Re-check"}
+          </button>
+        </div>
+
+        <div className="mt-3.5 grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-4">
+          {/* 1. Last Backup Status */}
+          <div className="flex flex-col justify-between gap-2 rounded-xl border border-[#472847] bg-[#2E1A2E]/75 p-3">
+            <div className="flex items-start justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#C4B8CC]">
+                <Database className="h-3.5 w-3.5 text-[#F5B731]" />
+                Last Backup
+              </span>
+              <span
+                className={`${PILL_BASE} tabular-nums ${getPillToneClass(
+                  readiness.backup.status
+                )}`}
+              >
+                {renderStatusIcon(readiness.backup.status)}
+                {readiness.backup.label}
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <p className="truncate text-[11px] text-[#C4B8CC] tabular-nums">
+                {readiness.backup.detail}
+              </p>
+              {onOpenBackup ? (
+                <button
+                  type="button"
+                  onClick={onOpenBackup}
+                  className="inline-flex shrink-0 cursor-pointer items-center gap-0.5 text-[10px] font-semibold text-[#F5B731] transition hover:underline"
+                >
+                  Open
+                  <ExternalLink className="h-2.5 w-2.5" />
+                </button>
+              ) : (
+                <span
+                  title="Open Data & Backup from the admin sidebar"
+                  className="shrink-0 rounded border border-[#472847] bg-[#101316]/70 px-1.5 py-0.5 text-[10px] font-medium text-[#C4B8CC]"
+                >
+                  Data &amp; Backup
+                </span>
+              )}
+            </div>
+          </div>
+
+          {/* 2. Promo Coupon Check (FREE99) */}
+          <div className="flex flex-col justify-between gap-2 rounded-xl border border-[#472847] bg-[#2E1A2E]/75 p-3">
+            <div className="flex items-start justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#C4B8CC]">
+                <Tag className="h-3.5 w-3.5 text-[#F5B731]" />
+                Promo Coupon
+              </span>
+              <span
+                className={`${PILL_BASE} ${getPillToneClass(
+                  readiness.coupon.status
+                )}`}
+              >
+                {renderStatusIcon(readiness.coupon.status)}
+                {readiness.coupon.status === "warn"
+                  ? "Active"
+                  : readiness.coupon.label}
+              </span>
+            </div>
+            <p className="text-[11px] text-[#F8F6FA]">
+              {readiness.coupon.status === "warn" ? (
+                <span className="font-medium text-[#F5B731]">
+                  {readiness.coupon.label}
+                </span>
+              ) : (
+                <span className="text-[#C4B8CC] tabular-nums">
+                  {readiness.coupon.detail}
+                </span>
+              )}
+            </p>
+          </div>
+
+          {/* 3. Test Orders Check */}
+          <div className="flex flex-col justify-between gap-2 rounded-xl border border-[#472847] bg-[#2E1A2E]/75 p-3">
+            <div className="flex items-start justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#C4B8CC]">
+                <ShoppingBag className="h-3.5 w-3.5 text-[#F5B731]" />
+                Test Orders
+              </span>
+              <span
+                className={`${PILL_BASE} tabular-nums ${getPillToneClass(
+                  effectiveTestOrders.status
+                )}`}
+              >
+                {renderStatusIcon(effectiveTestOrders.status)}
+                {effectiveTestOrders.label}
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <p className="truncate text-[11px] text-[#C4B8CC] tabular-nums">
+                {effectiveTestOrders.detail}
+              </p>
+              {onOpenOrders && effectiveTestOrders.foundIds.length > 0 && (
+                <button
+                  type="button"
+                  onClick={onOpenOrders}
+                  className="shrink-0 cursor-pointer text-[10px] font-semibold text-[#F5B731] hover:underline"
+                >
+                  Review
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* 4. Social Links Check */}
+          <div className="flex flex-col justify-between gap-2 rounded-xl border border-[#472847] bg-[#2E1A2E]/75 p-3">
+            <div className="flex items-start justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#C4B8CC]">
+                <Share2 className="h-3.5 w-3.5 text-[#10B981]" />
+                Social Links
+              </span>
+              <span
+                className={`${PILL_BASE} tabular-nums ${getPillToneClass(
+                  readiness.socialLinks.status
+                )}`}
+              >
+                {renderStatusIcon(readiness.socialLinks.status)}
+                {readiness.socialLinks.label}
+              </span>
+            </div>
+            <p className="truncate text-[11px] text-[#C4B8CC] tabular-nums">
+              {readiness.socialLinks.detail}
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {/* Row 1: Live Site Health & 5-Min Auto Monitor Strip */}
+      <div className="rounded-2xl border border-[#472847] bg-[#241624] p-4 shadow-[0_10px_28px_rgba(16,19,22,0.3)] sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#472847] bg-[#101316]">
+              <Gauge className="h-5 w-5 text-[#10B981]" />
+            </div>
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="text-sm font-semibold tracking-tight text-[#F8F6FA]">
                   Live Site Health &amp; Auto Monitor
                 </h3>
                 <span
-                  className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                  className={`${PILL_BASE} tabular-nums ${
                     latestAudit && latestAudit.failCount > 0
-                      ? "bg-red-500/15 text-red-400"
+                      ? getPillToneClass("critical")
                       : latestAudit && latestAudit.warnCount > 0
-                        ? "bg-amber-500/15 text-amber-400"
-                        : "bg-emerald-500/15 text-emerald-400"
+                        ? getPillToneClass("warn")
+                        : getPillToneClass("pass")
                   }`}
                 >
                   {latestAudit
@@ -1012,10 +1603,10 @@ export function OverviewOpsSuite({
                     : "Not Tested Yet"}
                 </span>
                 <span
-                  className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${
+                  className={`${PILL_BASE} tabular-nums ${
                     autoMonitorEnabled
-                      ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-400"
-                      : "border-[var(--admin-border)] bg-[var(--admin-bg)] text-[var(--admin-muted)]"
+                      ? getPillToneClass("pass")
+                      : getPillToneClass("muted")
                   }`}
                 >
                   {autoMonitorEnabled
@@ -1023,13 +1614,17 @@ export function OverviewOpsSuite({
                     : "Auto Monitor Paused"}
                 </span>
               </div>
-              <p className="text-xs text-[var(--admin-muted)]">
+              <p className="mt-0.5 text-xs text-[#C4B8CC] tabular-nums">
                 Last tested:{" "}
-                {latestAudit ? formatAgo(latestAudit.createdAtMs) : "Never"}
+                {mounted && latestAudit
+                  ? formatAgo(latestAudit.createdAtMs)
+                  : latestAudit
+                    ? "—"
+                    : "Never"}
                 {latestAudit
-                  ? ` • ${latestAudit.passCount} Pass · ${latestAudit.warnCount} Warn · ${latestAudit.failCount} Fail • Avg ${latestAudit.avgMs} ms`
-                  : " • Click Run Test to check all live pages"}
-                {lastRunMsg ? ` • ${lastRunMsg}` : ""}
+                  ? ` · ${latestAudit.passCount} Pass · ${latestAudit.warnCount} Warn · ${latestAudit.failCount} Fail · Avg ${latestAudit.avgMs} ms`
+                  : " · Click Run Test to check all live pages"}
+                {lastRunMsg ? ` · ${lastRunMsg}` : ""}
               </p>
             </div>
           </div>
@@ -1038,10 +1633,10 @@ export function OverviewOpsSuite({
             <button
               type="button"
               onClick={toggleAutoMonitor}
-              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition ${
+              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium tabular-nums transition ${
                 autoMonitorEnabled
-                  ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-400"
-                  : "border-[var(--admin-border)] bg-[var(--admin-bg)] text-[var(--admin-muted)]"
+                  ? "border-[#10B981]/35 bg-[#10B981]/15 text-[#10B981]"
+                  : "border-[#472847] bg-[#101316] text-[#C4B8CC] hover:text-[#F8F6FA]"
               }`}
             >
               <RefreshCw
@@ -1057,10 +1652,10 @@ export function OverviewOpsSuite({
               type="button"
               onClick={requestBrowserAlerts}
               title="Enable browser spike notifications"
-              className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition ${
+              className={`inline-flex cursor-pointer items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition ${
                 browserAlertReady
-                  ? "border-sky-500/30 bg-sky-500/10 text-sky-400"
-                  : "border-[var(--admin-border)] bg-[var(--admin-bg)] text-[var(--admin-muted)]"
+                  ? "border-[#F5B731]/35 bg-[#F5B731]/15 text-[#F5B731]"
+                  : "border-[#472847] bg-[#101316] text-[#C4B8CC] hover:text-[#F8F6FA]"
               }`}
             >
               {browserAlertReady ? (
@@ -1075,7 +1670,7 @@ export function OverviewOpsSuite({
               type="button"
               onClick={() => void runLiveAudit("overview_quick_audit")}
               disabled={runningTest}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--admin-border-strong)] bg-[var(--admin-accent)] px-3 py-1.5 text-xs font-medium text-[var(--admin-accent-text)] transition hover:opacity-90 disabled:opacity-60"
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#F5B731]/40 bg-[#F5B731] px-3 py-1.5 text-xs font-semibold text-[#101316] transition hover:brightness-105 disabled:opacity-60"
             >
               {runningTest ? (
                 <RefreshCw className="h-3.5 w-3.5 animate-spin" />
@@ -1088,9 +1683,9 @@ export function OverviewOpsSuite({
             <button
               type="button"
               onClick={handleDownloadDailyReport}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--admin-border)] bg-[var(--admin-bg)] px-3 py-1.5 text-xs font-medium text-[var(--admin-text)] transition hover:border-[var(--admin-border-strong)]"
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#472847] bg-[#2E1A2E] px-3 py-1.5 text-xs font-medium text-[#F8F6FA] transition hover:border-[#C4B8CC]/50 hover:bg-[#101316]"
             >
-              <Download className="h-3.5 w-3.5" />
+              <Download className="h-3.5 w-3.5 text-[#C4B8CC]" />
               Daily CSV
             </button>
 
@@ -1098,59 +1693,63 @@ export function OverviewOpsSuite({
               <button
                 type="button"
                 onClick={onOpenLiveTab}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--admin-border)] bg-[var(--admin-bg)] px-3 py-1.5 text-xs font-medium text-[var(--admin-text)] transition hover:border-[var(--admin-border-strong)]"
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#472847] bg-[#2E1A2E] px-3 py-1.5 text-xs font-medium text-[#F8F6FA] transition hover:border-[#C4B8CC]/50 hover:bg-[#101316]"
               >
-                <ExternalLink className="h-3.5 w-3.5" />
+                <ExternalLink className="h-3.5 w-3.5 text-[#C4B8CC]" />
                 Live Site &amp; Health
               </button>
             )}
           </div>
         </div>
 
-        {/* Mini Metrics Row */}
-        <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-          <div className="rounded-xl border border-[var(--admin-border)] bg-[var(--admin-bg)] p-3">
-            <div className="flex items-center gap-1.5 text-[11px] text-[var(--admin-muted)]">
-              <Users className="h-3.5 w-3.5 text-sky-400" />
+        {/* Mini KPI Row */}
+        <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <div className="rounded-xl border border-[#472847] bg-[#101316]/80 p-3">
+            <div className="flex items-center gap-1.5 text-[11px] font-medium text-[#C4B8CC]">
+              <Users className="h-3.5 w-3.5 text-[#F5B731]" />
               Live Users (5m)
             </div>
-            <p className="mt-1 text-lg font-semibold text-[var(--admin-text)]">
-              {analytics.active5m}
+            <p className="mt-1 text-xl font-semibold tracking-tight text-[#F8F6FA] tabular-nums">
+              {analytics.active5m.toLocaleString("en-IN")}
             </p>
           </div>
-          <div className="rounded-xl border border-[var(--admin-border)] bg-[var(--admin-bg)] p-3">
-            <div className="flex items-center gap-1.5 text-[11px] text-[var(--admin-muted)]">
-              <Zap className="h-3.5 w-3.5 text-emerald-400" />
+          <div className="rounded-xl border border-[#472847] bg-[#101316]/80 p-3">
+            <div className="flex items-center gap-1.5 text-[11px] font-medium text-[#C4B8CC]">
+              <Zap className="h-3.5 w-3.5 text-[#10B981]" />
               Real Customer TTFB
             </div>
-            <p className="mt-1 text-lg font-semibold text-[var(--admin-text)]">
-              {analytics.avgTtfbMs > 0 ? `${analytics.avgTtfbMs} ms` : "Pending"}
+            <p className="mt-1 text-xl font-semibold tracking-tight text-[#F8F6FA] tabular-nums">
+              {analytics.avgTtfbMs > 0
+                ? `${analytics.avgTtfbMs.toLocaleString("en-IN")} ms`
+                : "Pending"}
             </p>
           </div>
-          <div className="rounded-xl border border-[var(--admin-border)] bg-[var(--admin-bg)] p-3">
-            <div className="flex items-center gap-1.5 text-[11px] text-[var(--admin-muted)]">
-              <Activity className="h-3.5 w-3.5 text-violet-400" />
+          <div className="rounded-xl border border-[#472847] bg-[#101316]/80 p-3">
+            <div className="flex items-center gap-1.5 text-[11px] font-medium text-[#C4B8CC]">
+              <Activity className="h-3.5 w-3.5 text-[#C4B8CC]" />
               Real Customer LCP
             </div>
-            <p className="mt-1 text-lg font-semibold text-[var(--admin-text)]">
-              {analytics.avgLcpMs > 0 ? `${analytics.avgLcpMs} ms` : "Pending"}
+            <p className="mt-1 text-xl font-semibold tracking-tight text-[#F8F6FA] tabular-nums">
+              {analytics.avgLcpMs > 0
+                ? `${analytics.avgLcpMs.toLocaleString("en-IN")} ms`
+                : "Pending"}
             </p>
           </div>
-          <div className="rounded-xl border border-[var(--admin-border)] bg-[var(--admin-bg)] p-3">
-            <div className="flex items-center gap-1.5 text-[11px] text-[var(--admin-muted)]">
+          <div className="rounded-xl border border-[#472847] bg-[#101316]/80 p-3">
+            <div className="flex items-center gap-1.5 text-[11px] font-medium text-[#C4B8CC]">
               <ShieldAlert
                 className={`h-3.5 w-3.5 ${
-                  liveErrors.length > 0 ? "text-red-400" : "text-emerald-400"
+                  liveErrors.length > 0 ? "text-red-400" : "text-[#10B981]"
                 }`}
               />
               Open Crashes
             </div>
             <p
-              className={`mt-1 text-lg font-semibold ${
-                liveErrors.length > 0 ? "text-red-400" : "text-emerald-400"
+              className={`mt-1 text-xl font-semibold tracking-tight tabular-nums ${
+                liveErrors.length > 0 ? "text-red-300" : "text-[#10B981]"
               }`}
             >
-              {liveErrors.length}
+              {liveErrors.length.toLocaleString("en-IN")}
             </p>
           </div>
         </div>
@@ -1158,32 +1757,32 @@ export function OverviewOpsSuite({
 
       {/* Row 2: Live Users vs Website Speed Dual Graph + Peak Traffic & Device Funnel */}
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
-        <div className="rounded-2xl border border-[var(--admin-border)] bg-[var(--admin-surface)] p-4 xl:col-span-7">
+        <div className="rounded-2xl border border-[#472847] bg-[#241624] p-4 shadow-[0_10px_28px_rgba(16,19,22,0.28)] sm:p-5 xl:col-span-7">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h3 className="text-sm font-semibold text-[var(--admin-text)]">
+              <h3 className="text-sm font-semibold tracking-tight text-[#F8F6FA]">
                 Live Users vs Website Speed (ms)
               </h3>
-              <p className="text-xs text-[var(--admin-muted)]">
+              <p className="text-xs text-[#C4B8CC]">
                 Updates automatically every 5 minutes while admin tab is open
               </p>
             </div>
-            <div className="flex items-center gap-3 text-[11px]">
-              <span className="inline-flex items-center gap-1 text-sky-400">
-                <span className="h-2 w-2 rounded-full bg-sky-400" />
+            <div className="flex flex-wrap items-center gap-2.5 text-[11px]">
+              <span className="inline-flex items-center gap-1.5 text-[#F5B731]">
+                <span className="h-2 w-2 rounded-full bg-[#F5B731]" />
                 Users
               </span>
-              <span className="inline-flex items-center gap-1 text-emerald-400">
-                <span className="h-2 w-2 rounded-full bg-emerald-400" />
+              <span className="inline-flex items-center gap-1.5 text-[#10B981]">
+                <span className="h-2 w-2 rounded-full bg-[#10B981]" />
                 Speed (ms)
               </span>
-              <span className="rounded-full border border-[var(--admin-border)] bg-[var(--admin-bg)] px-2 py-0.5 text-[var(--admin-muted)]">
+              <span className={`${PILL_BASE} ${getPillToneClass("muted")}`}>
                 {chartSvg.statusLabel}
               </span>
             </div>
           </div>
 
-          <div className="mt-3 overflow-x-auto">
+          <div className="mt-3.5 overflow-x-auto rounded-xl border border-[#472847]/70 bg-[#101316]/70 p-2.5">
             <svg
               viewBox={`0 0 ${chartSvg.width} ${chartSvg.height}`}
               className="h-44 w-full min-w-[320px]"
@@ -1198,8 +1797,8 @@ export function OverviewOpsSuite({
                     y1={y}
                     x2={chartSvg.width - 28}
                     y2={y}
-                    stroke="currentColor"
-                    strokeOpacity={0.1}
+                    stroke="#472847"
+                    strokeOpacity={0.7}
                     strokeDasharray="3 3"
                   />
                 );
@@ -1209,7 +1808,7 @@ export function OverviewOpsSuite({
                 <path
                   d={chartSvg.userPath}
                   fill="none"
-                  stroke="#38bdf8"
+                  stroke="#F5B731"
                   strokeWidth={2.5}
                   strokeLinecap="round"
                   strokeLinejoin="round"
@@ -1219,7 +1818,7 @@ export function OverviewOpsSuite({
                 <path
                   d={chartSvg.speedPath}
                   fill="none"
-                  stroke="#34d399"
+                  stroke="#10B981"
                   strokeWidth={2.5}
                   strokeLinecap="round"
                   strokeLinejoin="round"
@@ -1228,65 +1827,65 @@ export function OverviewOpsSuite({
 
               {chartSvg.userCoords.map((c, idx) => (
                 <g key={idx}>
-                  <circle cx={c.x} cy={c.y} r={3.5} fill="#38bdf8" />
+                  <circle cx={c.x} cy={c.y} r={3.5} fill="#F5B731" />
                   <text
                     x={c.x}
                     y={chartSvg.height - 2}
                     textAnchor="middle"
                     fontSize="9"
-                    fill="currentColor"
-                    opacity={0.6}
+                    fill="#C4B8CC"
+                    style={{ fontVariantNumeric: "tabular-nums" }}
                   >
                     {c.label}
                   </text>
                 </g>
               ))}
               {chartSvg.speedCoords.map((c, idx) => (
-                <circle key={idx} cx={c.x} cy={c.y} r={3} fill="#34d399" />
+                <circle key={idx} cx={c.x} cy={c.y} r={3} fill="#10B981" />
               ))}
             </svg>
           </div>
 
-          <div className="mt-1 flex items-center justify-between text-[11px] text-[var(--admin-muted)]">
-            <span>Max Users Scale: {chartSvg.maxUsers}</span>
-            <span>Max Speed Scale: {chartSvg.maxMs} ms</span>
+          <div className="mt-2 flex items-center justify-between text-[11px] text-[#C4B8CC] tabular-nums">
+            <span>Max Users Scale: {chartSvg.maxUsers.toLocaleString("en-IN")}</span>
+            <span>Max Speed Scale: {chartSvg.maxMs.toLocaleString("en-IN")} ms</span>
           </div>
         </div>
 
         <div className="space-y-4 xl:col-span-5">
-          <div className="rounded-2xl border border-[var(--admin-border)] bg-[var(--admin-surface)] p-4">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-[var(--admin-text)]">
+          <div className="rounded-2xl border border-[#472847] bg-[#241624] p-4 shadow-[0_10px_28px_rgba(16,19,22,0.28)] sm:p-5">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold tracking-tight text-[#F8F6FA]">
                 24h Peak Traffic Heatmap
               </h3>
-              <span className="text-[11px] text-[var(--admin-muted)]">
-                Peak: {String(analytics.peakHour).padStart(2, "0")}:00
+              <span className={`${PILL_BASE} tabular-nums ${getPillToneClass("info")}`}>
+                Peak {String(analytics.peakHour).padStart(2, "0")}:00
               </span>
             </div>
-            <div className="mt-3 flex h-16 items-end gap-1">
+            <div className="mt-3.5 flex h-16 items-end gap-1 rounded-xl border border-[#472847]/70 bg-[#101316]/65 p-2">
               {analytics.hourlyCounts.map((cnt, hr) => {
                 const hPct = Math.max(
-                  8,
+                  10,
                   Math.round((cnt / analytics.maxHourVal) * 100)
                 );
                 const isPeak = cnt > 0 && hr === analytics.peakHour;
                 return (
                   <div
                     key={hr}
-                    title={`${hr}:00 — ${cnt} visits`}
+                    title={`${String(hr).padStart(2, "0")}:00 — ${cnt} visits`}
                     className={`flex-1 rounded-t-sm transition ${
                       isPeak
-                        ? "bg-sky-400"
+                        ? "bg-[#F5B731]"
                         : cnt > 0
-                          ? "bg-sky-400/50"
-                          : "bg-[var(--admin-border)]"
+                          ? "bg-[#10B981]/65"
+                          : "bg-[#472847]/60"
                     }`}
-                    style={{ height: `${cnt > 0 ? hPct : 10}%` }}
+                    style={{ height: `${cnt > 0 ? hPct : 12}%` }}
                   />
                 );
               })}
             </div>
-            <div className="mt-1 flex justify-between text-[10px] text-[var(--admin-muted)]">
+            <div className="mt-1.5 flex justify-between text-[10px] text-[#C4B8CC] tabular-nums">
               <span>00h</span>
               <span>06h</span>
               <span>12h</span>
@@ -1295,29 +1894,29 @@ export function OverviewOpsSuite({
             </div>
           </div>
 
-          <div className="rounded-2xl border border-[var(--admin-border)] bg-[var(--admin-surface)] p-4">
-            <div className="flex items-center justify-between text-xs">
-              <span className="inline-flex items-center gap-1.5 font-medium text-[var(--admin-text)]">
-                <Smartphone className="h-3.5 w-3.5 text-sky-400" />
+          <div className="rounded-2xl border border-[#472847] bg-[#241624] p-4 shadow-[0_10px_28px_rgba(16,19,22,0.28)] sm:p-5">
+            <div className="flex items-center justify-between text-xs tabular-nums">
+              <span className="inline-flex items-center gap-1.5 font-medium text-[#F8F6FA]">
+                <Smartphone className="h-3.5 w-3.5 text-[#F5B731]" />
                 Mobile {analytics.mobilePct}%
               </span>
-              <span className="inline-flex items-center gap-1.5 font-medium text-[var(--admin-text)]">
-                <Monitor className="h-3.5 w-3.5 text-emerald-400" />
+              <span className="inline-flex items-center gap-1.5 font-medium text-[#F8F6FA]">
+                <Monitor className="h-3.5 w-3.5 text-[#10B981]" />
                 Desktop {analytics.desktopPct}%
               </span>
             </div>
-            <div className="mt-2 flex h-2 overflow-hidden rounded-full bg-[var(--admin-bg)]">
+            <div className="mt-2.5 flex h-2 overflow-hidden rounded-full border border-[#472847] bg-[#101316]">
               <div
-                className="bg-sky-400 transition-all"
+                className="bg-[#F5B731] transition-all"
                 style={{ width: `${analytics.mobilePct}%` }}
               />
               <div
-                className="bg-emerald-400 transition-all"
+                className="bg-[#10B981] transition-all"
                 style={{ width: `${analytics.desktopPct}%` }}
               />
             </div>
 
-            <div className="mt-3 grid grid-cols-4 gap-1.5 text-center">
+            <div className="mt-3.5 grid grid-cols-4 gap-2 text-center">
               {funnelSteps.map((st) => {
                 const pct = Math.min(
                   100,
@@ -1326,15 +1925,17 @@ export function OverviewOpsSuite({
                 return (
                   <div
                     key={st.label}
-                    className="rounded-lg border border-[var(--admin-border)] bg-[var(--admin-bg)] px-1 py-2"
+                    className="rounded-xl border border-[#472847] bg-[#101316]/80 px-1.5 py-2"
                   >
-                    <p className="text-[10px] text-[var(--admin-muted)]">
+                    <p className="text-[10px] font-medium text-[#C4B8CC]">
                       {st.label}
                     </p>
-                    <p className="text-sm font-semibold text-[var(--admin-text)]">
-                      {st.count}
+                    <p className="mt-0.5 text-sm font-semibold text-[#F8F6FA] tabular-nums">
+                      {st.count.toLocaleString("en-IN")}
                     </p>
-                    <p className="text-[9px] text-emerald-400">{pct}%</p>
+                    <p className="text-[10px] font-medium text-[#10B981] tabular-nums">
+                      {pct}%
+                    </p>
                   </div>
                 );
               })}
@@ -1345,22 +1946,22 @@ export function OverviewOpsSuite({
 
       {/* Row 3: Quick Store Controls + Festival Countdown & Stock Risk + Pending UTR Aging */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        <div className="rounded-2xl border border-[var(--admin-border)] bg-[var(--admin-surface)] p-4">
-          <div className="flex items-center justify-between">
-            <h3 className="inline-flex items-center gap-1.5 text-sm font-semibold text-[var(--admin-text)]">
-              <Wrench className="h-4 w-4 text-[var(--admin-muted)]" />
+        <div className="rounded-2xl border border-[#472847] bg-[#241624] p-4 shadow-[0_10px_28px_rgba(16,19,22,0.28)] sm:p-5">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="inline-flex items-center gap-1.5 text-sm font-semibold tracking-tight text-[#F8F6FA]">
+              <Wrench className="h-4 w-4 text-[#C4B8CC]" />
               Quick Store Controls
             </h3>
             {controlsSavedMsg && (
-              <span className="text-[11px] text-emerald-400">
+              <span className={`${PILL_BASE} ${getPillToneClass(controlsSavedMsg === "Save failed" ? "critical" : "pass")}`}>
                 {controlsSavedMsg}
               </span>
             )}
           </div>
 
-          <div className="mt-3 space-y-2.5">
-            <label className="flex cursor-pointer items-center justify-between rounded-xl border border-[var(--admin-border)] bg-[var(--admin-bg)] px-3 py-2 text-xs">
-              <span className="text-[var(--admin-text)]">
+          <div className="mt-3.5 space-y-2.5">
+            <label className="flex cursor-pointer items-center justify-between rounded-xl border border-[#472847] bg-[#2E1A2E]/75 px-3 py-2.5 text-xs transition hover:border-[#C4B8CC]/40">
+              <span className="font-medium text-[#F8F6FA]">
                 Maintenance / Coming Soon
               </span>
               <input
@@ -1369,12 +1970,12 @@ export function OverviewOpsSuite({
                 onChange={(e) =>
                   saveControls({ ...controls, maintenanceMode: e.target.checked })
                 }
-                className="h-4 w-4 accent-amber-500"
+                className="h-4 w-4 cursor-pointer accent-[#F5B731]"
               />
             </label>
 
-            <label className="flex cursor-pointer items-center justify-between rounded-xl border border-[var(--admin-border)] bg-[var(--admin-bg)] px-3 py-2 text-xs">
-              <span className="text-[var(--admin-text)]">
+            <label className="flex cursor-pointer items-center justify-between rounded-xl border border-[#472847] bg-[#2E1A2E]/75 px-3 py-2.5 text-xs transition hover:border-[#C4B8CC]/40">
+              <span className="font-medium text-[#F8F6FA]">
                 Cash on Delivery (COD)
               </span>
               <input
@@ -1383,14 +1984,14 @@ export function OverviewOpsSuite({
                 onChange={(e) =>
                   saveControls({ ...controls, codEnabled: e.target.checked })
                 }
-                className="h-4 w-4 accent-emerald-500"
+                className="h-4 w-4 cursor-pointer accent-[#10B981]"
               />
             </label>
 
-            <div className="rounded-xl border border-[var(--admin-border)] bg-[var(--admin-bg)] p-2.5">
-              <div className="mb-1.5 flex items-center justify-between text-[11px]">
-                <span className="inline-flex items-center gap-1 text-[var(--admin-muted)]">
-                  <Megaphone className="h-3 w-3" />
+            <div className="rounded-xl border border-[#472847] bg-[#2E1A2E]/75 p-3">
+              <div className="mb-2 flex items-center justify-between text-[11px]">
+                <span className="inline-flex items-center gap-1.5 font-medium text-[#C4B8CC]">
+                  <Megaphone className="h-3.5 w-3.5 text-[#F5B731]" />
                   Announcement Banner
                 </span>
                 <input
@@ -1402,7 +2003,7 @@ export function OverviewOpsSuite({
                       announcementEnabled: e.target.checked,
                     })
                   }
-                  className="h-3.5 w-3.5 accent-emerald-500"
+                  className="h-3.5 w-3.5 cursor-pointer accent-[#10B981]"
                 />
               </div>
               <div className="flex gap-1.5">
@@ -1415,83 +2016,93 @@ export function OverviewOpsSuite({
                       announcementText: e.target.value,
                     })
                   }
-                  className="min-w-0 flex-1 rounded-lg border border-[var(--admin-border)] bg-[var(--admin-surface)] px-2 py-1 text-xs text-[var(--admin-text)] outline-none"
+                  style={{
+                    backgroundColor: "#101316",
+                    color: "#F8F6FA",
+                    borderColor: "#472847",
+                  }}
+                  className="min-w-0 flex-1 rounded-lg border px-2.5 py-1.5 text-xs outline-none transition focus:border-[#F5B731]"
                 />
                 <button
                   type="button"
                   disabled={savingControls}
                   onClick={() => saveControls(controls)}
-                  className="inline-flex items-center gap-1 rounded-lg border border-[var(--admin-border-strong)] bg-[var(--admin-surface)] px-2.5 py-1 text-xs font-medium text-[var(--admin-text)] hover:opacity-90"
+                  aria-label="Save announcement banner"
+                  className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[#472847] bg-[#101316] px-2.5 py-1.5 text-xs font-medium text-[#F8F6FA] transition hover:border-[#F5B731]/50 hover:text-[#F5B731] disabled:opacity-60"
                 >
-                  <Save className="h-3 w-3" />
+                  <Save className="h-3.5 w-3.5" />
                 </button>
               </div>
             </div>
           </div>
         </div>
 
-        <div className="rounded-2xl border border-[var(--admin-border)] bg-[var(--admin-surface)] p-4">
-          <div className="flex items-center justify-between">
-            <h3 className="inline-flex items-center gap-1.5 text-sm font-semibold text-[var(--admin-text)]">
-              <Timer className="h-4 w-4 text-sky-400" />
+        <div className="rounded-2xl border border-[#472847] bg-[#241624] p-4 shadow-[0_10px_28px_rgba(16,19,22,0.28)] sm:p-5">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="inline-flex items-center gap-1.5 text-sm font-semibold tracking-tight text-[#F8F6FA]">
+              <Timer className="h-4 w-4 text-[#F5B731]" />
               Festival Countdown &amp; Stock
             </h3>
             {onOpenProducts && (
               <button
                 type="button"
                 onClick={onOpenProducts}
-                className="text-[11px] text-sky-400 hover:underline"
+                className="cursor-pointer text-[11px] font-medium text-[#F5B731] hover:underline"
               >
                 Manage
               </button>
             )}
           </div>
 
-          <div className="mt-3 rounded-xl border border-[var(--admin-border)] bg-[var(--admin-bg)] p-3">
-            <p className="text-[11px] text-[var(--admin-muted)]">
+          <div className="mt-3.5 rounded-xl border border-[#472847] bg-[#101316]/80 p-3">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#C4B8CC]">
               Next Major Festival
             </p>
-            <div className="mt-0.5 flex items-baseline justify-between">
-              <span className="text-base font-semibold text-[var(--admin-text)]">
-                {festival.name}
+            <div className="mt-1 flex items-baseline justify-between gap-2">
+              <span className="text-base font-semibold tracking-tight text-[#F8F6FA]">
+                {festival ? festival.name : "—"}
               </span>
-              <span className="text-sm font-semibold text-emerald-400">
-                {festival.days} days
+              <span className={`${PILL_BASE} tabular-nums ${getPillToneClass("pass")}`}>
+                {festival ? `${festival.days} days` : "—"}
               </span>
             </div>
-            <p className="text-[10px] text-[var(--admin-muted)]">
-              {festival.dateLabel}
+            <p className="mt-0.5 text-[11px] text-[#C4B8CC] tabular-nums">
+              {festival ? festival.dateLabel : "Calculating date…"}
             </p>
           </div>
 
-          <div className="mt-2.5 space-y-1.5">
+          <div className="mt-3 space-y-1.5">
             {opsAlerts.outOfStock.length === 0 &&
             opsAlerts.lowStock.length === 0 ? (
-              <p className="inline-flex items-center gap-1.5 text-xs text-emerald-400">
-                <CheckCircle2 className="h-3.5 w-3.5" />
-                Inventory looks healthy across active products
-              </p>
+              <div className="rounded-xl border border-[#10B981]/25 bg-[#10B981]/10 px-3 py-2 text-xs text-[#10B981]">
+                <span className="inline-flex items-center gap-1.5 font-medium">
+                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                  Inventory looks healthy across active products
+                </span>
+              </div>
             ) : (
               <>
                 {opsAlerts.outOfStock.slice(0, 3).map((item) => (
                   <div
                     key={item.name}
-                    className="flex items-center justify-between rounded-lg bg-red-500/10 px-2.5 py-1.5 text-xs text-red-400"
+                    className="flex items-center justify-between gap-2 rounded-lg border border-red-500/30 bg-red-500/10 px-2.5 py-1.5 text-xs text-red-300"
                   >
                     <span className="truncate">{item.name}</span>
-                    <span className="ml-2 font-medium">OUT</span>
+                    <span className={`${PILL_BASE} ${getPillToneClass("critical")}`}>
+                      OUT
+                    </span>
                   </div>
                 ))}
                 {opsAlerts.lowStock.slice(0, 3).map((item) => (
                   <div
                     key={item.name}
-                    className="flex items-center justify-between rounded-lg bg-amber-500/10 px-2.5 py-1.5 text-xs text-amber-400"
+                    className="flex items-center justify-between gap-2 rounded-lg border border-[#F5B731]/25 bg-[#F5B731]/10 px-2.5 py-1.5 text-xs text-[#F5B731]"
                   >
-                    <span className="inline-flex min-w-0 items-center gap-1 truncate">
+                    <span className="inline-flex min-w-0 items-center gap-1.5 truncate">
                       <Package className="h-3 w-3 shrink-0" />
-                      {item.name}
+                      <span className="truncate">{item.name}</span>
                     </span>
-                    <span className="ml-2 shrink-0 font-medium">
+                    <span className="ml-2 shrink-0 font-semibold tabular-nums">
                       {item.stock} left
                     </span>
                   </div>
@@ -1501,28 +2112,28 @@ export function OverviewOpsSuite({
           </div>
         </div>
 
-        <div className="rounded-2xl border border-[var(--admin-border)] bg-[var(--admin-surface)] p-4">
-          <div className="flex items-center justify-between">
-            <h3 className="inline-flex items-center gap-1.5 text-sm font-semibold text-[var(--admin-text)]">
-              <Clock className="h-4 w-4 text-amber-400" />
+        <div className="rounded-2xl border border-[#472847] bg-[#241624] p-4 shadow-[0_10px_28px_rgba(16,19,22,0.28)] sm:p-5">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="inline-flex items-center gap-1.5 text-sm font-semibold tracking-tight text-[#F8F6FA]">
+              <Clock className="h-4 w-4 text-[#F5B731]" />
               Pending UTR Aging Alerts
             </h3>
             {onOpenOrders && (
               <button
                 type="button"
                 onClick={onOpenOrders}
-                className="text-[11px] text-sky-400 hover:underline"
+                className="cursor-pointer text-[11px] font-medium text-[#F5B731] hover:underline"
               >
                 All Orders
               </button>
             )}
           </div>
 
-          <div className="mt-3 space-y-2">
+          <div className="mt-3.5 space-y-2">
             {opsAlerts.agingUtrs.length === 0 ? (
-              <div className="rounded-xl border border-[var(--admin-border)] bg-[var(--admin-bg)] p-3 text-xs text-emerald-400">
-                <span className="inline-flex items-center gap-1.5">
-                  <CheckCircle2 className="h-4 w-4" />
+              <div className="rounded-xl border border-[#10B981]/25 bg-[#10B981]/10 p-3 text-xs text-[#10B981]">
+                <span className="inline-flex items-center gap-1.5 font-medium">
+                  <CheckCircle2 className="h-4 w-4 shrink-0" />
                   Zero delayed UTR verifications right now
                 </span>
               </div>
@@ -1530,13 +2141,13 @@ export function OverviewOpsSuite({
               opsAlerts.agingUtrs.slice(0, 3).map((u) => (
                 <div
                   key={u.id}
-                  className="flex items-center justify-between gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 p-2.5 text-xs"
+                  className="flex items-center justify-between gap-2 rounded-xl border border-[#F5B731]/30 bg-[#F5B731]/10 p-2.5 text-xs"
                 >
                   <div className="min-w-0">
-                    <p className="truncate font-medium text-[var(--admin-text)]">
-                      {u.customerName} • ₹{u.amount}
+                    <p className="truncate font-medium text-[#F8F6FA] tabular-nums">
+                      {u.customerName} · ₹{Math.round(u.amount).toLocaleString("en-IN")}
                     </p>
-                    <p className="text-[10px] text-amber-400">
+                    <p className="mt-0.5 text-[10px] text-[#F5B731] tabular-nums">
                       <AlertTriangle className="mr-1 inline h-3 w-3" />
                       Pending{" "}
                       {u.ageMin >= 60 ? `${Math.floor(u.ageMin / 60)}h+` : "now"}
@@ -1545,11 +2156,11 @@ export function OverviewOpsSuite({
                   {u.waPhone && (
                     <a
                       href={`https://wa.me/${u.waPhone}?text=${encodeURIComponent(
-                        `Hi ${u.customerName}, thank you for ordering from LENKA STORES (₹${u.amount}). We are verifying your UTR payment — please share the screenshot if needed.`
+                        `Hi ${u.customerName}, thank you for ordering from LENKA STORES (₹${Math.round(u.amount).toLocaleString("en-IN")}). We are verifying your UTR payment — please share the screenshot if needed.`
                       )}`}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-emerald-500 px-2 py-1 text-[11px] font-medium text-white hover:opacity-90"
+                      className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#10B981] px-2.5 py-1 text-[11px] font-semibold text-[#101316] transition hover:brightness-105"
                     >
                       <MessageCircle className="h-3 w-3" />
                       WA
@@ -1563,9 +2174,9 @@ export function OverviewOpsSuite({
               href="/cart"
               target="_blank"
               rel="noreferrer"
-              className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-xl border border-[var(--admin-border)] bg-[var(--admin-bg)] px-3 py-2 text-xs font-medium text-[var(--admin-text)] transition hover:border-[var(--admin-border-strong)]"
+              className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-xl border border-[#472847] bg-[#2E1A2E] px-3 py-2 text-xs font-medium text-[#F8F6FA] transition hover:border-[#C4B8CC]/50 hover:bg-[#101316]"
             >
-              <ExternalLink className="h-3.5 w-3.5" />
+              <ExternalLink className="h-3.5 w-3.5 text-[#C4B8CC]" />
               Test Live Checkout Flow
             </a>
           </div>
