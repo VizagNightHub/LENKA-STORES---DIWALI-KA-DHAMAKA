@@ -309,11 +309,14 @@ export const CategoryGrid = () => {
 
         {/* Transparent Outlined Department Pills with Outer Symbols */}
         {departments.length > 0 && (
-          <div className="flex items-center gap-2 overflow-x-auto border-b border-[#2E1A2E] pb-3.5 no-scrollbar">
+          <div
+            className="flex snap-x snap-proximity items-center gap-2 overflow-x-auto scroll-smooth overscroll-x-contain border-b border-[#2E1A2E] pb-3.5 touch-pan-x no-scrollbar [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
+            style={{ WebkitOverflowScrolling: "touch" }}
+          >
             <button
               type="button"
               onClick={() => setActiveTab("all")}
-              className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-bold backdrop-blur-md transition sm:text-sm ${
+              className={`inline-flex shrink-0 snap-start cursor-pointer items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-bold backdrop-blur-md transition sm:text-sm ${
                 activeTab === "all"
                   ? "border-[#C4B8CC] bg-[#2B0B3D]/80 text-[#F8F6FA] shadow-[0_0_16px_rgba(43,11,61,0.55)]"
                   : "border-[#472847] bg-transparent text-[#D8CEE0] hover:border-[#C4B8CC] hover:text-[#F8F6FA]"
@@ -328,7 +331,7 @@ export const CategoryGrid = () => {
                 key={dept.slug}
                 type="button"
                 onClick={() => setActiveTab(dept.slug)}
-                className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-bold backdrop-blur-md transition sm:text-sm ${
+                className={`inline-flex shrink-0 snap-start cursor-pointer items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-bold backdrop-blur-md transition sm:text-sm ${
                   activeTab === dept.slug
                     ? "border-[#C4B8CC] bg-[#2B0B3D]/80 text-[#F8F6FA] shadow-[0_0_16px_rgba(43,11,61,0.55)]"
                     : "border-[#472847] bg-transparent text-[#D8CEE0] hover:border-[#C4B8CC] hover:text-[#F8F6FA]"

@@ -203,8 +203,11 @@ export const ProductShelf3D = () => {
             </div>
           ) : (
             <div
-              className="flex gap-4 overflow-x-auto pb-4 pt-2 sm:gap-6"
-              style={{ perspective: "1200px" }}
+              className="flex snap-x snap-proximity gap-4 overflow-x-auto scroll-smooth overscroll-x-contain pb-4 pt-2 touch-pan-x sm:gap-6 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
+              style={{
+                perspective: "1200px",
+                WebkitOverflowScrolling: "touch",
+              }}
             >
               {books.map((book, idx) => {
                 const cover = book.images?.[0] || "/images/new-launch.png";
@@ -216,7 +219,7 @@ export const ProductShelf3D = () => {
                     onClick={() => openBook(book)}
                     whileHover={{ y: -8, rotateY: -10, scale: 1.02 }}
                     whileTap={{ scale: 0.97 }}
-                    className="group relative flex w-36 shrink-0 cursor-pointer flex-col overflow-hidden rounded-r-2xl rounded-l-sm border border-[#472847] bg-[#101316] text-left shadow-[8px_12px_24px_rgba(16,19,22,0.55)] transition-shadow hover:shadow-[12px_18px_32px_rgba(43,11,61,0.55)] sm:w-44"
+                    className="group relative flex w-36 shrink-0 snap-start cursor-pointer flex-col overflow-hidden rounded-r-2xl rounded-l-sm border border-[#472847] bg-[#101316] text-left shadow-[8px_12px_24px_rgba(16,19,22,0.55)] transition-shadow hover:shadow-[12px_18px_32px_rgba(43,11,61,0.55)] sm:w-44"
                     style={{ transformStyle: "preserve-3d" }}
                   >
                     <span className="pointer-events-none absolute inset-y-0 left-0 z-10 w-2.5 bg-gradient-to-r from-black/45 via-white/10 to-transparent" />
@@ -343,14 +346,17 @@ export const ProductShelf3D = () => {
                 </div>
 
                 <div className="mt-3 flex items-center justify-between gap-2">
-                  <div className="flex gap-1.5 overflow-x-auto">
+                  <div
+                    className="flex snap-x snap-proximity gap-1.5 overflow-x-auto scroll-smooth overscroll-x-contain touch-pan-x [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
+                    style={{ WebkitOverflowScrolling: "touch" }}
+                  >
                     {activeImages.map((img, i) => (
                       <button
                         key={i}
                         type="button"
                         aria-label={`Select page ${i + 1}`}
                         onClick={() => setPageIdx(i)}
-                        className={`h-11 w-11 shrink-0 cursor-pointer overflow-hidden rounded-lg border-2 bg-[#101316] p-0.5 transition ${
+                        className={`h-11 w-11 shrink-0 snap-start cursor-pointer overflow-hidden rounded-lg border-2 bg-[#101316] p-0.5 transition ${
                           i === pageIdx
                             ? "border-[#C4B8CC]"
                             : "border-[#472847] opacity-60 hover:opacity-100"
