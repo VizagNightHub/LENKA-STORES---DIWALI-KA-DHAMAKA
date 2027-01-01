@@ -20,6 +20,11 @@ import { recordRecentlyViewed } from "@/components/product/RecentlyViewedStrip";
 import { ShareProductButton } from "@/components/product/ShareProductButton";
 import { LenkaLogo } from "@/components/ui/LenkaLogo";
 import { db } from "@/lib/firebase";
+import {
+  FIREWORKS_BOOKING_ENABLED,
+  FIREWORKS_UNAVAILABLE_MESSAGE,
+  FIREWORKS_UNAVAILABLE_TITLE,
+} from "@/lib/storeGuards";
 
 interface ComboItem {
   id: string;
@@ -37,11 +42,16 @@ interface ComboItem {
 export default function DiwaliKaDhamakaPage() {
   const { addItem, openDrawer } = useCart();
   const [liveProducts, setLiveProducts] = useState<ComboItem[]>([]);
-  const [categoryActive, setCategoryActive] = useState(true);
+  const [categoryActive, setCategoryActive] = useState(FIREWORKS_BOOKING_ENABLED);
   const [search, setSearch] = useState("");
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
+    if (!FIREWORKS_BOOKING_ENABLED) {
+      setCategoryActive(false);
+      return;
+    }
+
     const unsubCat = onSnapshot(
       doc(db, "stats", "categories"),
       (snap) => {
@@ -94,16 +104,21 @@ export default function DiwaliKaDhamakaPage() {
     `${c.name} ${c.tagline}`.toLowerCase().includes(search.trim().toLowerCase())
   );
 
-  if (!categoryActive) {
+  if (!FIREWORKS_BOOKING_ENABLED || !categoryActive) {
     return (
-      <main className="flex min-h-screen flex-col items-center justify-center bg-[#101316] px-4 text-center text-[#F8F6FA]">
+      <main className="flex min-h-screen flex-col items-center justify-center bg-[#101316] px-4 pb-24 text-center text-[#F8F6FA]">
         <div className="max-w-md rounded-3xl border-2 border-[#472847] bg-[#2E1A2E] p-8 shadow-xl">
-          <h1 className="text-xl font-bold text-[#F8F6FA]">
-            Diwali Ka Dhamaka is currently unavailable
+          <div className="mb-4 flex justify-center">
+            <LenkaLogo compact />
+          </div>
+          <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-amber-300">
+            Diwali Ka Dhamaka
+          </p>
+          <h1 className="mt-2 text-xl font-bold text-[#F8F6FA]">
+            {FIREWORKS_UNAVAILABLE_TITLE}
           </h1>
-          <p className="mt-2 text-sm text-[#C4B8CC]">
-            This seasonal collection is paused right now. Explore our active
-            collections in the shop.
+          <p className="mt-2 text-sm leading-relaxed text-[#C4B8CC]">
+            {FIREWORKS_UNAVAILABLE_MESSAGE}
           </p>
           <div className="mt-6 flex flex-wrap justify-center gap-3">
             <Link

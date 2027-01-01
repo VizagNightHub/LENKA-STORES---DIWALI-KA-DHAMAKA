@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { FIREWORKS_BOOKING_ENABLED } from "@/lib/storeGuards";
 
 export const SiteFooter = () => {
   return (
@@ -6,7 +7,7 @@ export const SiteFooter = () => {
       <div className="mx-auto flex max-w-7xl flex-col justify-between gap-8 md:flex-row md:items-center">
         <div>
           <p className="text-base font-semibold tracking-tight text-white">
-            LENKA STORE — Diwali Ka Dhamaka
+            LENKA STORES
           </p>
           <p className="mt-1 text-xs text-[#E1E0CC]/55">
             A Lenka Ventures initiative • Hyderabad &amp; Visakhapatnam
@@ -14,9 +15,11 @@ export const SiteFooter = () => {
         </div>
 
         <nav className="flex flex-wrap items-center gap-5 text-xs font-medium">
-          <Link href="/diwali-ka-dhamaka" className="hover:text-[#FFD54A]">
-            Diwali Dhamaka
-          </Link>
+          {FIREWORKS_BOOKING_ENABLED && (
+            <Link href="/diwali-ka-dhamaka" className="hover:text-[#FFD54A]">
+              Diwali Dhamaka
+            </Link>
+          )}
           <Link href="/fashion-wear" className="hover:text-[#FFD54A]">
             Fashion Wear
           </Link>

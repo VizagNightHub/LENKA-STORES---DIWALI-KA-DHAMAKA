@@ -24,19 +24,17 @@ export const metadata: Metadata = {
     template: "%s | LENKA STORES",
   },
   description:
-    "Shop LENKA STORES by Lenka Ventures (Lenka Vardhan Sai) — heavyweight streetwear, fashion wear, ANC electronics, new launches & Diwali combos across AP, Telangana & India.",
+    "Shop LENKA STORES by Lenka Ventures (Lenka Vardhan Sai) — heavyweight streetwear, fashion wear, ANC electronics & new launches across AP, Telangana & India.",
   keywords: [
     "LENKA STORES",
     "Lenka Store",
     "Lenka",
     "Lenka Ventures",
     "Lenka Vardhan Sai",
-    "Diwali Ka Dhamaka",
     "Lenka Fashion Wear",
     "Lenka Electronics",
     "heavyweight streetwear India",
     "ANC audio gear",
-    "Diwali firecracker combos AP Telangana",
     "Hyderabad online store",
     "Visakhapatnam online store",
   ],
@@ -67,7 +65,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: "LENKA STORES",
     description:
-      "Shop heavyweight streetwear, ANC electronics, new launches & Diwali combos from LENKA STORES by Lenka Vardhan Sai.",
+      "Shop heavyweight streetwear, fashion wear, ANC electronics & new launches from LENKA STORES by Lenka Vardhan Sai.",
     url: SITE_URL,
     siteName: "LENKA STORES",
     locale: "en_IN",
@@ -85,7 +83,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: "LENKA STORES",
     description:
-      "Heavyweight streetwear, ANC electronics, new launches & Diwali combos by Lenka Vardhan Sai.",
+      "Heavyweight streetwear, fashion wear, ANC electronics & new launches by Lenka Vardhan Sai.",
     images: ["/images/logo.png"],
   },
 };
@@ -109,7 +107,7 @@ export default function RootLayout({
           "Lenka Vardhan Sai Store",
         ],
         description:
-          "Official storefront by Lenka Ventures and Lenka Vardhan Sai for heavyweight streetwear, fashion wear, ANC electronics, new launches, and Diwali Ka Dhamaka combos.",
+          "Official storefront by Lenka Ventures and Lenka Vardhan Sai for heavyweight streetwear, fashion wear, ANC electronics, and new launches.",
         url: SITE_URL,
         logo: `${SITE_URL}/images/logo.png`,
         image: `${SITE_URL}/images/logo.png`,

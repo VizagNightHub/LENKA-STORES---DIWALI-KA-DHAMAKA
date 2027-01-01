@@ -89,7 +89,7 @@ const TEMPLATE_LABELS: Record<TemplateEvent, string> = {
   IN_TRANSIT: "On the Way + Delivery Reminder",
   DELIVERED: "Order Delivered",
   APPEAL_UNDER_PROCESS: "RTO Appeal Under Process",
-  REFUND_PENDING: "Appeal Approved (3 Working Days)",
+  REFUND_PENDING: "Appeal Approved (3–5 Business Days)",
   REFUNDED: "Refund Processed (With UTR)",
   CUSTOM_REPLY: "Custom Email",
 };
@@ -1160,7 +1160,7 @@ export function MailCenter({ orders = [] }: { orders?: MailOrderLike[] }) {
                 }}
               >
                 <div style={{ color: "var(--admin-muted)" }}>
-                  Approved (3 Working Days)
+                  Approved (3–5 Business Days)
                 </div>
                 <div className="text-lg font-bold mt-0.5 text-[#D97706]">
                   {rtoBatch.groups.REFUND_PENDING.length}
@@ -1201,12 +1201,12 @@ export function MailCenter({ orders = [] }: { orders?: MailOrderLike[] }) {
               }}
             >
               <div>
-                • <strong>Appeal Under Process:</strong> Confirms review and 3
-                working days credit timeline upon approval.
+                • <strong>Appeal Under Process:</strong> Confirms review and 3–5
+                business days credit timeline upon approval.
               </div>
               <div>
                 • <strong>Approved (REFUND_PENDING):</strong> Exact refund amount
-                &amp; <strong>3 working days</strong> credit timeline.
+                &amp; <strong>3–5 business days</strong> credit timeline.
               </div>
               <div>
                 • <strong>Refunded:</strong> Transfer confirmed with exact amount,{" "}

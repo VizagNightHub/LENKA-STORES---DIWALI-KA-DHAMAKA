@@ -6,6 +6,10 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { AnimatedSearchInput } from "@/components/ui/AnimatedSearchInput";
 import { db } from "@/lib/firebase";
+import {
+  FIREWORKS_BOOKING_ENABLED,
+  isFireworksProduct,
+} from "@/lib/storeGuards";
 
 interface SearchProduct {
   id: string;
@@ -116,6 +120,7 @@ export const GlobalSearchBar = () => {
         .filter(
           (p) =>
             !hiddenSlugs.has(p.category) &&
+            (FIREWORKS_BOOKING_ENABLED || !isFireworksProduct(p)) &&
             `${p.name} ${p.tagline || ""} ${p.category}`
               .toLowerCase()
               .includes(clean)

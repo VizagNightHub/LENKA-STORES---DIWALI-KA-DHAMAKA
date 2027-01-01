@@ -2,9 +2,11 @@
 
 import { collection, doc, onSnapshot } from "firebase/firestore";
 import {
+  AlertTriangle,
   Eye,
   Heart,
   LayoutGrid,
+  RefreshCw,
   Search,
   ShoppingBag,
   SlidersHorizontal,
@@ -25,6 +27,14 @@ import { LenkaLogo } from "@/components/ui/LenkaLogo";
 import { CATEGORIES } from "@/data/categories";
 import { getSubcategoriesFor } from "@/data/masterCategories";
 import { db } from "@/lib/firebase";
+import {
+  categoriesMatch,
+  FIREWORKS_BOOKING_ENABLED,
+  getCategoryQueryAliases,
+  isFireworksCategory,
+  isFireworksProduct,
+  normalizeCategorySlug,
+} from "@/lib/storeGuards";
 
 type CatalogMode = "NORMAL" | "DROPSHIP" | "HYBRID";
 
@@ -76,6 +86,8 @@ interface RawCategoryDoc {
 type BudgetKey = "all" | "under499" | "500to1499" | "1500plus" | "wishlist";
 type SortKey = "featured" | "price-asc" | "price-desc" | "discount-desc";
 
+const SHOP_QUERY_TIMEOUT_MS = 10_000;
+
 export default function ShopPage() {
   const { addItem } = useCart();
   const [catalogMode, setCatalogMode] = useState<CatalogMode>("NORMAL");
@@ -95,6 +107,8 @@ export default function ShopPage() {
     useState<QuickViewProduct | null>(null);
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [retryKey, setRetryKey] = useState(0);
 
   useEffect(() => {
     setWishlist(readWishlist());
@@ -105,11 +119,38 @@ export default function ShopPage() {
       const params = new URLSearchParams(window.location.search);
       const catParam = params.get("cat");
       const subParam = params.get("sub");
-      if (catParam) setSelectedCat(catParam);
+      const qParam = params.get("q");
+      if (catParam) {
+        setSelectedCat(
+          isFireworksCategory(catParam) && !FIREWORKS_BOOKING_ENABLED
+            ? "all"
+            : normalizeCategorySlug(catParam) || catParam
+        );
+      }
       if (subParam) setSelectedSub(subParam);
+      if (qParam) setSearch(qParam);
     } catch {
       // Ignore URL parse
     }
+
+    return () => {
+      window.removeEventListener("lenka-wishlist-updated", syncWishlist);
+    };
+  }, []);
+
+  useEffect(() => {
+    let resolved = false;
+    setLoading(true);
+    setLoadError(null);
+
+    const timeoutId = setTimeout(() => {
+      if (!resolved) {
+        setLoadError(
+          "Products are taking longer than expected to load. Please check your connection and retry."
+        );
+        setLoading(false);
+      }
+    }, SHOP_QUERY_TIMEOUT_MS);
 
     // Live Catalog Mode sync
     const unsubMode = onSnapshot(
@@ -162,10 +203,12 @@ export default function ShopPage() {
     const unsubProducts = onSnapshot(
       collection(db, "products"),
       (snap) => {
+        resolved = true;
+        clearTimeout(timeoutId);
         const list: ShopProduct[] = snap.docs.map((d) => {
           const data = d.data() as Omit<ShopProduct, "id">;
-          const resolvedPrice = Number(data.salePrice ?? data.price ?? 0);
-          const resolvedMrp = Number(data.comparePrice ?? data.mrp ?? 0);
+          const resolvedPrice = Number(data.salePrice ?? data.price ?? 0) || 0;
+          const resolvedMrp = Number(data.comparePrice ?? data.mrp ?? 0) || 0;
           const resolvedImages =
             Array.isArray(data.images) && data.images.length > 0
               ? data.images
@@ -175,6 +218,7 @@ export default function ShopPage() {
           return {
             ...data,
             id: d.id,
+            category: String(data.category || ""),
             name: String(data.name || data.title || "Product"),
             tagline: data.tagline || data.subtitle || "",
             price: resolvedPrice,
@@ -183,21 +227,25 @@ export default function ShopPage() {
           };
         });
         setAllProducts(list);
+        setLoadError(null);
         setLoading(false);
       },
       () => {
+        resolved = true;
+        clearTimeout(timeoutId);
+        setLoadError("Could not load products right now. Please try again.");
         setLoading(false);
       }
     );
 
     return () => {
-      window.removeEventListener("lenka-wishlist-updated", syncWishlist);
+      clearTimeout(timeoutId);
       unsubMode();
       unsubNormalCats();
       unsubExtraCats();
       unsubProducts();
     };
-  }, []);
+  }, [retryKey]);
 
   // Build visible departments based on active Catalog Mode
   const { departments, hiddenSlugs } = useMemo(() => {
@@ -243,25 +291,43 @@ export default function ShopPage() {
     }
 
     const allList = Array.from(baseMap.values());
-    const hidden = new Set(allList.filter((d) => !d.active).map((d) => d.slug));
+    const hidden = new Set(
+      allList
+        .filter(
+          (d) =>
+            !d.active ||
+            (!FIREWORKS_BOOKING_ENABLED && isFireworksCategory(d.slug))
+        )
+        .map((d) => d.slug)
+    );
     return {
-      departments: allList.filter((d) => d.active),
+      departments: allList.filter(
+        (d) =>
+          d.active &&
+          (FIREWORKS_BOOKING_ENABLED || !isFireworksCategory(d.slug))
+      ),
       hiddenSlugs: hidden,
     };
   }, [catalogMode, normalCatItems, extraCatItems]);
 
-  // Subcategories for the currently selected Main Category
-  const activeSubcategories = useMemo(
-    () => (selectedCat === "all" ? [] : getSubcategoriesFor(selectedCat)),
-    [selectedCat]
-  );
+  // Subcategories for the currently selected Main Category (supports fashion-wear <-> fashion aliases)
+  const activeSubcategories = useMemo(() => {
+    if (selectedCat === "all") return [];
+    const direct = getSubcategoriesFor(selectedCat);
+    if (direct.length > 0) return direct;
+    for (const alias of getCategoryQueryAliases(selectedCat)) {
+      const subs = getSubcategoriesFor(alias);
+      if (subs.length > 0) return subs;
+    }
+    return [];
+  }, [selectedCat]);
 
   // Reset selected category if mode changed and category isn't present
   useEffect(() => {
     if (
       selectedCat !== "all" &&
       departments.length > 0 &&
-      !departments.some((d) => d.slug === selectedCat)
+      !departments.some((d) => categoriesMatch(d.slug, selectedCat))
     ) {
       setSelectedCat("all");
       setSelectedSub("all");
@@ -272,15 +338,21 @@ export default function ShopPage() {
     return allProducts
       .filter((p) => {
         if (p.active === false || p.hidden === true) return false;
+        if (!FIREWORKS_BOOKING_ENABLED && isFireworksProduct(p)) return false;
 
         const isExtended =
           String(p.fulfillmentType || "NORMAL").toUpperCase() === "DROPSHIP";
         if (catalogMode === "NORMAL" && isExtended) return false;
         if (catalogMode === "DROPSHIP" && !isExtended) return false;
 
-        if (hiddenSlugs.has(p.category)) return false;
+        if (
+          Array.from(hiddenSlugs).some((h) => categoriesMatch(h, p.category))
+        ) {
+          return false;
+        }
 
-        const matchCat = selectedCat === "all" || p.category === selectedCat;
+        const matchCat =
+          selectedCat === "all" || categoriesMatch(p.category, selectedCat);
         const matchSub =
           selectedSub === "all" ||
           String(p.subcategory || "").toLowerCase() ===
@@ -288,7 +360,7 @@ export default function ShopPage() {
         const q = search.trim().toLowerCase();
         const matchSearch =
           !q ||
-          p.name.toLowerCase().includes(q) ||
+          (p.name || "").toLowerCase().includes(q) ||
           (p.tagline || "").toLowerCase().includes(q) ||
           (p.subcategory || "").toLowerCase().includes(q);
         const price = Number(p.price || 0);
@@ -334,6 +406,7 @@ export default function ShopPage() {
   ]);
 
   const handleAdd = (p: ShopProduct) => {
+    if (!FIREWORKS_BOOKING_ENABLED && isFireworksProduct(p)) return;
     const firstInStock = Array.isArray(p.variants)
       ? p.variants.find((v) => v.stock > 0)?.label
       : undefined;
@@ -409,7 +482,7 @@ export default function ShopPage() {
                   setSelectedSub("all");
                 }}
                 className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-bold transition ${
-                  selectedCat === dept.slug
+                  selectedCat === dept.slug || categoriesMatch(selectedCat, dept.slug)
                     ? "border-[#C4B8CC] bg-[#2B0B3D] text-[#F8F6FA]"
                     : "border-[#472847] bg-transparent text-[#D8CEE0] hover:border-[#C4B8CC]"
                 }`}
@@ -560,9 +633,39 @@ export default function ShopPage() {
               </div>
             ))}
           </div>
+        ) : loadError ? (
+          <div className="flex flex-col items-center gap-3 rounded-2xl border border-rose-500/40 bg-[#2E1A2E] p-8 text-center text-sm text-[#D8CEE0]">
+            <AlertTriangle className="h-6 w-6 text-rose-400" />
+            <p className="font-semibold text-[#F8F6FA]">{loadError}</p>
+            <button
+              type="button"
+              onClick={() => setRetryKey((k) => k + 1)}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[#472847] bg-[#2B0B3D] px-5 py-2 text-xs font-bold text-[#F8F6FA] hover:bg-[#3B1254]"
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              Retry
+            </button>
+          </div>
         ) : filteredProducts.length === 0 ? (
-          <div className="rounded-2xl border border-[#472847] bg-[#2E1A2E] p-8 text-center text-sm text-[#D8CEE0]">
-            No products found matching your filters.
+          <div className="flex flex-col items-center gap-3 rounded-2xl border border-[#472847] bg-[#2E1A2E] p-8 text-center text-sm text-[#D8CEE0]">
+            <p>No products found matching your filters.</p>
+            {(selectedCat !== "all" ||
+              selectedSub !== "all" ||
+              budget !== "all" ||
+              search.trim()) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedCat("all");
+                  setSelectedSub("all");
+                  setBudget("all");
+                  setSearch("");
+                }}
+                className="cursor-pointer rounded-full border border-[#472847] bg-[#2B0B3D] px-5 py-2 text-xs font-bold text-[#F8F6FA] hover:bg-[#3B1254]"
+              >
+                Reset Filters
+              </button>
+            )}
           </div>
         ) : (
           <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 sm:gap-3">

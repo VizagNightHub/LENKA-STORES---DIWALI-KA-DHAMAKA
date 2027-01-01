@@ -552,7 +552,7 @@ export default function HelpCenterPage() {
   );
 
   return (
-    <main className="min-h-screen bg-[#101316] text-[#F8F6FA] pb-16">
+    <main className="min-h-screen bg-[#101316] text-[#F8F6FA] pb-28 md:pb-16">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6">
         {/* Top Bar */}
         <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-[#2E1A2E]/80 border border-[#472847] px-5 py-3 mb-8">

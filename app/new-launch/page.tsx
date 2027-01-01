@@ -1,4 +1,14 @@
+import type { Metadata } from "next";
 import { CategoryStorefront } from "@/components/product/CategoryStorefront";
+
+export const metadata: Metadata = {
+  title: "New Launch",
+  description:
+    "Discover limited-edition releases, curated drops, and new arrivals at LENKA STORES.",
+  alternates: {
+    canonical: "/new-launch",
+  },
+};
 
 export default function NewLaunchPage() {
   return (

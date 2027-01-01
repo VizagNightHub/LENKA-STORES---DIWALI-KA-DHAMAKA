@@ -136,7 +136,7 @@ export function printOrderInvoice(order: InvoiceOrder) {
           Within 48 hrs of order confirmation (before dispatch): 100% refund •
           After dispatch: 80% refund •
           Doorstep cancellation / unanswered calls (RTO): 60% refund.
-          Approved refunds are credited to the original UPI/bank account within 3 working days of appeal approval confirmation.
+          Approved refunds are credited to the original UPI/bank account within 3–5 business days of appeal approval confirmation.
         </div>
 
         <div class="foot">Thank you for shopping with LENKA STORES!</div>

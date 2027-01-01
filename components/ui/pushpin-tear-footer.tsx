@@ -5,6 +5,10 @@ import { motion, useInView } from "framer-motion";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { db } from "@/lib/firebase";
+import {
+  FIREWORKS_BOOKING_ENABLED,
+  isFireworksCategory,
+} from "@/lib/storeGuards";
 
 export type IconName =
   | "ig"
@@ -306,7 +310,7 @@ export function PushpinTearFooter({
   const tearPath = useMemo(() => buildTearPath(seed), [seed]);
 
   const handleCopy = () => {
-    navigator.clipboard.writeText(email);
+    navigator.clipboard?.writeText(email).catch(() => {});
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
@@ -335,7 +339,11 @@ export function PushpinTearFooter({
     { slug: "fashion-wear", label: "Fashion Wear", href: "/fashion-wear" },
     { slug: "electronics", label: "Electronics", href: "/electronics" },
     { slug: "new-launch", label: "New Launch", href: "/new-launch" },
-  ].filter((item) => !hiddenSlugs.has(item.slug));
+  ].filter(
+    (item) =>
+      !hiddenSlugs.has(item.slug) &&
+      (FIREWORKS_BOOKING_ENABLED || !isFireworksCategory(item.slug))
+  );
 
   const followLinks = [
     { label: "Help Center", href: "/help" },

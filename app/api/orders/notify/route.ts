@@ -229,14 +229,14 @@ function buildEmail(body: NotifyBody): {
           <p style="margin:0 0 12px;line-height:1.6;">We have received your appeal request for order <strong>${escapeHtml(
             orderId
           )}</strong> and our team is currently reviewing the details.</p>
-          <p style="margin:0;line-height:1.6;color:#52495d;">Once approved, we will send you a confirmation email with your exact refund amount and credit timeline (3 working days).</p>`
+          <p style="margin:0;line-height:1.6;color:#52495d;">Once approved, we will send you a confirmation email with your exact refund amount and credit timeline (3–5 business days).</p>`
         ),
       };
 
     case "REFUND_PENDING":
       return {
-        subject: `Appeal Approved — Refund in 3 Working Days (${orderId})`,
-        textBody: `Hi ${name}, your refund appeal for order ${orderId} is approved! Eligible amount ${refAmt} will be credited to your original UPI/bank account within 3 working days.`,
+        subject: `Appeal Approved — Refund in 3–5 Business Days (${orderId})`,
+        textBody: `Hi ${name}, your refund appeal for order ${orderId} is approved! Eligible amount ${refAmt} will be credited to your original UPI/bank account within 3–5 business days.`,
         htmlBody: wrapEmailLayout(
           `Refund Appeal Approved`,
           "REFUND APPROVED",
@@ -253,7 +253,7 @@ function buildEmail(body: NotifyBody): {
                 )}</p>`
               : ""
           }
-          <p style="margin:0;line-height:1.6;">The amount will be credited to your original UPI / bank account within <strong>3 working days</strong>. We will send another email with the Refund UTR as soon as the transfer is completed.</p>`
+          <p style="margin:0;line-height:1.6;">The amount will be credited to your original UPI / bank account within <strong>3–5 business days</strong>. We will send another email with the Refund UTR as soon as the transfer is completed.</p>`
         ),
       };
 

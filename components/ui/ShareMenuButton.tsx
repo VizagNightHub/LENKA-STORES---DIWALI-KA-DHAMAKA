@@ -20,10 +20,14 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useCart } from "@/components/cart/CartProvider";
 import { CATEGORIES } from "@/data/categories";
 import { db } from "@/lib/firebase";
+import {
+  FIREWORKS_BOOKING_ENABLED,
+  isFireworksCategory,
+} from "@/lib/storeGuards";
 
 const SITE_URL = "https://lenka-stores-diwali-ka-dhamaka.vercel.app";
 
@@ -107,8 +111,27 @@ export const ShareMenuButton = () => {
   const [extraReady, setExtraReady] = useState(false);
   const { items, openDrawer } = useCart();
   const pathname = usePathname() || "/";
+  const menuRef = useRef<HTMLDivElement | null>(null);
 
   const totalCount = items.reduce((s, i) => s + i.qty, 0);
+
+  useEffect(() => {
+    if (!open) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("mousedown", handleOutside);
+    window.addEventListener("keydown", handleKey);
+    return () => {
+      document.removeEventListener("mousedown", handleOutside);
+      window.removeEventListener("keydown", handleKey);
+    };
+  }, [open]);
 
   useEffect(() => {
     const unsubMode = onSnapshot(
@@ -214,15 +237,19 @@ export const ShareMenuButton = () => {
       }
     }
 
-    return Array.from(baseMap.values()).filter((d) => d.active);
+    return Array.from(baseMap.values()).filter(
+      (d) =>
+        d.active &&
+        (FIREWORKS_BOOKING_ENABLED || !isFireworksCategory(d.slug))
+    );
   }, [categoriesReady, includeNormal, includeExtra, normalCatItems, extraCatItems]);
 
   const handleShareSite = async () => {
     if (navigator.share) {
       try {
         await navigator.share({
-          title: "LENKA STORE — Diwali Ka Dhamaka",
-          text: "Check out LENKA STORE — Diwali Ka Dhamaka combos, streetwear & electronics!",
+          title: "LENKA STORES",
+          text: "Check out LENKA STORES — streetwear, electronics & curated drops!",
           url: SITE_URL,
         });
         return;
@@ -230,7 +257,7 @@ export const ShareMenuButton = () => {
         // Fallback to copy
       }
     }
-    navigator.clipboard.writeText(SITE_URL);
+    navigator.clipboard?.writeText(SITE_URL).catch(() => {});
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
@@ -264,7 +291,7 @@ export const ShareMenuButton = () => {
   };
 
   return (
-    <div className="relative">
+    <div ref={menuRef} className="relative">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}

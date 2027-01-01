@@ -5,7 +5,7 @@ export default function robots(): MetadataRoute.Robots {
     rules: {
       userAgent: "*",
       allow: "/",
-      disallow: ["/lenka-ops-d27", "/checkout", "/account"],
+      disallow: ["/lenka-ops-d27", "/checkout", "/account", "/api/"],
     },
     sitemap: "https://lenka-stores-diwali-ka-dhamaka.vercel.app/sitemap.xml",
   };

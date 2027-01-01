@@ -13,6 +13,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useCart } from "@/components/cart/CartProvider";
 import { db } from "@/lib/firebase";
+import { FIREWORKS_BOOKING_ENABLED, isFireworksProduct } from "@/lib/storeGuards";
 
 type CatalogMode = "NORMAL" | "DROPSHIP" | "HYBRID";
 
@@ -144,6 +145,7 @@ export const ProductShelf3D = () => {
     return allProducts.filter((p) => {
       if (p.active === false || p.hidden === true) return false;
       if (p.showOnShelf !== true) return false;
+      if (!FIREWORKS_BOOKING_ENABLED && isFireworksProduct(p)) return false;
       const isExtended =
         String(p.fulfillmentType || "NORMAL").toUpperCase() === "DROPSHIP";
       if (catalogMode === "NORMAL" && isExtended) return false;
@@ -161,6 +163,7 @@ export const ProductShelf3D = () => {
   };
 
   const handleAdd = (p: ShelfProduct) => {
+    if (!FIREWORKS_BOOKING_ENABLED && isFireworksProduct(p)) return;
     const firstInStock = Array.isArray(p.variants)
       ? p.variants.find((v) => v.stock > 0)?.label
       : undefined;

@@ -43,6 +43,11 @@ import {
 } from "@/lib/deliveryCalculator";
 import { auth, db } from "@/lib/firebase";
 import { printOrderInvoice } from "@/lib/printInvoice";
+import {
+  FIREWORKS_BOOKING_ENABLED,
+  FIREWORKS_UNAVAILABLE_TITLE,
+  isFireworksProduct,
+} from "@/lib/storeGuards";
 
 interface CartItem {
   id: string;
@@ -50,6 +55,7 @@ interface CartItem {
   price: number;
   qty?: number;
   quantity?: number;
+  category?: string;
   variant?: string;
   image?: string;
 }
@@ -516,16 +522,19 @@ export default function CheckoutPage() {
   }, [upiLink]);
 
   const copyUpi = () => {
-    navigator.clipboard.writeText(STORE_CONFIG.upiId);
+    navigator.clipboard?.writeText(STORE_CONFIG.upiId).catch(() => {});
     setCopiedUpi(true);
     setTimeout(() => setCopiedUpi(false), 2000);
   };
 
   const copyAmount = () => {
-    navigator.clipboard.writeText(String(grandTotal));
+    navigator.clipboard?.writeText(String(grandTotal)).catch(() => {});
     setCopiedAmt(true);
     setTimeout(() => setCopiedAmt(false), 2000);
   };
+
+  const hasFireworksItems =
+    !FIREWORKS_BOOKING_ENABLED && cart.some((item) => isFireworksProduct(item));
 
   const handleApplyCoupon = async () => {
     const clean = couponInput.trim().toUpperCase().replace(/\s+/g, "");
@@ -584,6 +593,13 @@ export default function CheckoutPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
+
+    if (hasFireworksItems) {
+      setError(
+        `Fireworks/firecracker items are ${FIREWORKS_UNAVAILABLE_TITLE.toLowerCase()}. Remove them from your cart to submit this order.`
+      );
+      return;
+    }
 
     const cleanUtr = utr.trim();
     const cleanEmail = customerEmail.trim().toLowerCase();
@@ -1576,13 +1592,23 @@ export default function CheckoutPage() {
                 </div>
               </div>
 
+              {hasFireworksItems && (
+                <div className="box-border rounded-xl border border-amber-400/50 bg-amber-500/10 px-3 py-2.5 text-xs font-medium text-amber-200">
+                  <strong>{FIREWORKS_UNAVAILABLE_TITLE}:</strong> One or more
+                  fireworks/firecracker items are in your cart. Remove them to
+                  complete checkout.
+                </div>
+              )}
+
               <PayNowButton
                 type="submit"
-                disabled={loading}
+                disabled={loading || hasFireworksItems}
                 label={
-                  loading
-                    ? "Saving Order..."
-                    : `Pay & Submit (₹${grandTotal.toLocaleString("en-IN")})`
+                  hasFireworksItems
+                    ? "Remove Unavailable Items"
+                    : loading
+                      ? "Saving Order..."
+                      : `Pay & Submit (₹${grandTotal.toLocaleString("en-IN")})`
                 }
                 className="box-border w-full min-w-0 max-w-full text-sm shadow-lg"
               />

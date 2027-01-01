@@ -10,9 +10,11 @@ import {
   where,
 } from "firebase/firestore";
 import {
+  AlertTriangle,
   ArrowLeft,
   EyeOff,
   LayoutGrid,
+  RefreshCw,
   Search,
   ShoppingBag,
   SlidersHorizontal,
@@ -30,6 +32,16 @@ import { FavoriteButton } from "@/components/ui/FavoriteButton";
 import { LenkaLogo } from "@/components/ui/LenkaLogo";
 import { SUBCATEGORIES } from "@/data/subcategories";
 import { auth, db } from "@/lib/firebase";
+import {
+  categoriesMatch,
+  FIREWORKS_BOOKING_ENABLED,
+  FIREWORKS_UNAVAILABLE_MESSAGE,
+  FIREWORKS_UNAVAILABLE_TITLE,
+  getCategoryQueryAliases,
+  isFireworksCategory,
+  isFireworksProduct,
+  normalizeCategorySlug,
+} from "@/lib/storeGuards";
 
 interface VariantOption {
   label: string;
@@ -41,12 +53,19 @@ interface StoreProduct {
   category: string;
   subcategory?: string | null;
   name: string;
+  title?: string;
   tagline: string;
+  subtitle?: string;
   price: number;
+  salePrice?: number;
   mrp: number;
+  comparePrice?: number;
   badge?: string;
+  image?: string;
   images: string[];
   variants?: VariantOption[];
+  active?: boolean;
+  hidden?: boolean;
 }
 
 interface CategoryStorefrontProps {
@@ -60,6 +79,35 @@ interface CategoryStorefrontProps {
 type SortKey = "featured" | "price-asc" | "price-desc" | "discount-desc";
 
 const CACHE_TTL_MS = 2 * 60 * 1000;
+const QUERY_TIMEOUT_MS = 10_000;
+
+function normalizeStoreProduct(
+  id: string,
+  data: Record<string, unknown>
+): StoreProduct {
+  const rawImages = Array.isArray(data.images)
+    ? data.images.filter((x): x is string => typeof x === "string" && Boolean(x.trim()))
+    : typeof data.image === "string" && data.image.trim()
+      ? [data.image.trim()]
+      : [];
+
+  return {
+    id,
+    category: String(data.category || ""),
+    subcategory: typeof data.subcategory === "string" ? data.subcategory : null,
+    name: String(data.name || data.title || "Product"),
+    tagline: String(data.tagline || data.subtitle || ""),
+    price: Number(data.salePrice ?? data.price ?? 0) || 0,
+    mrp: Number(data.comparePrice ?? data.mrp ?? 0) || 0,
+    badge: typeof data.badge === "string" ? data.badge : undefined,
+    images: rawImages,
+    variants: Array.isArray(data.variants)
+      ? (data.variants as VariantOption[])
+      : undefined,
+    active: data.active !== false,
+    hidden: data.hidden === true,
+  };
+}
 
 export const CategoryStorefront = ({
   category,
@@ -68,10 +116,16 @@ export const CategoryStorefront = ({
   subtitle,
 }: CategoryStorefrontProps) => {
   const activeCategory = category || categorySlug || "";
-  const subList = SUBCATEGORIES[activeCategory] || [];
+  const canonicalCategory = normalizeCategorySlug(activeCategory);
+  const subList =
+    SUBCATEGORIES[activeCategory] || SUBCATEGORIES[canonicalCategory] || [];
+  const isFireworksBlocked =
+    !FIREWORKS_BOOKING_ENABLED && isFireworksCategory(activeCategory);
 
   const [products, setProducts] = useState<StoreProduct[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!isFireworksBlocked);
+  const [error, setError] = useState<string | null>(null);
+  const [retryCount, setRetryCount] = useState(0);
   const [isHidden, setIsHidden] = useState(false);
   const [selectedSub, setSelectedSub] = useState<string>("all");
   const [sortBy, setSortBy] = useState<SortKey>("featured");
@@ -86,16 +140,22 @@ export const CategoryStorefront = ({
 
   // Live check if this category is turned OFF in Admin
   useEffect(() => {
-    if (!activeCategory) return;
+    if (!activeCategory || isFireworksBlocked) return;
     const unsubCat = onSnapshot(
       doc(db, "stats", "categories"),
       (snap) => {
         if (snap.exists()) {
           const items = (snap.data()?.items || {}) as Record<
             string,
-            { active?: boolean }
+            { slug?: string; active?: boolean }
           >;
-          setIsHidden(items[activeCategory]?.active === false);
+          const disabled = Object.entries(items).some(
+            ([key, row]) =>
+              row?.active === false &&
+              (categoriesMatch(row.slug || key, activeCategory) ||
+                key === activeCategory)
+          );
+          setIsHidden(disabled);
         } else {
           setIsHidden(false);
         }
@@ -105,7 +165,7 @@ export const CategoryStorefront = ({
       }
     );
     return () => unsubCat();
-  }, [activeCategory]);
+  }, [activeCategory, isFireworksBlocked]);
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (u) => {
@@ -120,44 +180,73 @@ export const CategoryStorefront = ({
 
   useEffect(() => {
     setSelectedSub("all");
-    if (!activeCategory) {
+    setError(null);
+
+    if (isFireworksBlocked || !activeCategory) {
+      setProducts([]);
       setLoading(false);
       return;
     }
 
     let active = true;
-    const cacheKey = `lenka_cat_${activeCategory}`;
+    const cacheKey = `lenka_cat_v2_${canonicalCategory || activeCategory}`;
+    setLoading(true);
 
     const loadProducts = async () => {
-      try {
-        const cachedRaw = sessionStorage.getItem(cacheKey);
-        if (cachedRaw) {
-          const parsed = JSON.parse(cachedRaw) as { ts: number; data: StoreProduct[] };
-          if (Date.now() - parsed.ts < CACHE_TTL_MS && Array.isArray(parsed.data)) {
-            if (active) {
-              setProducts(parsed.data);
-              setLoading(false);
+      if (retryCount === 0) {
+        try {
+          const cachedRaw = sessionStorage.getItem(cacheKey);
+          if (cachedRaw) {
+            const parsed = JSON.parse(cachedRaw) as { ts: number; data: StoreProduct[] };
+            if (Date.now() - parsed.ts < CACHE_TTL_MS && Array.isArray(parsed.data)) {
+              if (active) {
+                setProducts(
+                  parsed.data.filter(
+                    (p) =>
+                      p.active !== false &&
+                      p.hidden !== true &&
+                      (FIREWORKS_BOOKING_ENABLED || !isFireworksProduct(p))
+                  )
+                );
+                setLoading(false);
+              }
+              return;
             }
-            return;
           }
+        } catch {
+          // Ignore storage parse/quota errors
         }
-      } catch {
-        // Ignore storage parse/quota errors
       }
 
       try {
-        const q = query(
-          collection(db, "products"),
-          where("category", "==", activeCategory)
+        const aliases = getCategoryQueryAliases(activeCategory);
+        const q =
+          aliases.length > 1
+            ? query(collection(db, "products"), where("category", "in", aliases))
+            : query(
+                collection(db, "products"),
+                where("category", "==", activeCategory)
+              );
+
+        const timeoutPromise = new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error("QUERY_TIMEOUT")), QUERY_TIMEOUT_MS)
         );
-        const snap = await getDocs(q);
-        const list = snap.docs.map((d) => ({
-          id: d.id,
-          ...(d.data() as Omit<StoreProduct, "id">),
-        }));
+        const snap = await Promise.race([getDocs(q), timeoutPromise]);
+
+        const list = snap.docs
+          .map((d) =>
+            normalizeStoreProduct(d.id, d.data() as Record<string, unknown>)
+          )
+          .filter(
+            (p) =>
+              p.active !== false &&
+              p.hidden !== true &&
+              (FIREWORKS_BOOKING_ENABLED || !isFireworksProduct(p))
+          );
 
         if (active) {
           setProducts(list);
+          setError(null);
           setLoading(false);
         }
 
@@ -169,8 +258,16 @@ export const CategoryStorefront = ({
         } catch {
           // Ignore quota
         }
-      } catch {
-        if (active) setLoading(false);
+      } catch (err) {
+        if (active) {
+          setProducts([]);
+          setError(
+            err instanceof Error && err.message === "QUERY_TIMEOUT"
+              ? "Loading took too long. Please check your connection and try again."
+              : "Could not load products right now. Please try again."
+          );
+          setLoading(false);
+        }
       }
     };
 
@@ -178,19 +275,23 @@ export const CategoryStorefront = ({
     return () => {
       active = false;
     };
-  }, [activeCategory]);
+  }, [activeCategory, canonicalCategory, isFireworksBlocked, retryCount]);
 
   const filtered = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
     return products
       .filter((p) => {
+        if (!FIREWORKS_BOOKING_ENABLED && isFireworksProduct(p)) return false;
+
         const matchesSub =
-          selectedSub === "all" || p.subcategory === selectedSub;
+          selectedSub === "all" ||
+          String(p.subcategory || "").toLowerCase() ===
+            selectedSub.toLowerCase();
         if (!matchesSub) return false;
 
         if (!q) return true;
         return (
-          p.name.toLowerCase().includes(q) ||
+          (p.name || "").toLowerCase().includes(q) ||
           (p.tagline || "").toLowerCase().includes(q)
         );
       })
@@ -213,6 +314,7 @@ export const CategoryStorefront = ({
   }, [products, selectedSub, searchTerm, sortBy]);
 
   const handleAdd = (p: StoreProduct) => {
+    if (!FIREWORKS_BOOKING_ENABLED && isFireworksProduct(p)) return;
     const hasVariants = Array.isArray(p.variants) && p.variants.length > 0;
     const chosenVariant =
       selectedVariants[p.id] ||
@@ -234,6 +336,41 @@ export const CategoryStorefront = ({
       category: p.category,
     });
   };
+
+  if (isFireworksBlocked) {
+    return (
+      <div className="flex min-h-screen w-full flex-col items-center justify-center bg-[#101316] px-4 pb-24 text-center text-[#F8F6FA]">
+        <div className="max-w-md space-y-4 rounded-3xl border-2 border-[#472847] bg-[#2E1A2E] p-8 shadow-2xl">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full border border-amber-400/40 bg-[#101316] text-amber-300">
+            <AlertTriangle className="h-6 w-6" />
+          </div>
+          <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-amber-300">
+            {title}
+          </p>
+          <h1 className="text-xl font-bold text-[#F8F6FA]">
+            {FIREWORKS_UNAVAILABLE_TITLE}
+          </h1>
+          <p className="text-xs leading-relaxed text-[#C4B8CC]">
+            {FIREWORKS_UNAVAILABLE_MESSAGE}
+          </p>
+          <div className="flex flex-wrap justify-center gap-2.5 pt-2">
+            <Link
+              href="/shop"
+              className="rounded-full border border-[#472847] bg-[#2B0B3D] px-5 py-2 text-xs font-bold text-[#F8F6FA] hover:bg-[#3B1254]"
+            >
+              Browse Shop →
+            </Link>
+            <Link
+              href="/"
+              className="rounded-full border border-[#472847] bg-[#101316] px-5 py-2 text-xs font-bold text-[#C4B8CC] hover:text-[#F8F6FA]"
+            >
+              Back Home
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   if (isHidden) {
     return (
@@ -379,9 +516,11 @@ export const CategoryStorefront = ({
               <p className="text-[11px] font-medium tabular-nums text-[#C4B8CC] sm:text-xs">
                 {loading
                   ? "Loading collection..."
-                  : `${filtered.length} ${
-                      filtered.length === 1 ? "product" : "products"
-                    }`}
+                  : error
+                    ? "Unable to load collection"
+                    : `${filtered.length} ${
+                        filtered.length === 1 ? "product" : "products"
+                      }`}
               </p>
 
               <div className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[#472847] bg-[#241624] px-3 py-1.5 text-[11px] font-semibold text-[#C4B8CC] transition focus-within:border-[#C4B8CC]">
@@ -440,9 +579,54 @@ export const CategoryStorefront = ({
                   </div>
                 ))}
               </div>
+            ) : error ? (
+              <div className="flex flex-col items-center gap-3 rounded-2xl border border-rose-500/40 bg-[#2E1A2E] p-8 text-center text-xs text-[#C4B8CC] sm:p-10 sm:text-sm">
+                <AlertTriangle className="h-6 w-6 text-rose-400" />
+                <p className="font-semibold text-[#F8F6FA]">{error}</p>
+                <div className="flex flex-wrap justify-center gap-2.5 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setRetryCount((c) => c + 1)}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[#472847] bg-[#2B0B3D] px-5 py-2 text-xs font-bold text-[#F8F6FA] hover:bg-[#3B1254]"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" />
+                    Retry
+                  </button>
+                  <Link
+                    href="/shop"
+                    className="rounded-full border border-[#472847] bg-[#101316] px-5 py-2 text-xs font-semibold text-[#C4B8CC] hover:text-[#F8F6FA]"
+                  >
+                    Browse All Products
+                  </Link>
+                </div>
+              </div>
             ) : filtered.length === 0 ? (
-              <div className="rounded-2xl border border-[#472847] bg-[#2E1A2E] p-8 text-center text-xs text-[#C4B8CC] sm:p-10 sm:text-sm">
-                No products in this section yet. Check another category or check back soon!
+              <div className="flex flex-col items-center gap-3 rounded-2xl border border-[#472847] bg-[#2E1A2E] p-8 text-center text-xs text-[#C4B8CC] sm:p-10 sm:text-sm">
+                <p>
+                  {searchTerm.trim() || selectedSub !== "all"
+                    ? "No products match your current filter in this collection."
+                    : "No products in this section yet. Check another category or check back soon!"}
+                </p>
+                <div className="flex flex-wrap justify-center gap-2.5">
+                  {(searchTerm.trim() || selectedSub !== "all") && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSearchTerm("");
+                        setSelectedSub("all");
+                      }}
+                      className="cursor-pointer rounded-full border border-[#472847] bg-[#2B0B3D] px-4 py-2 text-xs font-bold text-[#F8F6FA] hover:bg-[#3B1254]"
+                    >
+                      Clear Filters
+                    </button>
+                  )}
+                  <Link
+                    href="/shop"
+                    className="rounded-full border border-[#472847] bg-[#101316] px-4 py-2 text-xs font-semibold text-[#C4B8CC] hover:text-[#F8F6FA]"
+                  >
+                    Browse All Products
+                  </Link>
+                </div>
               </div>
             ) : (
               <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-4 xl:grid-cols-4">

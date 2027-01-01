@@ -1,5 +1,15 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { LenkaLogo } from "@/components/ui/LenkaLogo";
+
+export const metadata: Metadata = {
+  title: "Privacy Policy",
+  description:
+    "How LENKA STORES collects, protects, verifies, and handles customer account, order, and payment verification information.",
+  alternates: {
+    canonical: "/privacy",
+  },
+};
 
 interface PrivacySection {
   id: string;

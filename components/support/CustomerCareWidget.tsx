@@ -21,7 +21,7 @@ export function CustomerCareWidget() {
   if (!shouldShow) return null;
 
   return (
-    <div className="fixed bottom-4 right-4 z-40">
+    <div className="fixed bottom-24 right-4 z-40 md:bottom-4">
       <Link
         href="/help"
         className="inline-flex items-center gap-2 rounded-full bg-[#2E1A2E]/95 border border-amber-400/50 text-[#F8F6FA] px-3.5 py-2 text-xs font-semibold shadow-xl hover:bg-[#3B1254] hover:border-amber-300 transition backdrop-blur-md"

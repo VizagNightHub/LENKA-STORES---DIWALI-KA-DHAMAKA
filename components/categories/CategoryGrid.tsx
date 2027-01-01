@@ -27,6 +27,12 @@ import {
 import { recordRecentlyViewed } from "@/components/product/RecentlyViewedStrip";
 import { CATEGORIES } from "@/data/categories";
 import { db } from "@/lib/firebase";
+import {
+  categoriesMatch,
+  FIREWORKS_BOOKING_ENABLED,
+  isFireworksCategory,
+  isFireworksProduct,
+} from "@/lib/storeGuards";
 
 type CatalogMode = "NORMAL" | "DROPSHIP" | "HYBRID";
 
@@ -231,12 +237,17 @@ export const CategoryGrid = () => {
       }
     }
 
-    return Array.from(baseMap.values()).filter((d) => d.active);
+    return Array.from(baseMap.values()).filter(
+      (d) =>
+        d.active &&
+        (FIREWORKS_BOOKING_ENABLED || !isFireworksCategory(d.slug))
+    );
   }, [catalogMode, normalCatItems, extraCatItems]);
 
   const products = useMemo(() => {
     return allProducts.filter((p) => {
       if (p.active === false || p.hidden === true) return false;
+      if (!FIREWORKS_BOOKING_ENABLED && isFireworksProduct(p)) return false;
       const isExtended =
         String(p.fulfillmentType || "NORMAL").toUpperCase() === "DROPSHIP";
       if (catalogMode === "NORMAL" && isExtended) return false;
@@ -260,6 +271,7 @@ export const CategoryGrid = () => {
       : departments.filter((d) => d.slug === activeTab);
 
   const handleQuickAdd = (p: HomeProduct) => {
+    if (!FIREWORKS_BOOKING_ENABLED && isFireworksProduct(p)) return;
     const firstInStock = Array.isArray(p.variants)
       ? p.variants.find((v) => v.stock > 0)?.label
       : undefined;
@@ -362,7 +374,7 @@ export const CategoryGrid = () => {
           <div className="space-y-8">
             {visibleDepartments.map((dept) => {
               const deptProducts = products
-                .filter((p) => p.category === dept.slug)
+                .filter((p) => categoriesMatch(p.category, dept.slug))
                 .slice(0, activeTab === "all" ? 5 : 10);
 
               if (deptProducts.length === 0 && activeTab === "all") return null;

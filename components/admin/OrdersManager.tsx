@@ -389,7 +389,7 @@ export const OrdersManager = ({ orders }: { orders: OrderRecord[] }) => {
     const refundAmt = Math.round((Number(order.totalAmount || 0) * pct) / 100);
     if (
       !confirm(
-        `Approve cancellation appeal for ${order.orderId || order.id}?\n\nEligible Refund: ${pct}% = ₹${refundAmt.toLocaleString("en-IN")}\nThis moves the order into the Refund Queue (3 working days SLA).`
+        `Approve cancellation appeal for ${order.orderId || order.id}?\n\nEligible Refund: ${pct}% = ₹${refundAmt.toLocaleString("en-IN")}\nThis moves the order into the Refund Queue (3–5 business days SLA).`
       )
     ) {
       return;
@@ -825,7 +825,7 @@ export const OrdersManager = ({ orders }: { orders: OrderRecord[] }) => {
         <div className="flex items-start gap-2.5 rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4 text-xs text-amber-800 dark:text-amber-200">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
           <p>
-            <strong>Approved Refund Queue (3 Working Days SLA):</strong> These
+            <strong>Approved Refund Queue (3–5 Business Days SLA):</strong> These
             appeals are approved. Verify the original UTR in slice Bank, send
             the exact calculated refund amount to the customer&apos;s UPI, then
             paste the <strong>Refund UTR</strong> and click{" "}
@@ -863,7 +863,7 @@ export const OrdersManager = ({ orders }: { orders: OrderRecord[] }) => {
             rfStatus !== "NO_REFUND_NEEDED";
           const showRefundBox = isClosed && rfStatus === "REFUND_PENDING";
 
-          const approvalWaMsg = `Hi ${order.customerName || ""}, your cancellation appeal for LENKA STORES order ${order.orderId || order.id} has been APPROVED. Your eligible refund of ₹${eligibleRefundAmt.toLocaleString("en-IN")} (${selectedPct}% per our Cancellation & RTO Policy) will be credited to your original UPI/bank account within 3 working days.`;
+          const approvalWaMsg = `Hi ${order.customerName || ""}, your cancellation appeal for LENKA STORES order ${order.orderId || order.id} has been APPROVED. Your eligible refund of ₹${eligibleRefundAmt.toLocaleString("en-IN")} (${selectedPct}% per our Cancellation & RTO Policy) will be credited to your original UPI/bank account within 3–5 business days.`;
 
           return (
             <div

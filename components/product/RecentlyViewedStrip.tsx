@@ -4,6 +4,7 @@ import { collection, doc, onSnapshot } from "firebase/firestore";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { db } from "@/lib/firebase";
+import { FIREWORKS_BOOKING_ENABLED, isFireworksProduct } from "@/lib/storeGuards";
 
 export interface RecentProductItem {
   id: string;
@@ -122,6 +123,15 @@ export const RecentlyViewedStrip = () => {
         const live = productsMap[item.id];
         if (!live) return null; // Deleted product
         if (!live.active) return null; // Hidden in Admin
+        if (
+          !FIREWORKS_BOOKING_ENABLED &&
+          isFireworksProduct({
+            category: live.category || item.category,
+            name: live.name || item.name,
+          })
+        ) {
+          return null;
+        }
 
         const isDropship = live.fulfillmentType === "DROPSHIP";
         if (catalogMode === "DROPSHIP" && !isDropship) return null;

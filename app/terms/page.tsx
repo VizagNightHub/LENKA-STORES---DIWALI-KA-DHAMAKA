@@ -1,5 +1,15 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { LenkaLogo } from "@/components/ui/LenkaLogo";
+
+export const metadata: Metadata = {
+  title: "Terms, Shipping & Refund Policy",
+  description:
+    "Read LENKA STORES terms of service, shipping coverage, prepaid UPI verification rules, cancellation & refund timelines, and grievance redressal details.",
+  alternates: {
+    canonical: "/terms",
+  },
+};
 
 interface LegalSection {
   id: string;
@@ -96,7 +106,7 @@ const SECTIONS: LegalSection[] = [
       "After Order Dispatch (In Transit): 80% refund (20% deducted towards courier, packing, and reverse-transit handling charges).",
       "At Delivery / Doorstep Cancellation or Unanswered Delivery Calls (RTO): 60% refund (40% deducted towards two-way freight, courier penalties, and RTO return handling).",
       "Cancellation Appeal & Verification: Every cancellation request first enters 'Appeal Under Process' while our team checks order timestamps, guidelines, and confirms RTO parcel status with the delivery partner.",
-      "Refund Timeline: Once your cancellation appeal is approved and you receive the confirmation message/email, the eligible refund amount is credited back to your original UPI ID or bank account within 3 working days.",
+      "Refund Timeline: Once your cancellation appeal is approved and you receive the confirmation message/email, the eligible refund amount is credited back to your original UPI ID or bank account within 3–5 business days.",
       "Orders cancelled directly by LENKA STORES (e.g., stock-out or unserviceable pincode) always receive a 100% refund.",
     ],
   },
@@ -260,7 +270,7 @@ export default function TermsPage() {
             <p className="text-[11px] uppercase tracking-wider text-[#C4B8CC]">
               Approved Refund Time
             </p>
-            <p className="mt-1 text-sm font-bold text-[#F8F6FA]">3 Working Days</p>
+            <p className="mt-1 text-sm font-bold text-[#F8F6FA]">3–5 Business Days</p>
           </div>
           <div className="rounded-2xl border-2 border-[#472847] bg-[#2E1A2E] p-4">
             <p className="text-[11px] uppercase tracking-wider text-[#C4B8CC]">
@@ -303,7 +313,7 @@ export default function TermsPage() {
               <strong className="text-[#F8F6FA]">60% refund</strong>. After
               cancellation appeal approval confirmation, refunds are credited to
               your original UPI/bank within{" "}
-              <strong className="text-[#F8F6FA]">3 working days</strong>.
+              <strong className="text-[#F8F6FA]">3–5 business days</strong>.
             </li>
           </ul>
         </div>

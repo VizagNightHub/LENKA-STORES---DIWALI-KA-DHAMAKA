@@ -39,6 +39,7 @@ import {
   trackAdViewOncePerSession,
 } from "@/lib/ads";
 import { db } from "@/lib/firebase";
+import { FIREWORKS_BOOKING_ENABLED, isFireworksAd } from "@/lib/storeGuards";
 
 export interface SpotlightProduct {
   id: string;
@@ -221,7 +222,8 @@ export function StorefrontAdsProvider({
     const filtered = rawAds.filter(
       (ad) =>
         isAdVisibleForMode(ad, catalogMode) &&
-        getAdScheduleStatus(ad, now) === "live"
+        getAdScheduleStatus(ad, now) === "live" &&
+        (FIREWORKS_BOOKING_ENABLED || !isFireworksAd(ad))
     );
     return sortAdsByPriority(filtered);
   }, [mounted, excluded, now, rawAds, catalogMode]);

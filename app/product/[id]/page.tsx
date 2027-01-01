@@ -33,6 +33,12 @@ import { ShareProductButton } from "@/components/product/ShareProductButton";
 import { FavoriteButton } from "@/components/ui/FavoriteButton";
 import { LenkaLogo } from "@/components/ui/LenkaLogo";
 import { db } from "@/lib/firebase";
+import {
+  FIREWORKS_BOOKING_ENABLED,
+  FIREWORKS_UNAVAILABLE_MESSAGE,
+  FIREWORKS_UNAVAILABLE_TITLE,
+  isFireworksProduct,
+} from "@/lib/storeGuards";
 
 const ModelViewer = dynamic(() => import("@/components/ui/ModelViewer"), {
   ssr: false,
@@ -393,7 +399,11 @@ export default function ProductDetailPage() {
     setSelectedSize(getVariantSize(v));
   };
 
+  const isFireworksBlocked =
+    !FIREWORKS_BOOKING_ENABLED && isFireworksProduct(product);
+
   const handleAdd = (goToCheckout = false) => {
+    if (isFireworksBlocked) return;
     const finalLabel = activeVariant
       ? formatCartVariantLabel(activeVariant)
       : selectedSize || undefined;
@@ -676,28 +686,41 @@ export default function ProductDetailPage() {
 
             {/* Action Buttons & Trust Strip */}
             <div className="mt-6 w-full min-w-0 space-y-4">
+              {isFireworksBlocked && (
+                <div className="rounded-2xl border border-amber-400/50 bg-amber-500/10 p-3.5 text-xs leading-relaxed text-amber-200">
+                  <p className="font-bold uppercase tracking-wider text-amber-300">
+                    {FIREWORKS_UNAVAILABLE_TITLE}
+                  </p>
+                  <p className="mt-1">{FIREWORKS_UNAVAILABLE_MESSAGE}</p>
+                </div>
+              )}
+
               <div className="flex w-full flex-col gap-2.5 sm:flex-row">
                 <button
                   type="button"
-                  disabled={isOutOfStock}
+                  disabled={isOutOfStock || isFireworksBlocked}
                   onClick={() => handleAdd(false)}
                   className="btn-shimmer inline-flex w-full flex-1 cursor-pointer items-center justify-center gap-2 rounded-full border-2 border-[#472847] bg-[#101316] px-4 py-3 text-sm font-bold text-[#F8F6FA] transition hover:border-[#C4B8CC] disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   <ShoppingBag className="h-4 w-4 shrink-0" />
                   <span className="truncate tabular-nums">
-                    {isOutOfStock
-                      ? "Out of Stock"
-                      : `Add to Cart · ₹${price.toLocaleString("en-IN")}`}
+                    {isFireworksBlocked
+                      ? "Unavailable"
+                      : isOutOfStock
+                        ? "Out of Stock"
+                        : `Add to Cart · ₹${price.toLocaleString("en-IN")}`}
                   </span>
                 </button>
                 <button
                   type="button"
-                  disabled={isOutOfStock}
+                  disabled={isOutOfStock || isFireworksBlocked}
                   onClick={() => handleAdd(true)}
                   className="btn-shimmer inline-flex w-full flex-1 cursor-pointer items-center justify-center gap-2 rounded-full border border-[#472847] bg-[#2B0B3D] px-4 py-3 text-sm font-bold text-[#F8F6FA] transition hover:bg-[#3B1254] disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   <Zap className="h-4 w-4 shrink-0" />
-                  <span>Buy Now</span>
+                  <span>
+                    {isFireworksBlocked ? "Booking Disabled" : "Buy Now"}
+                  </span>
                 </button>
               </div>
 
@@ -938,7 +961,7 @@ export default function ProductDetailPage() {
               ₹{price.toLocaleString("en-IN")}
             </p>
             {(mrp > price || discountPct > 0) && (
-              <div className="mt-1 flex items-center gap-1.5">
+              <div className="mt-1 flex flex-wrap items-center gap-1.5">
                 {mrp > price && (
                   <span className="text-[11px] leading-none tabular-nums text-[#C4B8CC]/60 line-through">
                     ₹{mrp.toLocaleString("en-IN")}
@@ -956,9 +979,15 @@ export default function ProductDetailPage() {
           <div className="flex flex-1 items-center justify-end gap-2">
             <button
               type="button"
-              disabled={isOutOfStock}
+              disabled={isOutOfStock || isFireworksBlocked}
               onClick={() => handleAdd(false)}
-              aria-label={isOutOfStock ? "Out of Stock" : "Add to Cart"}
+              aria-label={
+                isFireworksBlocked
+                  ? "Unavailable pending legal clearance"
+                  : isOutOfStock
+                    ? "Out of Stock"
+                    : "Add to Cart"
+              }
               className="btn-shimmer inline-flex h-11 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-[#472847] bg-[#241624] px-3.5 text-xs font-bold text-[#F8F6FA] transition hover:border-[#C4B8CC] active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
             >
               <ShoppingBag className="h-4 w-4 shrink-0" />
@@ -966,13 +995,17 @@ export default function ProductDetailPage() {
             </button>
             <button
               type="button"
-              disabled={isOutOfStock}
+              disabled={isOutOfStock || isFireworksBlocked}
               onClick={() => handleAdd(true)}
               className="btn-shimmer inline-flex h-11 flex-1 max-w-[168px] cursor-pointer items-center justify-center gap-1.5 rounded-full border border-[#472847] bg-[#2B0B3D] px-4 text-xs font-bold text-[#F8F6FA] transition hover:bg-[#3B1254] active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
             >
               <Zap className="h-3.5 w-3.5 shrink-0" />
               <span className="truncate">
-                {isOutOfStock ? "Out of Stock" : "Buy Now"}
+                {isFireworksBlocked
+                  ? "Unavailable"
+                  : isOutOfStock
+                    ? "Out of Stock"
+                    : "Buy Now"}
               </span>
             </button>
           </div>
@@ -986,7 +1019,7 @@ export default function ProductDetailPage() {
           onClick={() => setShow3DModal(false)}
         >
           <div
-            className="w-full max-w-2xl rounded-t-3xl border-2 border-[#472847] bg-[#101316] p-4 shadow-[0_-12px_40px_rgba(43,11,61,0.5)] sm:rounded-3xl sm:p-6"
+            className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-t-3xl border-2 border-[#472847] bg-[#101316] p-4 shadow-[0_-12px_40px_rgba(43,11,61,0.5)] sm:rounded-3xl sm:p-6"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between gap-3 border-b border-[#472847] pb-3">

@@ -26,6 +26,7 @@ import {
   resolveAdHref,
   trackAdViewOncePerSession,
 } from "@/lib/ads";
+import { FIREWORKS_BOOKING_ENABLED, isFireworksProduct } from "@/lib/storeGuards";
 
 function VideoReelCard({
   ad,
@@ -154,6 +155,7 @@ export const PromoBanner = () => {
         const p = spotlightProducts[a.targetProductId];
         if (!p) return false;
         if (p.active === false || p.hidden === true) return false;
+        if (!FIREWORKS_BOOKING_ENABLED && isFireworksProduct(p)) return false;
         const isExt =
           String(p.fulfillmentType || "NORMAL").toUpperCase() === "DROPSHIP";
         if (catalogMode === "NORMAL" && isExt) return false;

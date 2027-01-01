@@ -6,6 +6,11 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useCart } from "@/components/cart/CartProvider";
 import { recordRecentlyViewed } from "@/components/product/RecentlyViewedStrip";
+import {
+  FIREWORKS_BOOKING_ENABLED,
+  FIREWORKS_UNAVAILABLE_TITLE,
+  isFireworksProduct,
+} from "@/lib/storeGuards";
 
 export interface QuickViewVariant {
   label: string;
@@ -97,8 +102,11 @@ export function ProductQuickViewModal({
   const discountPct =
     mrp > price ? Math.round(((mrp - price) / mrp) * 100) : 0;
 
+  const isFireworksBlocked =
+    !FIREWORKS_BOOKING_ENABLED && isFireworksProduct(product);
+
   const handleAdd = () => {
-    if (!product) return;
+    if (!product || isFireworksBlocked) return;
     recordRecentlyViewed({
       id: product.id,
       name: product.name,
@@ -292,11 +300,14 @@ export function ProductQuickViewModal({
                 <div className="flex flex-col gap-2 sm:flex-row">
                   <button
                     type="button"
+                    disabled={isFireworksBlocked}
                     onClick={handleAdd}
-                    className="btn-shimmer inline-flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-full border border-[#472847] bg-[#2B0B3D] py-2.5 text-xs font-bold text-[#F8F6FA] shadow-lg transition hover:bg-[#3B1254] active:scale-95"
+                    className="btn-shimmer inline-flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-full border border-[#472847] bg-[#2B0B3D] py-2.5 text-xs font-bold text-[#F8F6FA] shadow-lg transition hover:bg-[#3B1254] active:scale-95 disabled:cursor-not-allowed disabled:opacity-45"
                   >
                     <ShoppingBag className="h-4 w-4" />
-                    Add to Cart
+                    {isFireworksBlocked
+                      ? FIREWORKS_UNAVAILABLE_TITLE
+                      : "Add to Cart"}
                   </button>
                   <Link
                     href={`/product/${product.id}`}

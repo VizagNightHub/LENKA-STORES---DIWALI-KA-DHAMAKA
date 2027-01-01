@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -11,6 +12,15 @@ import {
   Users,
 } from "lucide-react";
 import { LenkaLogo } from "@/components/ui/LenkaLogo";
+
+export const metadata: Metadata = {
+  title: "Contact Us",
+  description:
+    "Contact LENKA STORES customer support for order tracking, prepaid UPI UTR verification, claims, and business inquiries.",
+  alternates: {
+    canonical: "/contact",
+  },
+};
 
 const HELP_DESKS = [
   {
@@ -61,7 +71,7 @@ const QUICK_FAQS = [
 
 export default function ContactPage() {
   return (
-    <main className="min-h-screen bg-[#101316] text-[#F8F6FA] pb-16">
+    <main className="min-h-screen bg-[#101316] text-[#F8F6FA] pb-28 md:pb-16">
       <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-6">
         {/* Header Bar */}
         <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-[#2E1A2E]/80 border border-[#472847] px-5 py-3 mb-10">

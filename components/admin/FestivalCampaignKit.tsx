@@ -12,6 +12,7 @@ interface FestivalPreset {
   couponCode: string;
   discountHint: string;
   caption: string;
+  disabledReason?: string;
 }
 
 const FESTIVALS: FestivalPreset[] = [
@@ -80,6 +81,7 @@ const FESTIVALS: FestivalPreset[] = [
     discountHint: "Up to 25% OFF on pre-bookings",
     caption:
       "🪔 Diwali Ka Dhamaka is LIVE at LENKA STORES! Pre-book now and save up to 25% with code DHAMAKA27. Limited slots — reserve today!",
+    disabledReason: "Unavailable pending legal clearance (fireworks promos disabled).",
   },
 ];
 
@@ -107,12 +109,15 @@ export function FestivalCampaignKit({
     []
   );
 
-  const [selectedId, setSelectedId] = useState(sorted[0].id);
+  const [selectedId, setSelectedId] = useState(
+    sorted.find((f) => !f.disabledReason)?.id || sorted[0].id
+  );
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   const active = sorted.find((f) => f.id === selectedId) || sorted[0];
 
   const copyText = (key: string, text: string) => {
+    if (active.disabledReason) return;
     navigator.clipboard?.writeText(text).catch(() => {});
     setCopiedKey(key);
     window.setTimeout(() => setCopiedKey(null), 1500);
@@ -150,10 +155,16 @@ export function FestivalCampaignKit({
                 : "border-[#E5E5E7] bg-[#F4F4F5] text-[#52525B] hover:bg-[#F4F4F5]"
             }`}
           >
-            {f.name} · {f.days}d
+            {f.name} · {f.disabledReason ? "Disabled" : `${f.days}d`}
           </button>
         ))}
       </div>
+
+      {active.disabledReason && (
+        <div className="rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs font-medium text-amber-900">
+          {active.disabledReason}
+        </div>
+      )}
 
       {/* Campaign Cards */}
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
@@ -164,8 +175,9 @@ export function FestivalCampaignKit({
             </span>
             <button
               type="button"
+              disabled={Boolean(active.disabledReason)}
               onClick={() => copyText("headline", active.headline)}
-              className="inline-flex cursor-pointer items-center gap-1 text-[11px] font-semibold text-[#111111]"
+              className="inline-flex cursor-pointer items-center gap-1 text-[11px] font-semibold text-[#111111] disabled:cursor-not-allowed disabled:opacity-40"
             >
               {copiedKey === "headline" ? <Check size={12} /> : <Copy size={12} />}
               {copiedKey === "headline" ? "Copied" : "Copy"}
@@ -183,8 +195,9 @@ export function FestivalCampaignKit({
             </span>
             <button
               type="button"
+              disabled={Boolean(active.disabledReason)}
               onClick={() => copyText("coupon", active.couponCode)}
-              className="inline-flex cursor-pointer items-center gap-1 text-[11px] font-semibold text-[#111111]"
+              className="inline-flex cursor-pointer items-center gap-1 text-[11px] font-semibold text-[#111111] disabled:cursor-not-allowed disabled:opacity-40"
             >
               {copiedKey === "coupon" ? <Check size={12} /> : <Copy size={12} />}
               {copiedKey === "coupon" ? "Copied" : "Copy"}
@@ -204,8 +217,9 @@ export function FestivalCampaignKit({
           </span>
           <button
             type="button"
+            disabled={Boolean(active.disabledReason)}
             onClick={() => copyText("caption", active.caption)}
-            className="inline-flex cursor-pointer items-center gap-1 text-[11px] font-semibold text-[#111111]"
+            className="inline-flex cursor-pointer items-center gap-1 text-[11px] font-semibold text-[#111111] disabled:cursor-not-allowed disabled:opacity-40"
           >
             {copiedKey === "caption" ? <Check size={12} /> : <Copy size={12} />}
             {copiedKey === "caption" ? "Copied" : "Copy"}

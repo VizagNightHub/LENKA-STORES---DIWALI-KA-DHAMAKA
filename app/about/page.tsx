@@ -1,7 +1,17 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { LenkaVenturesBeam } from "@/components/about/LenkaVenturesBeam";
 import { LenkaLogo } from "@/components/ui/LenkaLogo";
 import { BrandSocialIcon } from "@/components/ui/pushpin-tear-footer";
+
+export const metadata: Metadata = {
+  title: "About Us",
+  description:
+    "Learn about LENKA STORES and Lenka Ventures — founded by Lenka Vardhan Sai across Hyderabad and Visakhapatnam.",
+  alternates: {
+    canonical: "/about",
+  },
+};
 
 const DIVISIONS = [
   {

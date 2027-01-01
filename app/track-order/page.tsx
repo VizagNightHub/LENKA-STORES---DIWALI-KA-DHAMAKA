@@ -425,7 +425,7 @@ export default function TrackOrderPage() {
                             ? `₹${order.refundAmount.toLocaleString("en-IN")} `
                             : ""}
                           {order.refundPercent ? `(${order.refundPercent}%) ` : ""}
-                          will be credited within 3 working days.
+                          will be credited within 3–5 business days.
                         </p>
                       ) : rf === "NO_REFUND_NEEDED" ? (
                         <p className="text-[#C4B8CC]">
