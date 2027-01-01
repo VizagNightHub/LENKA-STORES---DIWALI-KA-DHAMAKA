@@ -174,8 +174,11 @@ export default function AboutPage() {
         <div className="space-y-4 rounded-3xl border-2 border-[#472847] bg-[#2E1A2E] p-6 text-sm leading-relaxed text-[#C4B8CC] shadow-[0_10px_30px_rgba(43,11,61,0.3)] sm:p-8 sm:text-base">
           <p>
             <strong className="text-[#F8F6FA]">LENKA STORES</strong> is operated by{" "}
-            <strong className="text-[#F8F6FA]">Lenka Ventures</strong>, founded in
-            2026 by Lenka Vardhan Sai across Hyderabad and Visakhapatnam.
+            <strong className="text-[#F8F6FA]">LENKA VENTURES</strong>, founded in
+            2026 by Proprietor{" "}
+            <strong className="text-[#F8F6FA]">Lenka Vardhan Sai</strong>.
+            Operating Base: Visakhapatnam, Andhra Pradesh &amp; Hyderabad,
+            Telangana, India.
           </p>
           <p>
             For <strong className="text-[#F8F6FA]">Diwali Ka Dhamaka</strong>, we
@@ -441,51 +444,96 @@ export default function AboutPage() {
           </div>
         </section>
 
-        {/* NEW: Leadership & Corporate Support Desk */}
+        {/* Leadership & Corporate Support Desk */}
         <section className="grid gap-4 md:grid-cols-2">
           <div className="rounded-3xl border-2 border-[#472847] bg-[#2E1A2E] p-6 sm:p-7">
             <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-[#C4B8CC]">
-              Leadership
+              Proprietor &amp; Grievance Officer
             </p>
             <h2 className="mt-2 text-xl font-bold text-[#F8F6FA]">
               Lenka Vardhan Sai
             </h2>
             <p className="mt-1 text-xs font-semibold uppercase tracking-wider text-[#C4B8CC]">
-              Founder &amp; Managing Director • Lenka Ventures
+              Founder &amp; Grievance Officer • LENKA VENTURES
             </p>
             <p className="mt-3 text-sm leading-relaxed text-[#C4B8CC]">
-              Operating across Hyderabad and Visakhapatnam, Lenka Vardhan Sai
-              leads platform engineering, direct sourcing partnerships, and
-              quality standards across LENKA STORES and every Lenka Ventures
-              initiative.
+              Legal Proprietor of LENKA VENTURES, operating LENKA STORES. Leads
+              platform engineering, direct sourcing partnerships, and quality
+              standards across every LENKA VENTURES initiative.
             </p>
+            <div className="mt-4 space-y-1.5 border-t border-[#472847] pt-3.5 text-xs text-[#C4B8CC]">
+              <p>
+                <strong className="text-[#F8F6FA]">Grievance Officer:</strong>{" "}
+                Lenka Vardhan Sai (Founder &amp; Grievance Officer)
+              </p>
+              <p>
+                <strong className="text-[#F8F6FA]">Grievance Email:</strong>{" "}
+                <a
+                  href="mailto:lenkaventures26@gmail.com"
+                  className="text-[#F8F6FA] underline-offset-4 hover:underline"
+                >
+                  lenkaventures26@gmail.com
+                </a>
+              </p>
+              <p>
+                <strong className="text-[#F8F6FA]">Grievance Phone:</strong>{" "}
+                <a
+                  href="tel:+918977627028"
+                  className="text-[#F8F6FA] underline-offset-4 hover:underline"
+                >
+                  +91 8977627028
+                </a>
+              </p>
+              <p className="pt-1 leading-relaxed">
+                Complaints acknowledged within 48 hours and resolved within 1
+                month (under the Consumer Protection (E-Commerce) Rules, 2020).
+              </p>
+            </div>
           </div>
 
           <div className="rounded-3xl border-2 border-[#472847] bg-[#2E1A2E] p-6 sm:p-7">
             <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-[#C4B8CC]">
-              Corporate &amp; Customer Desk
+              Corporate &amp; Customer-Care Desk
             </p>
             <h2 className="mt-2 text-xl font-bold text-[#F8F6FA]">
               Official Contact Details
             </h2>
             <div className="mt-4 space-y-2.5 text-sm text-[#C4B8CC]">
               <p>
-                <strong className="text-[#F8F6FA]">Operating Hubs:</strong>{" "}
-                Hyderabad, Telangana &amp; Visakhapatnam, Andhra Pradesh
+                <strong className="text-[#F8F6FA]">Brand / Store Name:</strong>{" "}
+                LENKA STORES
               </p>
               <p>
-                <strong className="text-[#F8F6FA]">WhatsApp:</strong>{" "}
+                <strong className="text-[#F8F6FA]">Operating Entity:</strong>{" "}
+                LENKA VENTURES
+              </p>
+              <p>
+                <strong className="text-[#F8F6FA]">Operating Base:</strong>{" "}
+                Visakhapatnam, Andhra Pradesh &amp; Hyderabad, Telangana, India
+              </p>
+              <p>
+                <strong className="text-[#F8F6FA]">Customer-Care Phone:</strong>{" "}
                 <a
-                  href="https://wa.me/918977627028"
-                  target="_blank"
-                  rel="noreferrer"
+                  href="tel:+918977627028"
                   className="text-[#F8F6FA] underline-offset-4 hover:underline"
                 >
                   +91 8977627028
-                </a>
+                </a>{" "}
+                <span className="text-xs text-[#C4B8CC]">
+                  (
+                  <a
+                    href="https://wa.me/918977627028"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="underline-offset-4 hover:text-[#F8F6FA] hover:underline"
+                  >
+                    WhatsApp
+                  </a>
+                  )
+                </span>
               </p>
               <p>
-                <strong className="text-[#F8F6FA]">Email:</strong>{" "}
+                <strong className="text-[#F8F6FA]">Customer-Care Email:</strong>{" "}
                 <a
                   href="mailto:lenkaventures26@gmail.com"
                   className="text-[#F8F6FA] underline-offset-4 hover:underline"

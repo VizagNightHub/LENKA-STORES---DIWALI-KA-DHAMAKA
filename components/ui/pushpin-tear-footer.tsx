@@ -208,7 +208,7 @@ export function PushpinTearFooter({
   brand = "lenka.",
   name = "LENKA STORES",
   credit = "Designed & Developed by LENKA DESIGN STUDIO · Powered by LENKA VENTURES",
-  copyright = "© 2026 Lenka Stores. All rights reserved.",
+  copyright = "© 2026 LENKA STORES · Operated by LENKA VENTURES. All rights reserved.",
   sheet = "#101316",
   sheetInk = "#F8F6FA",
   paper = "#2E1A2E",
@@ -428,6 +428,25 @@ export function PushpinTearFooter({
               {copied && (
                 <p className="mt-1 text-xs font-semibold">Copied to clipboard</p>
               )}
+              <div className="mt-2.5 space-y-1 text-xs opacity-85">
+                <p>
+                  <a
+                    href="tel:+918977627028"
+                    className="font-semibold hover:underline"
+                  >
+                    +91 8977627028
+                  </a>{" "}
+                  · Customer Care
+                </p>
+                <p>
+                  Operated by <strong>LENKA VENTURES</strong> · Proprietor: Lenka
+                  Vardhan Sai
+                </p>
+                <p>
+                  Operating Base: Visakhapatnam, Andhra Pradesh &amp; Hyderabad,
+                  Telangana, India
+                </p>
+              </div>
             </div>
 
             <form onSubmit={handleSubscribe} className="max-w-sm space-y-2.5">
@@ -699,8 +718,28 @@ export function PushpinTearFooter({
               </div>
             </div>
 
+            {/* Grievance Officer Notice */}
+            <div className="mx-auto mt-4 max-w-7xl border-t border-current/15 px-5 pt-3 text-[11px] leading-relaxed opacity-85 sm:px-10 md:px-14">
+              <p>
+                <strong>Grievance Officer:</strong> Lenka Vardhan Sai (Founder
+                &amp; Grievance Officer) ·{" "}
+                <a
+                  href="mailto:lenkaventures26@gmail.com"
+                  className="hover:underline"
+                >
+                  lenkaventures26@gmail.com
+                </a>{" "}
+                ·{" "}
+                <a href="tel:+918977627028" className="hover:underline">
+                  +91 8977627028
+                </a>{" "}
+                · Complaints acknowledged within 48 hours and resolved within 1
+                month (under the Consumer Protection (E-Commerce) Rules, 2020).
+              </p>
+            </div>
+
             {/* Bottom Credits & Legal */}
-            <div className="mx-auto mt-4 flex max-w-7xl flex-col items-start justify-between gap-2 px-5 text-[11px] font-medium opacity-90 sm:flex-row sm:items-center sm:px-10 md:px-14">
+            <div className="mx-auto mt-3 flex max-w-7xl flex-col items-start justify-between gap-2 px-5 text-[11px] font-medium opacity-90 sm:flex-row sm:items-center sm:px-10 md:px-14">
               <span>{copyright}</span>
               <div className="flex flex-col sm:items-center">
                 <span className="font-bold tracking-wide">

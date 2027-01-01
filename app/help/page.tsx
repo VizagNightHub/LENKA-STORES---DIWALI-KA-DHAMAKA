@@ -889,12 +889,69 @@ export default function HelpCenterPage() {
             <div className="rounded-3xl bg-[#2B0B3D]/60 border border-[#472847] p-5 space-y-3 text-xs text-[#C4B8CC]">
               <h3 className="text-sm font-semibold text-white flex items-center gap-2">
                 <Clock className="w-4 h-4 text-emerald-300" />
-                Support Hours &amp; Quick Links
+                Support &amp; Grievance Redressal
               </h3>
               <p>
                 All messages &amp; uploaded screenshots land straight in our
                 private Support Desk panel — no external app redirect needed.
               </p>
+              <div className="space-y-1.5 border-t border-[#472847] pt-3">
+                <p>
+                  <strong className="text-white">Store:</strong> LENKA STORES
+                  (operated by LENKA VENTURES)
+                </p>
+                <p>
+                  <strong className="text-white">Proprietor:</strong> Lenka
+                  Vardhan Sai
+                </p>
+                <p>
+                  <strong className="text-white">Operating Base:</strong>{" "}
+                  Visakhapatnam, Andhra Pradesh &amp; Hyderabad, Telangana, India
+                </p>
+                <p>
+                  <strong className="text-white">Customer-Care Phone:</strong>{" "}
+                  <a href="tel:+918977627028" className="text-white hover:underline">
+                    +91 8977627028
+                  </a>
+                </p>
+                <p>
+                  <strong className="text-white">Customer-Care Email:</strong>{" "}
+                  <a
+                    href="mailto:lenkaventures26@gmail.com"
+                    className="text-white break-all hover:underline"
+                  >
+                    lenkaventures26@gmail.com
+                  </a>
+                </p>
+              </div>
+              <div className="space-y-1.5 border-t border-[#472847] pt-3">
+                <p className="font-semibold text-amber-300 uppercase tracking-wider text-[10px]">
+                  Grievance Officer
+                </p>
+                <p>
+                  <strong className="text-white">Name:</strong> Lenka Vardhan Sai
+                  (Founder &amp; Grievance Officer)
+                </p>
+                <p>
+                  <strong className="text-white">Email:</strong>{" "}
+                  <a
+                    href="mailto:lenkaventures26@gmail.com"
+                    className="text-white break-all hover:underline"
+                  >
+                    lenkaventures26@gmail.com
+                  </a>
+                </p>
+                <p>
+                  <strong className="text-white">Phone:</strong>{" "}
+                  <a href="tel:+918977627028" className="text-white hover:underline">
+                    +91 8977627028
+                  </a>
+                </p>
+                <p className="pt-0.5 leading-relaxed">
+                  Complaints acknowledged within 48 hours and resolved within 1
+                  month (under the Consumer Protection (E-Commerce) Rules, 2020).
+                </p>
+              </div>
               <div className="grid grid-cols-2 gap-2 pt-1">
                 <Link
                   href="/track-order"

@@ -9,8 +9,31 @@ export const SiteFooter = () => {
           <p className="text-base font-semibold tracking-tight text-white">
             LENKA STORES
           </p>
-          <p className="mt-1 text-xs text-[#E1E0CC]/55">
-            A Lenka Ventures initiative • Hyderabad &amp; Visakhapatnam
+          <p className="mt-1 text-xs text-[#E1E0CC]/65">
+            Operated by LENKA VENTURES • Proprietor: Lenka Vardhan Sai
+          </p>
+          <p className="mt-1 text-[11px] text-[#E1E0CC]/55">
+            Operating Base: Visakhapatnam, Andhra Pradesh &amp; Hyderabad,
+            Telangana, India
+          </p>
+          <p className="mt-1 text-[11px] text-[#E1E0CC]/55">
+            Customer Care:{" "}
+            <a href="tel:+918977627028" className="hover:text-[#FFD54A]">
+              +91 8977627028
+            </a>{" "}
+            •{" "}
+            <a
+              href="mailto:lenkaventures26@gmail.com"
+              className="hover:text-[#FFD54A]"
+            >
+              lenkaventures26@gmail.com
+            </a>
+          </p>
+          <p className="mt-1 max-w-xl text-[11px] text-[#E1E0CC]/50">
+            Grievance Officer: Lenka Vardhan Sai (Founder &amp; Grievance
+            Officer) • lenkaventures26@gmail.com • +91 8977627028 — Complaints
+            acknowledged within 48 hours and resolved within 1 month (under the
+            Consumer Protection (E-Commerce) Rules, 2020).
           </p>
         </div>
 
@@ -34,6 +57,12 @@ export const SiteFooter = () => {
           </Link>
           <Link href="/contact" className="hover:text-[#FFD54A]">
             Contact
+          </Link>
+          <Link href="/help" className="hover:text-[#FFD54A]">
+            Help
+          </Link>
+          <Link href="/terms" className="hover:text-[#FFD54A]">
+            Terms
           </Link>
 
           <div className="flex items-center gap-2.5 pl-1">

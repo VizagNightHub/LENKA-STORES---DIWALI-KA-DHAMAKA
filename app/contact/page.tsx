@@ -128,17 +128,27 @@ export default function ContactPage() {
           </div>
 
           <div className="rounded-3xl bg-[#2E1A2E]/70 border border-[#472847] p-6">
-            <p className="text-xs uppercase tracking-widest text-[#C4B8CC]">Official Email</p>
-            <p className="text-2xl font-bold mt-2 break-all">lenkaventures26@gmail.com</p>
+            <p className="text-xs uppercase tracking-widest text-[#C4B8CC]">
+              Customer-Care Email &amp; Phone
+            </p>
+            <p className="text-xl sm:text-2xl font-bold mt-2 break-all">
+              lenkaventures26@gmail.com
+            </p>
+            <p className="text-sm font-semibold text-amber-200 mt-1.5">
+              <a href="tel:+918977627028" className="hover:underline">
+                +91 8977627028
+              </a>
+            </p>
             <p className="text-xs text-[#C4B8CC] mt-1.5">
-              For vendor partnerships, formal escalations, and business correspondence.
+              Operated by LENKA VENTURES (Proprietor: Lenka Vardhan Sai). For vendor
+              partnerships, formal escalations, and customer-care inquiries.
             </p>
             <a
               href="mailto:lenkaventures26@gmail.com"
               className="mt-5 inline-flex items-center gap-2 rounded-xl bg-[#101316] border border-[#472847] px-4 py-2.5 text-sm font-medium text-white hover:border-amber-400/60 transition"
             >
               <Mail className="w-4 h-4 text-amber-300" />
-              Hyderabad &amp; Visakhapatnam Ops
+              Email Customer Care
             </a>
           </div>
         </div>
@@ -147,9 +157,9 @@ export default function ContactPage() {
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-12">
           {[
             { label: "Fastest Channel", value: "Live Support Desk" },
-            { label: "Email Response", value: "24–48 Business Hrs" },
-            { label: "Operating Hubs", value: "HYD & VIZAG" },
-            { label: "Escalation Contact", value: "Direct Team Desk" },
+            { label: "Grievance Ack.", value: "Within 48 Hours" },
+            { label: "Grievance Resolution", value: "Within 1 Month" },
+            { label: "Operating Base", value: "Vizag & Hyderabad" },
           ].map((item) => (
             <div
               key={item.label}
@@ -208,26 +218,103 @@ export default function ContactPage() {
           </div>
         </div>
 
+        {/* Business Identity & Grievance Officer */}
+        <div className="rounded-3xl bg-[#2E1A2E]/70 border border-[#472847] p-6 mb-10">
+          <p className="text-xs uppercase tracking-[0.2em] text-[#C4B8CC] mb-1">
+            Business Identity &amp; Grievance Redressal
+          </p>
+          <h2 className="text-xl sm:text-2xl font-bold text-white">
+            LENKA STORES — Operated by LENKA VENTURES
+          </h2>
+          <p className="mt-2 text-sm text-[#C4B8CC]">
+            Operating Base: Visakhapatnam, Andhra Pradesh &amp; Hyderabad, Telangana, India
+          </p>
+          <div className="mt-5 grid grid-cols-1 md:grid-cols-2 gap-4 text-sm text-[#C4B8CC]">
+            <div className="rounded-2xl bg-[#1A101C] border border-[#472847] p-4 space-y-1.5">
+              <p className="text-[11px] uppercase tracking-wider text-amber-300 font-semibold">
+                Business &amp; Customer Care
+              </p>
+              <p>
+                <strong className="text-white">Brand / Store Name:</strong> LENKA STORES
+              </p>
+              <p>
+                <strong className="text-white">Operating Company / Entity:</strong> LENKA VENTURES
+              </p>
+              <p>
+                <strong className="text-white">Proprietor / Legal Name:</strong> Lenka Vardhan Sai
+              </p>
+              <p>
+                <strong className="text-white">Customer-Care Phone:</strong>{" "}
+                <a href="tel:+918977627028" className="text-white hover:underline">
+                  +91 8977627028
+                </a>
+              </p>
+              <p>
+                <strong className="text-white">Customer-Care Email:</strong>{" "}
+                <a
+                  href="mailto:lenkaventures26@gmail.com"
+                  className="text-white break-all hover:underline"
+                >
+                  lenkaventures26@gmail.com
+                </a>
+              </p>
+            </div>
+            <div className="rounded-2xl bg-[#1A101C] border border-[#472847] p-4 space-y-1.5">
+              <p className="text-[11px] uppercase tracking-wider text-amber-300 font-semibold">
+                Grievance Officer
+              </p>
+              <p>
+                <strong className="text-white">Name:</strong> Lenka Vardhan Sai
+              </p>
+              <p>
+                <strong className="text-white">Designation:</strong> Founder &amp; Grievance Officer
+              </p>
+              <p>
+                <strong className="text-white">Email:</strong>{" "}
+                <a
+                  href="mailto:lenkaventures26@gmail.com"
+                  className="text-white break-all hover:underline"
+                >
+                  lenkaventures26@gmail.com
+                </a>
+              </p>
+              <p>
+                <strong className="text-white">Phone:</strong>{" "}
+                <a href="tel:+918977627028" className="text-white hover:underline">
+                  +91 8977627028
+                </a>
+              </p>
+              <p className="pt-1 text-xs leading-relaxed">
+                Complaints acknowledged within 48 hours and resolved within 1 month (under the
+                Consumer Protection (E-Commerce) Rules, 2020).
+              </p>
+            </div>
+          </div>
+        </div>
+
         {/* Hubs & Self-Service */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5 mb-10">
           <div className="rounded-3xl bg-[#1A101C] border border-[#472847] p-6 space-y-4">
             <p className="text-xs uppercase tracking-widest text-[#C4B8CC]">Operating Presence</p>
             <h3 className="text-xl font-bold flex items-center gap-2">
               <MapPin className="w-5 h-5 text-amber-300" />
-              Regional Operations Hubs
+              Operating Base
             </h3>
-            <div className="rounded-2xl bg-[#2E1A2E]/60 border border-[#472847] p-4">
-              <p className="font-semibold text-sm">Hyderabad, Telangana</p>
-              <p className="text-xs text-[#C4B8CC] mt-1">
-                Digital operations, order verification, customer support &amp; Pan-India dispatch
-                coordination.
-              </p>
-            </div>
+            <p className="text-xs text-[#C4B8CC]">
+              Operating Base: Visakhapatnam, Andhra Pradesh &amp; Hyderabad, Telangana, India
+            </p>
             <div className="rounded-2xl bg-[#2E1A2E]/60 border border-[#472847] p-4">
               <p className="font-semibold text-sm">Visakhapatnam, Andhra Pradesh</p>
               <p className="text-xs text-[#C4B8CC] mt-1">
                 Sourcing hub &amp; AP regional logistics coordination for seasonal Diwali Ka Dhamaka
                 combos.
+              </p>
+            </div>
+            <div className="rounded-2xl bg-[#2E1A2E]/60 border border-[#472847] p-4">
+              <p className="font-semibold text-sm">Hyderabad, Telangana</p>
+              <p className="text-xs text-[#C4B8CC] mt-1">
+                Digital operations, order verification, customer support &amp; Pan-India dispatch
+                coordination.
               </p>
             </div>
           </div>

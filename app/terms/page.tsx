@@ -27,7 +27,7 @@ const SECTIONS: LegalSection[] = [
     number: "01",
     title: "Acceptance of Terms & Legal Scope",
     paragraphs: [
-      'Welcome to LENKA STORES ("Platform", "we", "our", "us"), operated by Lenka Ventures across Hyderabad (Telangana) and Visakhapatnam (Andhra Pradesh), India.',
+      'Welcome to LENKA STORES ("Platform", "we", "our", "us"), operated by LENKA VENTURES (Proprietor: Lenka Vardhan Sai). Operating Base: Visakhapatnam, Andhra Pradesh & Hyderabad, Telangana, India.',
       "By accessing this website, signing in, browsing products, or placing an order, you agree to be legally bound by these Terms, Shipping & Refund Policies along with applicable Indian laws, including the Information Technology Act, 2000 and the Consumer Protection (E-Commerce) Rules, 2020.",
       "If you disagree with any part of these policies, please discontinue using the Platform before placing an order.",
     ],
@@ -195,7 +195,7 @@ const SECTIONS: LegalSection[] = [
     title: "Policy Updates & Grievance Redressal",
     paragraphs: [
       "We may update these Terms, Shipping & Refund Policies periodically to reflect new product categories, operational workflows, or legal compliance changes. Updated policies become effective immediately upon publication.",
-      "In accordance with the Consumer Protection (E-Commerce) Rules, 2020, all grievances submitted to our Grievance Redressal desk are acknowledged within 48 hours and resolved within 1 month from receipt.",
+      "Complaints acknowledged within 48 hours and resolved within 1 month (under the Consumer Protection (E-Commerce) Rules, 2020).",
     ],
   },
   {
@@ -247,8 +247,8 @@ export default function TermsPage() {
           <p className="mt-3 max-w-2xl text-sm leading-relaxed text-[#C4B8CC] sm:text-base">
             Comprehensive buyer protections, prepaid UPI verification standards,
             tiered cancellation/RTO refund rules, regional shipping guidelines,
-            and grievance support terms for LENKA STORES (a Lenka Ventures
-            company).
+            and grievance support terms for LENKA STORES (operated by LENKA
+            VENTURES).
           </p>
         </div>
 
@@ -378,19 +378,32 @@ export default function TermsPage() {
                 Grievance Redressal &amp; Official Support
               </p>
               <h2 className="mt-2 text-xl font-bold text-[#F8F6FA] sm:text-2xl">
-                LENKA STORES — Lenka Ventures
+                LENKA STORES — LENKA VENTURES
               </h2>
-              <p className="mt-1 text-sm text-[#C4B8CC]">
-                Grievance Officer / Founder:{" "}
-                <strong className="text-[#F8F6FA]">Lenka Vardhan Sai</strong>
-              </p>
-              <div className="mt-5 grid gap-3 text-sm text-[#C4B8CC] sm:grid-cols-3">
+              <div className="mt-2 space-y-1 text-sm text-[#C4B8CC]">
+                <p>
+                  Proprietor / Legal Name:{" "}
+                  <strong className="text-[#F8F6FA]">Lenka Vardhan Sai</strong>
+                </p>
+                <p>
+                  Grievance Officer:{" "}
+                  <strong className="text-[#F8F6FA]">Lenka Vardhan Sai</strong>{" "}
+                  — Founder &amp; Grievance Officer
+                </p>
+                <p className="pt-1 text-xs leading-relaxed">
+                  Complaints acknowledged within 48 hours and resolved within 1
+                  month (under the Consumer Protection (E-Commerce) Rules,
+                  2020).
+                </p>
+              </div>
+              <div className="mt-5 grid gap-3 text-sm text-[#C4B8CC] sm:grid-cols-2">
                 <div className="rounded-xl border border-[#472847] bg-[#101316]/50 p-3.5">
                   <p className="text-[10px] uppercase tracking-wider text-[#C4B8CC]">
-                    Operating Hubs
+                    Operating Base
                   </p>
                   <p className="mt-1 font-semibold text-[#F8F6FA]">
-                    Hyderabad &amp; Visakhapatnam
+                    Visakhapatnam, Andhra Pradesh &amp; Hyderabad, Telangana,
+                    India
                   </p>
                 </div>
                 <Link
@@ -405,13 +418,24 @@ export default function TermsPage() {
                   </p>
                 </Link>
                 <a
+                  href="tel:+918977627028"
+                  className="rounded-xl border border-[#472847] bg-[#101316]/50 p-3.5 transition hover:border-[#C4B8CC]"
+                >
+                  <p className="text-[10px] uppercase tracking-wider text-[#C4B8CC]">
+                    Customer-Care &amp; Grievance Phone
+                  </p>
+                  <p className="mt-1 font-semibold text-[#F8F6FA]">
+                    +91 8977627028
+                  </p>
+                </a>
+                <a
                   href="mailto:lenkaventures26@gmail.com"
                   className="rounded-xl border border-[#472847] bg-[#101316]/50 p-3.5 transition hover:border-[#C4B8CC]"
                 >
                   <p className="text-[10px] uppercase tracking-wider text-[#C4B8CC]">
-                    Email Desk
+                    Customer-Care &amp; Grievance Email
                   </p>
-                  <p className="mt-1 truncate font-semibold text-[#F8F6FA]">
+                  <p className="mt-1 break-all font-semibold text-[#F8F6FA]">
                     lenkaventures26@gmail.com
                   </p>
                 </a>
